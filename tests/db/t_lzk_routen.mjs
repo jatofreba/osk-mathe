@@ -34,7 +34,10 @@ const HERF = await neu('herf', 'admin');
 const talkBausteine = src.slice(src.indexOf('const TALK_MAX_VORTRAGENDE'), src.indexOf('// Vorgegebene Auswahl für die Qualitäts-Bewertung'));
 // ... und seit 2026-11-18 die Felder der Veranstaltungen.
 const vstFelder = src.slice(src.indexOf('const VERANSTALTUNG_FELDER'), src.indexOf('// Eingaben pruefen: { fehler }'));
-const hilfen = talkBausteine + vstFelder + src.slice(src.indexOf("const LZK_STATUS = "), src.indexOf("app.get('/api/lzk',"));
+// ... und seit 2026-11-25 "Bitte neu buchen" (offeneNachbuchen, mit halbjahrForDate).
+const nbHilfen = src.slice(src.indexOf('// ── "Bitte neu buchen"'), src.indexOf('// Weist einer bestehenden Session'))
+  + src.slice(src.indexOf('function halbjahrForDate('), src.indexOf('// Ein Halbjahr zählt für eine Person'));
+const hilfen = talkBausteine + vstFelder + nbHilfen + src.slice(src.indexOf("const LZK_STATUS = "), src.indexOf("app.get('/api/lzk',"));
 function handler(marke) {
   const a = src.indexOf(marke);
   if (a < 0) throw new Error('nicht gefunden: ' + marke);

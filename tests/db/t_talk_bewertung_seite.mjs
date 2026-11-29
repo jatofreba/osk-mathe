@@ -331,18 +331,21 @@ seite.kontext.confirm = t => { fragen.push(String(t)); return antwort; };
 await klick('presented', T6, -1);
 await lauf(loeschKnopf); await ruhe();
 pruefe('L2 wim schon mit ✗ bewertet: Hinweis statt Rueckfrage, der Talk bleibt',
-  fragen.length === 0 && meldungen.length === 1 && meldungen[0].includes('erst die Bewertungen zurücksetzen')
+  fragen.length === 0 && lauf('_storno') === null && meldungen.length === 1 && meldungen[0].includes('erst die Bewertungen zurücksetzen')
   && !!(await eins(`SELECT 1 FROM talking_slots WHERE id=$1`, [slotT6])), [fragen, meldungen]);
 await klick('presented', T6, -1);           // zurueck auf unbewertet
 meldungen.length = 0;
 await lauf(loeschKnopf); await ruhe();
+// Seit 2026-11-25 fragt ein Fenster (#modal-storno) statt confirm() - mit Haken "Bitte neu buchen".
+const infoL = seite.element('storno-info').textContent, leuteL = seite.element('storno-personen').innerHTML;
 pruefe('L3 Rueckfrage nennt Tag, Uhrzeit, Thema und wer dabei ist - "Abbrechen" laesst alles stehen',
-  fragen.length === 1 && fragen[0].includes(lauf(`fmtTalkingDatum('${tag(-1)}')`)) && fragen[0].includes('um 13:00')
-  && fragen[0].includes('„Nachtrag“') && fragen[0].includes('(wim)') && fragen[0].includes('nicht rückgängig')
-  && !!(await eins(`SELECT 1 FROM talking_sessions WHERE id=$1`, [T6])), fragen);
-antwort = true;
+  fragen.length === 0 && infoL.includes(lauf(`fmtTalkingDatum('${tag(-1)}')`)) && infoL.includes('um 13:00')
+  && infoL.includes('„Nachtrag“') && leuteL.includes('wim') && infoL.includes('nicht rückgängig')
+  && !!(await eins(`SELECT 1 FROM talking_sessions WHERE id=$1`, [T6])), [infoL, leuteL]);
+lauf(`closeModal('modal-storno')`);
 gezeigt.length = 0;
 await lauf(loeschKnopf); await ruhe();
+await lauf('stornoAusfuehren()'); await ruhe();
 s = sektion();
 pruefe('L4 bestaetigt: Termin und Buchung sind weg', !(await eins(`SELECT 1 FROM talking_slots WHERE id=$1`, [slotT6]))
   && !(await eins(`SELECT 1 FROM talking_sessions WHERE id=$1`, [T6])));

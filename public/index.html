@@ -521,6 +521,12 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 .cal-ev.cal-ev-ausfall{background:var(--md-surface-container);color:var(--md-on-surface-variant);border:1px solid var(--md-outline-variant);text-decoration:line-through;}
 /* Nicht .mw-ausfall: so heisst schon die Kachel im Zustand 'ausfall' (mw-<Zustand>). */
 .mw-ausfall-hinweis{font-size:12.5px;line-height:1.45;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:0 0 10px;}
+/* "Bitte neu buchen" (2026-11-25): Hinweis oben in Meine Woche, Haken im Stornieren-Fenster,
+   Liste im Talks-Reiter - schlicht, ein leises Blau. */
+.nb-hinweis{font-size:12.5px;line-height:1.45;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:8px 12px;margin:0 0 10px;}
+.nb-person{display:flex;align-items:center;gap:8px;font-size:14px;padding:3px 0;}
+.nb-klein{font-size:12px;color:var(--md-on-surface-variant);}
+.nb-zeile{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--md-outline-variant);font-size:13px;line-height:1.45;}
 .vst-kollision{font-size:12.5px;line-height:1.45;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:10px;}
 /* Taskcards-Einbettung über die volle Breite unter Login + Wochenübersicht
    (nur sichtbar, wenn TASKCARDS_EMBED_URL gesetzt ist). */
@@ -1972,6 +1978,36 @@ textarea.form-input{
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('modal-ausfall')">Abbrechen</button>
       <button class="btn-act btn-blue" id="ausfall-ok" onclick="ausfallSpeichern()">Fällt aus</button>
+    </div>
+  </div>
+</div>
+
+<!-- Stornieren, "Termin löschen" und 🤒 bei Talks: wer "Bitte neu buchen" bekommt (2026-11-25) -->
+<div class="overlay" id="modal-storno">
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-title" id="storno-kopf">Buchung stornieren</div>
+    <div id="storno-info" style="font-size:13px;line-height:1.45;margin-bottom:10px;"></div>
+    <div id="storno-nb" style="margin-bottom:10px;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:4px;">📅 „Bitte nächstmöglichen Alternativtermin buchen“ an:</div>
+      <div id="storno-personen"></div>
+      <div class="nb-klein" style="margin-top:4px;">Mit Haken: sieht es beim nächsten Öffnen als Fenster und oben in „Meine Woche“, bis wieder ein Talk im Fach gebucht ist.</div>
+    </div>
+    <div id="storno-error" style="color:var(--md-error);font-size:13px;display:none;margin-bottom:8px;"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('modal-storno')">Abbrechen</button>
+      <button class="btn-act btn-red" id="storno-ok" onclick="stornoAusfuehren()">Stornieren</button>
+    </div>
+  </div>
+</div>
+
+<!-- Schueler:innen: "Bitte neu buchen" einmal als Fenster (2026-11-25) -->
+<div class="overlay" id="modal-nachbuchen">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-title">📅 Bitte neuen Termin buchen</div>
+    <div id="nb-fenster-text" style="font-size:14px;line-height:1.5;margin-bottom:12px;"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="nachbuchenGesehen(false)">Okay</button>
+      <button class="btn-act btn-blue" onclick="nachbuchenGesehen(true)">Termin suchen</button>
     </div>
   </div>
 </div>
@@ -4637,6 +4673,11 @@ async function loadMyWeek() {
   const ausfallHinweis = ausfaelle.length
     ? `<div class="mw-ausfall-hinweis" role="status">⚠️ Fällt aus – die Lernbegleitung ist krank: ${ausfaelle.map(s => escHtml(ausfallTermintext(s))).join(' · ')}</div>`
     : '';
+  // "Bitte neu buchen" (2026-11-25): steht oben, bis wieder ein Talk im Fach gebucht ist - das
+  // rechnet der Server aus (data.nachbuchen enthaelt nur offene). Neue einmal auch als Fenster.
+  const nachbuchen = data.nachbuchen || [];
+  const nachbuchenHinweis = nachbuchen
+    .map(a => `<div class="nb-hinweis" role="status">📅 ${escHtml(nbSchuelerText(a))}</div>`).join('');
 
   const fmt = d => `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.`;
   const andereWoche = _mwWoche > 0;
@@ -4664,6 +4705,7 @@ async function loadMyWeek() {
       </div>
     </div>
     ${ausfallHinweis}
+    ${nachbuchenHinweis}
     ${(weekSlots.length || weekLzk.length || vr.woche.length)
       ? `<div class="lw-grid-wrap"><div class="lw-grid">${headRow}${lzkZeile}${blockRows}</div></div>`
       : '<div class="lw-empty">In dieser Woche sind noch keine Termine angelegt.</div>'}
@@ -4688,6 +4730,7 @@ async function loadMyWeek() {
   if (!_mwSlots.some(s => s.id === _mwPicked)) _mwPicked = null;
   mwApplyPick();
   lwSerienKnoepfe();
+  nachbuchenFenster(nachbuchen);
 }
 
 async function showLerntheken() {
@@ -7698,9 +7741,14 @@ async function tvAusfuehren(aktion, gebuchteAuch) {
 }
 
 // Admin: Buchung stornieren (Slot wird wieder frei) bzw. unbebuchten Slot löschen - refresht den Kalender.
+// Talks fragen seit 2026-11-25 im Fenster, wer "Bitte neu buchen" bekommt (stornoTalk);
+// Fachbueros stornieren wie bisher ohne (Wahl des Users).
 async function calCancelSession(sessionId) {
+  const s = (calData.slots || []).find(x => x.session_id === sessionId);
+  if (s && (s.typ || 'talk') === 'talk') return stornoTalk(s, () => loadCalendar());
   if (!confirm('Buchung wirklich stornieren? Der Termin wird wieder frei.')) return;
-  await fetch(`/api/admin/talking-sessions/${sessionId}`, { method:'DELETE' });
+  const r = await fetch(`/api/admin/talking-sessions/${sessionId}`, { method:'DELETE' });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Stornieren.'); }
   loadCalendar();
 }
 async function calDeleteSlot(slotId) {
@@ -8151,6 +8199,135 @@ async function ausfallSpeichern() {
   closeModal('modal-ausfall');
   if (d.uebersprungen) alert(`${d.uebersprungen} Termin${d.uebersprungen === 1 ? '' : 'e'} ${d.uebersprungen === 1 ? 'bleibt' : 'bleiben'}, weil dort schon jemand bewertet ist.`);
   await loadCalendar();
+}
+
+// ── "Bitte neu buchen" (Wunsch einer Kollegin, 2026-11-25) ─────────────────────────
+// Stornieren eines Talks, "🗑 Termin löschen" und 🤒 fragen in einem Fenster (#modal-storno), wer
+// "Bitte nächstmöglichen Alternativtermin buchen" bekommt: je Person ein Haken, Vortragende, die
+// dabei sind, vorgehakt (Wahl des Users). Fachbüros stornieren ohne. Ob die Aufforderung erledigt
+// ist, rechnet der Server aus (offeneNachbuchen) - sobald die Person wieder in einem Talk des Fachs ist.
+const NB_JSON = { 'Content-Type': 'application/json' };
+// Beteiligte einer Buchung - aus dem Kalender (presenterUsername) oder dem Talks-Reiter
+// (presenter_username); Absagen nicht.
+function nbPersonen(s) {
+  const pname = s.presenterUsername || s.presenter_username;
+  const dabei = x => x.status === 'angenommen' || (x.attendedStatus || 'ausstehend') !== 'ausstehend';
+  const leute = [];
+  if (s.presenterId && pname) leute.push({ uid: s.presenterId, name: pname, vortrag: true, dabei: true });
+  (s.coPresenters || []).forEach(c => leute.push({ uid: c.userId, name: c.username, vortrag: true, dabei: dabei(c) }));
+  (s.invitees || []).filter(iv => iv.status !== 'abgelehnt')
+    .forEach(iv => leute.push({ uid: iv.listenerId, name: iv.username, vortrag: false, dabei: dabei(iv) }));
+  return leute.filter(p => p.uid);
+}
+// "Mathe-Talk „Brüche“ am Do 20.11. 10:45" - datum als 'YYYY-MM-DD' oder Zeitstempel (Talks-Reiter).
+function nbTerminText(x) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(x.datum || '')) ? x.datum : calDateStr(new Date(x.datum));
+  const fach = (subjectById(x.subjectId) || {}).name;
+  return `${fach ? fach + '-Talk' : 'Talk'}${x.thema ? ' „' + x.thema + '“' : ''} am ${lwFmtDay(iso)}${x.uhrzeit ? ' ' + x.uhrzeit : ''}`;
+}
+// Das Fenster. cfg = { titel, info, personen [{uid, name, vortrag, dabei, an}], ok,
+// senden(ids) -> Promise<Response>, danach(antwort) }. Ohne Personen fehlt der Abschnitt.
+let _storno = null;
+function stornoFragen(cfg) {
+  _storno = cfg;
+  const leute = cfg.personen || [];
+  document.getElementById('storno-kopf').textContent = cfg.titel;
+  document.getElementById('storno-info').textContent = cfg.info;
+  document.getElementById('storno-nb').style.display = leute.length ? '' : 'none';
+  document.getElementById('storno-personen').innerHTML = leute.map(p => `<label class="nb-person">
+      <input type="checkbox" id="storno-p-${p.uid}"${p.an ? ' checked' : ''}>
+      <span>${escHtml(p.name)} <span class="nb-klein">· ${p.vortrag ? 'trägt vor' : 'hört zu'}${p.dabei ? '' : ', noch nicht zugesagt'}</span></span>
+    </label>`).join('');
+  document.getElementById('storno-ok').textContent = cfg.ok;
+  document.getElementById('storno-error').style.display = 'none';
+  openModal('modal-storno');
+}
+async function stornoAusfuehren() {
+  const cfg = _storno;
+  if (!cfg) return;
+  const ids = (cfg.personen || []).filter(p => {
+    const haken = document.getElementById('storno-p-' + p.uid);
+    return haken && haken.checked;
+  }).map(p => p.uid);
+  const knopf = document.getElementById('storno-ok');
+  knopf.disabled = true;
+  let r = null, d = {};
+  try { r = await cfg.senden(ids); d = await r.json().catch(() => ({})); } catch (e) { /* unten */ }
+  knopf.disabled = false;
+  if (!r || !r.ok) {
+    const fehler = document.getElementById('storno-error');
+    fehler.textContent = d.error || (r ? 'Fehler beim Speichern.' : 'Keine Verbindung – bitte nochmal versuchen.');
+    fehler.style.display = 'block';
+    return;
+  }
+  _storno = null;
+  closeModal('modal-storno');
+  if (cfg.danach) await cfg.danach(d);
+}
+// Stornieren eines Talks - aus Kalender, Wochenleiste und Talks-Reiter.
+function stornoTalk(s, danach) {
+  stornoFragen({
+    titel: 'Buchung stornieren',
+    info: `${nbTerminText({ ...s, thema: s.thema || s.slotThema })} – Buchung und Einladungen sind danach weg, der Termin wird wieder frei.`,
+    personen: nbPersonen(s).map(p => ({ ...p, an: p.vortrag && p.dabei })),
+    ok: 'Stornieren',
+    senden: ids => fetch(`/api/admin/talking-sessions/${s.session_id}`,
+      { method: 'DELETE', headers: NB_JSON, body: JSON.stringify({ nachbuchen: ids }) }),
+    danach,
+  });
+}
+// Schüler:innen: der Satz zur Aufforderung (Fenster und Hinweis oben in Meine Woche).
+function nbSchuelerText(a) {
+  const was = a.anlass === 'entschuldigt'
+    ? `Beim ${nbTerminText(a)} warst du krank/entschuldigt – er zählt für dich nicht.`
+    : `Der ${nbTerminText(a)} wurde storniert.`;
+  return was + (a.rolle === 'zuhoeren'
+    ? ' Bitte such dir den nächstmöglichen Alternativtermin zum Zuhören.'
+    : ' Bitte buche dir den nächstmöglichen Alternativtermin.');
+}
+// Einmal als Fenster (Wahl des Users): beim Laden der Woche, wenn es noch nicht gesehene gibt -
+// je Person höchstens einmal pro Seitenaufruf. "Okay" und "Termin suchen" vermerken es als
+// gesehen; der Hinweis oben in Meine Woche bleibt, bis neu gebucht ist.
+let _nbFenster = null;
+function nachbuchenFenster(liste) {
+  if (!me || (_nbFenster && _nbFenster.uid === me.userId)) return;
+  const neu = (liste || []).filter(a => !a.gesehen);
+  if (!neu.length) return;
+  _nbFenster = { uid: me.userId, ids: neu.map(a => a.id) };
+  document.getElementById('nb-fenster-text').innerHTML = neu
+    .map(a => `<p style="margin:0 0 8px;">${escHtml(nbSchuelerText(a))}</p>`).join('');
+  openModal('modal-nachbuchen');
+}
+async function nachbuchenGesehen(suchen) {
+  closeModal('modal-nachbuchen');
+  const ids = _nbFenster ? _nbFenster.ids : [];
+  await Promise.all(ids.map(id => fetch(`/api/nachbuchen/${id}/gesehen`, { method: 'POST' }).catch(() => null)));
+  if (suchen) {
+    const woche = document.getElementById('home-myweek');
+    if (woche) woche.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+// Talks-Reiter: offene Aufforderungen des Fachs ("📅 Sollen neu buchen"), zum Nachhaken.
+let talkNachbuchen = [];
+function talkNachbuchenHtml(liste) {
+  if (!liste || !liste.length) return '';
+  const tag = iso => `${String(iso).slice(8, 10)}.${String(iso).slice(5, 7)}.`;
+  return `<div class="stat-card" style="margin-top:16px;">
+    <div style="font-weight:700;font-size:14px;">📅 Sollen neu buchen (${liste.length})</div>
+    <div class="nb-klein" style="margin:2px 0 6px;">Verschwindet von allein, sobald die Person wieder in einem Talk des Fachs dabei ist.</div>
+    ${liste.map(a => `<div class="nb-zeile"><span><b>${escHtml(a.username)}</b>${a.rolle === 'zuhoeren' ? ' (zum Zuhören)' : ''}
+        · ${escHtml(nbTerminText(a))} ${a.anlass === 'entschuldigt' ? 'krank/entschuldigt' : 'storniert'}
+        <span class="nb-klein">· aufgefordert am ${tag(a.seit)}, ${a.gesehen ? 'hat es gesehen' : 'noch nicht gesehen'}</span></span>
+      <button class="btn-icon" onclick="nachbuchenZuruecknehmen(${a.id})" title="Aufforderung zurücknehmen"
+        aria-label="Aufforderung an ${escHtml(a.username)} zurücknehmen">✕</button></div>`).join('')}
+  </div>`;
+}
+async function nachbuchenZuruecknehmen(id) {
+  const a = talkNachbuchen.find(x => x.id === id);
+  if (!a || !confirm(`Aufforderung an ${a.username} zurücknehmen?\n\nDer Hinweis bei ${a.username} verschwindet.`)) return;
+  const r = await fetch(`/api/admin/nachbuchen/${id}`, { method: 'DELETE' });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Zurücknehmen.'); }
+  await talkingAdminAktualisieren();
 }
 
 // ── Veranstaltungen (Nutzerwunsch 2026-11-18) ─────────────────────────────────────
@@ -9191,11 +9368,13 @@ async function loadTalkingAdmin() {
   const el = document.getElementById('talking-admin');
   el.innerHTML = '<div style="padding:20px;color:var(--md-on-surface-variant);">Lade…</div>';
   try {
-    const [slotsRes, rosterRes] = await Promise.all([
-      fetch('/api/admin/talking-slots?subject=' + encodeURIComponent(activeSubject)), fetch('/api/classmates')
+    const [slotsRes, rosterRes, nbRes] = await Promise.all([
+      fetch('/api/admin/talking-slots?subject=' + encodeURIComponent(activeSubject)), fetch('/api/classmates'),
+      fetch('/api/admin/nachbuchen?subject=' + encodeURIComponent(activeSubject))
     ]);
     talkingAdminSlots = slotsRes.ok ? await slotsRes.json() : [];
     talkingAdminRoster = rosterRes.ok ? await rosterRes.json() : [];
+    talkNachbuchen = nbRes.ok ? await nbRes.json() : [];
   } catch(e) {
     el.innerHTML = '<div style="padding:20px;color:var(--md-error);">Fehler beim Laden.</div>';
     return;
@@ -9252,6 +9431,7 @@ function renderTalkingAdmin() {
   // der Halbjahr-Uebersicht enthalten und flog auf Wunsch des Users raus.
   el.innerHTML = `
     ${talkZuBewertenHtml(talkingAdminSlots, _talkZbAuswahl, today, _talkZbHerkunft, _talkBewertetOffen)}
+    ${talkNachbuchenHtml(talkNachbuchen)}
     <div class="admin-top" style="margin-top:24px;">
       <div class="admin-title" style="font-size:16px;">📅 Termine verwalten</div>
       <button class="btn-act btn-green" onclick="openTalkingSlotModal()">+ Termin anlegen</button>
@@ -9466,6 +9646,9 @@ async function deleteTalkingSlot(id) {
 }
 
 async function cancelTalkingSession(sessionId) {
+  // Mit "Bitte neu buchen"-Fenster (2026-11-25); ohne Daten (veraltet) wie bisher.
+  const s = (talkingAdminSlots || []).find(x => x.session_id === sessionId);
+  if (s) return stornoTalk(s, () => talkingAdminAktualisieren());
   if (!confirm('Buchung wirklich stornieren? Der Termin wird wieder frei.')) return;
   await fetch(`/api/admin/talking-sessions/${sessionId}`, { method: 'DELETE' });
   loadTalkingAdmin();
@@ -9667,13 +9850,13 @@ async function talkBeteiligteEntfernen(invitationId) {
 // Terminkarte und fuer "Noch zu bewerten".
 function talkPersonen(s) {
   const leute = [];
-  if (s.session_id && s.presenter_username) leute.push({ typ: 'presented', id: s.session_id,
+  if (s.session_id && s.presenter_username) leute.push({ typ: 'presented', id: s.session_id, uid: s.presenterId,
     name: s.presenter_username, vortrag: true, max: TALK_MAX_VORTRAG, status: s.presentedStatus || 'ausstehend',
     pokale: s.pokale || 0, emoji: s.qualityEmoji || null, einladung: null });
-  (s.coPresenters || []).forEach(c => leute.push({ typ: 'mitvortrag', id: c.id, name: c.username,
+  (s.coPresenters || []).forEach(c => leute.push({ typ: 'mitvortrag', id: c.id, uid: c.userId, name: c.username,
     vortrag: true, max: TALK_MAX_VORTRAG, status: c.attendedStatus || 'ausstehend', pokale: c.pokale || 0,
     emoji: c.qualityEmoji || null, einladung: c.status }));
-  (s.invitees || []).forEach(iv => leute.push({ typ: 'attended', id: iv.id, name: iv.username,
+  (s.invitees || []).forEach(iv => leute.push({ typ: 'attended', id: iv.id, uid: iv.listenerId, name: iv.username,
     vortrag: false, max: TALK_MAX_ZUHOEREN, status: iv.attendedStatus || 'ausstehend', pokale: iv.pokale || 0,
     emoji: iv.qualityEmoji || null, einladung: iv.status }));
   return leute;
@@ -9824,14 +10007,20 @@ async function talkZbLoeschen(slotId, grund) {
     alert((grund ? grund + '\n\n' : '') + 'Hier ist schon jemand bewertet – erst die Bewertungen zurücksetzen (nochmal tippen), dann löschen.');
     return;
   }
-  const namen = leute.filter(p => p.einladung !== 'abgelehnt').map(p => p.name).join(', ');
-  if (!confirm((grund ? grund + '\n\n' : '') + `Talk am ${fmtTalkingDatum(s.datum)}${s.uhrzeit ? ' um ' + s.uhrzeit : ''}${s.thema ? ' „' + s.thema + '“' : ''} ganz löschen?\n\n`
-    + `Termin, Buchung und Einladungen${namen ? ' (' + namen + ')' : ''} sind danach weg – der Talk zählt für niemanden. `
-    + 'Das lässt sich nicht rückgängig machen.')) return;
-  const r = await fetch(`/api/admin/talking-slots/${slotId}?mitBuchung=1`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Löschen.'); return; }
-  if (_talkZbAuswahl === s.session_id) _talkZbAuswahl = null;
-  await talkingAdminAktualisieren();
+  // Wer dabei war, steht seit 2026-11-25 als Haken für "Bitte neu buchen" im Fenster.
+  stornoFragen({
+    titel: '🗑 Termin löschen',
+    info: (grund ? grund + ' ' : '') + `Talk am ${fmtTalkingDatum(s.datum)}${s.uhrzeit ? ' um ' + s.uhrzeit : ''}${s.thema ? ' „' + s.thema + '“' : ''} ganz löschen? `
+      + 'Termin, Buchung und Einladungen sind danach weg – der Talk zählt für niemanden. Das lässt sich nicht rückgängig machen.',
+    personen: nbPersonen(s).map(p => ({ ...p, an: p.vortrag && p.dabei })),
+    ok: 'Löschen',
+    senden: ids => fetch(`/api/admin/talking-slots/${slotId}?mitBuchung=1`,
+      { method: 'DELETE', headers: NB_JSON, body: JSON.stringify({ nachbuchen: ids }) }),
+    danach: async () => {
+      if (_talkZbAuswahl === s.session_id) _talkZbAuswahl = null;
+      await talkingAdminAktualisieren();
+    },
+  });
 }
 // 🤒 krank/entschuldigt (Wunsch einer Kollegin, 2026-11-18) - wie das × beim Fachbuero: die
 // Person kommt aus dem Talk, ohne ✗ und ohne Spur; der Talk zaehlt fuer sie nicht, ihre Pflicht
@@ -9841,22 +10030,28 @@ async function talkZbEntschuldigt(typ, id) {
   let p = null, s = null;
   (talkingAdminSlots || []).some(x => (p = talkPersonen(x).find(y => y.typ === typ && y.id === id)) && (s = x));
   if (!p || !s || p.status === 'erledigt') return;
-  let url, opt;
+  let info, url, method;
   if (typ === 'presented') {
     // Nachfolge wie auf dem Server: die erste weitere vortragende Person, die zugesagt hat oder
     // schon bewertet ist (coPresenters kommt nach Einladung sortiert, ohne Absagen).
     const nach = (s.coPresenters || []).find(c => c.status === 'angenommen' || c.attendedStatus !== 'ausstehend');
     if (!nach) return talkZbLoeschen(s.id, `${p.name} ist krank/entschuldigt, und sonst trägt niemand vor – der Talk fällt aus.`);
-    if (!confirm(`${p.name} ist krank/entschuldigt?\n\n${nach.username} übernimmt die Buchung (mit der eigenen Bewertung). `
-      + `${p.name} kommt aus dem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.`)) return;
-    url = `/api/admin/talking-sessions/${id}/entschuldigt`; opt = { method: 'POST' };
+    info = `${nach.username} übernimmt die Buchung (mit der eigenen Bewertung). `
+      + `${p.name} kommt aus dem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.`;
+    url = `/api/admin/talking-sessions/${id}/entschuldigt`; method = 'POST';
   } else {
-    if (!confirm(`${p.name} ist krank/entschuldigt?\n\n${p.name} kommt aus diesem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.`)) return;
-    url = `/api/admin/talking-invitations/${id}`; opt = { method: 'DELETE' };
+    info = `${p.name} kommt aus diesem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.`;
+    url = `/api/admin/talking-invitations/${id}`; method = 'DELETE';
   }
-  const r = await fetch(url, opt);
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Austragen.'); }
-  await talkingAdminAktualisieren();
+  // Seit 2026-11-25 im Fenster mit Haken "Bitte neu buchen" (Vortragende vorgehakt).
+  stornoFragen({
+    titel: `🤒 ${p.name} ist krank/entschuldigt`,
+    info,
+    personen: [{ uid: p.uid, name: p.name, vortrag: p.vortrag, dabei: true, an: p.vortrag }],
+    ok: 'Austragen',
+    senden: ids => fetch(url, { method, headers: NB_JSON, body: JSON.stringify({ nachbuchen: ids.length > 0 }) }),
+    danach: () => talkingAdminAktualisieren(),
+  });
 }
 function talkZbPersonHtml(p) {
   const an = n => n === -1 ? p.status === 'nicht_erledigt' : (p.status === 'erledigt' && p.pokale === n);
@@ -9908,8 +10103,10 @@ async function talkZbBewerten(typ, id, n) {
 // Springen nach oben, die Auswahl unter "Noch zu bewerten" bleibt).
 async function talkingAdminAktualisieren() {
   try {
-    const r = await fetch('/api/admin/talking-slots?subject=' + encodeURIComponent(activeSubject));
+    const [r, nb] = await Promise.all([fetch('/api/admin/talking-slots?subject=' + encodeURIComponent(activeSubject)),
+      fetch('/api/admin/nachbuchen?subject=' + encodeURIComponent(activeSubject))]);
     if (r.ok) talkingAdminSlots = await r.json();
+    if (nb.ok) talkNachbuchen = await nb.json();
   } catch (e) { /* der alte Stand bleibt stehen */ }
   renderTalkingAdmin();
 }

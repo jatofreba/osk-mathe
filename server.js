@@ -539,6 +539,28 @@ async function initDB() {
       user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       PRIMARY KEY (veranstaltung_id, user_id)
     );
+    -- "Bitte neu buchen" (Wunsch einer Kollegin, 2026-11-25): Aufforderung an eine Person, sich
+    -- den naechstmoeglichen Alternativtermin fuer einen Talk zu buchen - beim Stornieren oder 🤒.
+    -- Erledigt wird sie beim Lesen berechnet (siehe NACHBUCHEN_DABEI_SQL), nicht hier gespeichert.
+    -- schon_dabei = Talks im Fach, in denen die Person beim Auffordern schon dabei war (zaehlen
+    -- nicht als neu gebucht). thema/datum/uhrzeit beschreiben den weggefallenen Talk (der ist weg).
+    CREATE TABLE IF NOT EXISTS talk_nachbuchen (
+      id          SERIAL PRIMARY KEY,
+      klasse      TEXT NOT NULL,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subject_id  INTEGER REFERENCES subjects(id) ON DELETE CASCADE,
+      rolle       TEXT NOT NULL DEFAULT 'vortrag',
+      anlass      TEXT NOT NULL DEFAULT 'storniert',
+      thema       TEXT NOT NULL DEFAULT '',
+      datum       DATE,
+      uhrzeit     TEXT NOT NULL DEFAULT '',
+      halbjahr    TEXT,
+      schon_dabei INTEGER[] NOT NULL DEFAULT '{}',
+      admin_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      gesehen_am  TIMESTAMPTZ,
+      created_at  TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_talk_nachbuchen_klasse ON talk_nachbuchen(klasse, user_id);
     CREATE TABLE IF NOT EXISTS user_subject_kurs (
       user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
@@ -940,6 +962,80 @@ async function dropEmptySession(sessionId) {
         AND NOT EXISTS (SELECT 1 FROM talking_invitations ti WHERE ti.session_id = ts.id)`,
     [sessionId]
   );
+}
+
+// ── "Bitte neu buchen" (Wunsch einer Kollegin, 2026-11-25) ─────────────────────
+// Beim Stornieren eines Talks (auch "Termin loeschen" unter "Noch zu bewerten") und beim 🤒 kann
+// die Lernbegleitung einzelnen Beteiligten mitgeben: "Bitte naechstmoeglichen Alternativtermin
+// buchen". Die Person sieht es einmal als Fenster und bis dahin oben in Meine Woche; die
+// Lernbegleitung sieht offene im Talks-Reiter. Nur Talks - Fachbueros stornieren ohne (Wahl des Users).
+// Erledigt ist die Aufforderung, sobald die Person im Fach wieder in einem Talk dabei ist, in dem
+// sie beim Auffordern noch nicht war (schon_dabei). Das wird beim LESEN berechnet und nicht
+// gespeichert: Wer die neue Buchung wieder loest, hat die Aufforderung wieder - und keine der
+// vielen Wege in einen Talk (buchen, zusagen, einteilen, tauschen ...) muss daran denken.
+// Mit dem Halbjahr des weggefallenen Talks laeuft sie ab; die Lernbegleitung kann sie zuruecknehmen.
+//
+// Talks (nicht ausgefallen) im Fach der Aufforderung a, in denen die Person gerade dabei ist: sie
+// bucht selbst, traegt zugesagt mit vor oder - bei rolle 'zuhoeren' - ist zugesagt dabei. Offene
+// Einladungen und Absagen zaehlen nicht (dieselbe Regel wie ueberall: angenommen oder bewertet).
+const NACHBUCHEN_DABEI_SQL = a => `
+  SELECT ts.id FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
+  WHERE sl.typ = 'talk' AND sl.klasse = ${a}.klasse AND sl.subject_id IS NOT DISTINCT FROM ${a}.subject_id
+    AND sl.ausfall IS NULL
+    AND (ts.presenter_id = ${a}.user_id OR EXISTS (
+      SELECT 1 FROM talking_invitations di WHERE di.session_id = ts.id AND di.listener_id = ${a}.user_id
+        AND di.status <> 'abgelehnt' AND (di.status = 'angenommen' OR di.attended_status <> 'ausstehend')
+        AND (${a}.rolle = 'zuhoeren' OR di.rolle = 'vortrag')))`;
+// Was eine Aufforderung ueber den weggefallenen Talk wissen muss (Aliase sl/ts).
+const NACHBUCHEN_TERMIN_FELDER = `sl.id AS "slotId", sl.klasse, sl.typ, sl.subject_id AS "subjectId",
+  to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.uhrzeit, sl.halbjahr, ts.id AS "sessionId", ts.thema`;
+
+// Wen die Lernbegleitung auffordern darf: wer in der Buchung steht (buchende Person, Mit-Vortragende,
+// Zuhoerende - ohne Absagen), mit der Rolle, die die Person dort hatte. ids = gewuenschte user-ids.
+// VOR dem Loeschen aufrufen - danach sind die Einladungen weg.
+async function nachbuchenPersonen(db, t, ids) {
+  const gewuenscht = new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger));
+  if (!gewuenscht.size || !t.sessionId || (t.typ || 'talk') !== 'talk') return [];
+  const r = await db.query(`
+    SELECT presenter_id AS uid, 'vortrag'::text AS rolle FROM talking_sessions WHERE id=$1 AND presenter_id IS NOT NULL
+    UNION ALL
+    SELECT listener_id, CASE WHEN rolle = 'vortrag' THEN 'vortrag' ELSE 'zuhoeren' END
+    FROM talking_invitations WHERE session_id=$1 AND status <> 'abgelehnt'`, [t.sessionId]);
+  return r.rows.filter(x => gewuenscht.has(x.uid));
+}
+
+// Aufforderungen anlegen (in der Transaktion des Stornierens). t = NACHBUCHEN_TERMIN_FELDER,
+// personen = [{uid, rolle}], anlass 'storniert' | 'entschuldigt'. Eine neue Aufforderung ersetzt
+// eine aeltere derselben Person im selben Fach und in derselben Rolle.
+// Erst NACH dem Austragen/Loeschen aufrufen: sonst stuende der weggefallene Talk in schon_dabei,
+// und ein Wiedereintragen dort zaehlte nicht als erledigt.
+async function nachbuchenAnlegen(db, t, personen, anlass, adminId) {
+  for (const x of personen) {
+    await db.query(`DELETE FROM talk_nachbuchen WHERE klasse=$1 AND user_id=$2 AND subject_id IS NOT DISTINCT FROM $3 AND rolle=$4`,
+      [t.klasse, x.uid, t.subjectId, x.rolle]);
+    await db.query(`
+      INSERT INTO talk_nachbuchen (klasse, user_id, subject_id, rolle, anlass, thema, datum, uhrzeit, halbjahr, admin_id, schon_dabei)
+      SELECT a.klasse, a.user_id, a.subject_id, a.rolle, $5, $6, $7::date, $8, $9, $10, ARRAY(${NACHBUCHEN_DABEI_SQL('a')})
+      FROM (SELECT $1::text AS klasse, $2::int AS user_id, $3::int AS subject_id, $4::text AS rolle) a`,
+      [t.klasse, x.uid, t.subjectId, x.rolle, anlass, t.thema || '', t.datum, t.uhrzeit || '', t.halbjahr || null, adminId]);
+  }
+}
+
+// Offene Aufforderungen des Tandems - je Person (uid) oder je Fach (subjectKey). Passive
+// Schueler:innen fallen heraus, abgelaufene Halbjahre auch.
+async function offeneNachbuchen(klasse, { uid = null, subjectKey = null } = {}) {
+  const r = await pool.query(`
+    SELECT a.id, a.user_id AS "userId", u.username, a.subject_id AS "subjectId", a.rolle, a.anlass, a.thema,
+           to_char(a.datum,'YYYY-MM-DD') AS datum, a.uhrzeit, a.gesehen_am IS NOT NULL AS gesehen,
+           to_char(a.created_at,'YYYY-MM-DD') AS seit
+    FROM talk_nachbuchen a JOIN users u ON u.id = a.user_id
+    WHERE a.klasse = $1 AND u.aktiv = true
+      AND ($2::int IS NULL OR a.user_id = $2)
+      AND ($3::text IS NULL OR a.subject_id = (SELECT id FROM subjects WHERE key = $3))
+      AND (a.halbjahr IS NULL OR a.halbjahr >= $4)
+      AND NOT EXISTS (${NACHBUCHEN_DABEI_SQL('a')} AND ts.id <> ALL(a.schon_dabei))
+    ORDER BY a.created_at, a.id`, [klasse, uid, subjectKey, halbjahrForDate(new Date())]);
+  return r.rows;
 }
 
 // Weist einer bestehenden Session mehrere Schüler:innen zu (Admin-Zuweisung bei Input, seit 2026-08-06).
@@ -2770,19 +2866,25 @@ app.delete('/api/talking-invitations/:id', requireLogin, async (req, res) => {
 // Admin entfernt nachträglich eine Person aus einem Talk (Zuhören) oder Input (Teilnahme) - z.B.
 // wenn jemand versehentlich zugewiesen wurde. Gleiche Bewertungs-Guards wie beim Presenter-Auslad-
 // Endpunkt oben, zusätzlich auf die eigene Klasse gescoped (Admins verwalten nur ihre Klasse).
+// Mit body.nachbuchen === true (🤒, seit 2026-11-25, nur Talks) bekommt die Person "Bitte neu
+// buchen" - deshalb als Transaktion: Austragen und Aufforderung nur zusammen.
 app.delete('/api/admin/talking-invitations/:id', requireAdmin, async (req, res) => {
+  const client = await pool.connect();
   try {
-    const inv = await pool.query(
-      `SELECT ti.id, ti.attended_status, ts.id AS "sessionId", ts.presented_status, sl.klasse, sl.typ
+    await client.query('BEGIN');
+    // Immer mit "return await fehler(...)" - siehe Presenter-Tausch.
+    const fehler = async (code, text) => { await client.query('ROLLBACK'); return res.status(code).json({ error: text }); };
+    const inv = await client.query(
+      `SELECT ti.id, ti.attended_status, ti.listener_id AS uid, ti.rolle, ts.presented_status, ${NACHBUCHEN_TERMIN_FELDER}
        FROM talking_invitations ti
        JOIN talking_sessions ts ON ts.id = ti.session_id
        JOIN talking_slots sl ON sl.id = ts.slot_id
-       WHERE ti.id=$1`,
+       WHERE ti.id=$1 FOR UPDATE OF ti`,
       [req.params.id]
     );
-    if (!inv.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
+    if (!inv.rows.length) return await fehler(404, 'Nicht gefunden');
     const row = inv.rows[0];
-    if (row.klasse !== req.session.klasse) return res.status(403).json({ error: 'Kein Zugriff' });
+    if (row.klasse !== req.session.klasse) return await fehler(403, 'Kein Zugriff');
     // Der Schutz "schon bewertet" gilt nur fuer TALKS: dort haengen an der Bewertung
     // Flammen, die beim Loeschen lautlos verschwaenden. Am Fachbuero gibt es keine
     // Flammen - der Haken ist reine Anwesenheit und muss korrigierbar bleiben, auch
@@ -2792,13 +2894,20 @@ app.delete('/api/admin/talking-invitations/:id', requireAdmin, async (req, res) 
     // Ein ✗ (nicht_erledigt) traegt nie Flammen (talkErgebnis) und sperrt deshalb nicht: wer
     // krank war und versehentlich ✗ bekam, kommt mit 🤒 trotzdem heraus (2026-11-18).
     if ((row.typ || 'talk') !== 'input' && row.attended_status === 'erledigt')
-      return res.status(409).json({ error: 'Teilnahme bereits bewertet, kann nicht mehr entfernt werden - erst die Bewertung auf "ausstehend" zurücksetzen' });
-    await pool.query('DELETE FROM talking_invitations WHERE id=$1', [req.params.id]);
+      return await fehler(409, 'Teilnahme bereits bewertet, kann nicht mehr entfernt werden - erst die Bewertung auf "ausstehend" zurücksetzen');
+    await client.query('DELETE FROM talking_invitations WHERE id=$1', [row.id]);
+    if (req.body && req.body.nachbuchen === true && (row.typ || 'talk') === 'talk')
+      await nachbuchenAnlegen(client, row, [{ uid: row.uid, rolle: row.rolle === 'vortrag' ? 'vortrag' : 'zuhoeren' }],
+        'entschuldigt', req.session.userId);
+    await client.query('COMMIT');
     // Ohne vortragende Person und ohne verbliebene Teilnehmende hängt am Termin nichts
     // mehr - dann wird er wieder frei, statt als leere Buchung stehen zu bleiben.
     await dropEmptySession(row.sessionId);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'Serverfehler' });
+  } finally { client.release(); }
 });
 
 // Annehmen/Ablehnen geht nur, solange die TS des Presenters noch nicht bewertet wurde (presented_status
@@ -3135,6 +3244,7 @@ app.get('/api/admin/talking-slots', requireAdmin, async (req, res) => {
       SELECT s.id, s.datum, s.uhrzeit, s.ort, s.halbjahr, s.typ, s.dauer, s.subject_id AS "subjectId",
              s.thema AS "slotThema", s.geschlossen, s.ausfall,
              ts.id AS session_id, ts.thema, ts.presented_status AS "presentedStatus", ts.pokale, ts.quality_emoji AS "qualityEmoji", pu.username AS presenter_username,
+             ts.presenter_id AS "presenterId",
              COALESCE(json_agg(json_build_object(
                'id', ti.id, 'listenerId', lu.id, 'username', lu.username,
                'status', ti.status, 'herkunft', ti.herkunft, 'gesehen', ti.gesehen_am IS NOT NULL,
@@ -3249,16 +3359,19 @@ app.delete('/api/admin/talking-slots/:id', requireAdmin, async (req, res) => {
     const may = await mayManageSlot(req, req.params.id);
     if (!may.ok) return await fehler(may.status, may.error);
     const t = await client.query(`
-      SELECT s.id, ts.id AS "sessionId", ${TERMIN_BEWERTET_SQL} AS bewertet
-      FROM talking_slots s LEFT JOIN talking_sessions ts ON ts.slot_id = s.id
-      WHERE s.id=$1 AND s.klasse=$2 FOR UPDATE OF s`, [req.params.id, req.session.klasse]);
+      SELECT ${NACHBUCHEN_TERMIN_FELDER}, ${TERMIN_BEWERTET_SQL} AS bewertet
+      FROM talking_slots sl LEFT JOIN talking_sessions ts ON ts.slot_id = sl.id
+      WHERE sl.id=$1 AND sl.klasse=$2 FOR UPDATE OF sl`, [req.params.id, req.session.klasse]);
     if (!t.rows.length) return await fehler(404, 'Nicht gefunden');
     if (t.rows[0].sessionId && !mitBuchung) return await fehler(409, 'Termin ist bereits gebucht');
     if (t.rows[0].bewertet)
       return await fehler(409, 'Hier ist schon jemand bewertet - erst die Bewertungen zurücksetzen (nochmal tippen), dann löschen.');
-    await client.query('DELETE FROM talking_slots WHERE id=$1', [t.rows[0].id]);
+    // "Bitte neu buchen" (2026-11-25) wie beim Stornieren - vor dem Loeschen einsammeln.
+    const personen = await nachbuchenPersonen(client, t.rows[0], req.body && req.body.nachbuchen);
+    await client.query('DELETE FROM talking_slots WHERE id=$1', [t.rows[0].slotId]);
+    await nachbuchenAnlegen(client, t.rows[0], personen, 'storniert', req.session.userId);
     await client.query('COMMIT');
-    res.json({ ok: true });
+    res.json({ ok: true, nachbuchen: personen.length });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: 'Serverfehler' });
@@ -3559,7 +3672,7 @@ app.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async (re
     // Immer mit "return await fehler(...)" - wie beim Austauschen der buchenden Person.
     const fehler = async (code, text, extra) => { await client.query('ROLLBACK'); return res.status(code).json({ error: text, ...extra }); };
     const sess = await client.query(
-      `SELECT ts.id, ts.presented_status AS "presentedStatus", sl.typ
+      `SELECT ts.id, ts.presented_status AS "presentedStatus", ts.presenter_id AS "presenterId", ${NACHBUCHEN_TERMIN_FELDER}
        FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
        WHERE ts.id=$1 AND sl.klasse=$2 FOR UPDATE OF ts`, [req.params.id, req.session.klasse]);
     if (!sess.rows.length) return await fehler(404, 'Nicht gefunden');
@@ -3580,6 +3693,9 @@ app.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async (re
     await client.query(
       `UPDATE talking_sessions SET presenter_id=$1, presented_status=$2, pokale=$3, quality_emoji=$4, updated_at=NOW()
        WHERE id=$5`, [n.uid, n.status, n.pokale || 0, n.emoji, s.id]);
+    // Mit "Bitte neu buchen" (2026-11-25): die bisher buchende Person sucht sich einen anderen Talk.
+    if (req.body && req.body.nachbuchen === true && s.presenterId)
+      await nachbuchenAnlegen(client, s, [{ uid: s.presenterId, rolle: 'vortrag' }], 'entschuldigt', req.session.userId);
     await client.query('COMMIT');
     res.json({ ok: true, neuId: n.uid });
   } catch (e) {
@@ -3659,24 +3775,56 @@ app.post('/api/admin/talking-invitations/:id/confirm-attended', requireAdmin, as
   } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 
+// Stornieren: die Buchung (samt Einladungen) ist weg, der Termin wird wieder frei. Seit 2026-11-25
+// mit body.nachbuchen = [user-ids]: diese Beteiligten bekommen "Bitte neu buchen" (nur Talks).
+// Als Transaktion, damit Stornieren und Aufforderung nur zusammen passieren.
 app.delete('/api/admin/talking-sessions/:id', requireAdmin, async (req, res) => {
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+    // Immer mit "return await fehler(...)" - siehe Presenter-Tausch.
+    const fehler = async (code, text) => { await client.query('ROLLBACK'); return res.status(code).json({ error: text }); };
+    const t = await client.query(`
+      SELECT ${NACHBUCHEN_TERMIN_FELDER} FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
+      WHERE ts.id=$1 AND sl.klasse=$2 FOR UPDATE OF ts`, [req.params.id, req.session.klasse]);
+    if (!t.rows.length) return await fehler(404, 'Nicht gefunden');
     // Buchung gehört zum Slot - deshalb entscheidet dessen Lernbegleitung über das Stornieren.
-    const slotRow = await pool.query(`
-      SELECT sl.id FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
-      WHERE ts.id=$1 AND sl.klasse=$2
-    `, [req.params.id, req.session.klasse]);
-    if (!slotRow.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
-    const may = await mayManageSlot(req, slotRow.rows[0].id);
-    if (!may.ok) return res.status(may.status).json({ error: may.error });
-    const r = await pool.query(`
-      DELETE FROM talking_sessions ts USING talking_slots sl
-      WHERE ts.slot_id = sl.id AND ts.id=$1 AND sl.klasse=$2
-      RETURNING ts.id
-    `, [req.params.id, req.session.klasse]);
+    const may = await mayManageSlot(req, t.rows[0].slotId);
+    if (!may.ok) return await fehler(may.status, may.error);
+    const personen = await nachbuchenPersonen(client, t.rows[0], req.body && req.body.nachbuchen);
+    await client.query('DELETE FROM talking_sessions WHERE id=$1', [t.rows[0].sessionId]);
+    await nachbuchenAnlegen(client, t.rows[0], personen, 'storniert', req.session.userId);
+    await client.query('COMMIT');
+    res.json({ ok: true, nachbuchen: personen.length });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'Serverfehler' });
+  } finally { client.release(); }
+});
+
+// "Bitte neu buchen": Schueler:in hat das Fenster gesehen - es kommt nicht wieder; der Hinweis
+// oben in Meine Woche bleibt, bis neu gebucht ist.
+app.post('/api/nachbuchen/:id/gesehen', requireLogin, async (req, res) => {
+  try {
+    await pool.query('UPDATE talk_nachbuchen SET gesehen_am = COALESCE(gesehen_am, NOW()) WHERE id=$1 AND user_id=$2',
+      [req.params.id, req.session.userId]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+});
+// Offene Aufforderungen eines Fachs fuer den Talks-Reiter ("📅 Sollen neu buchen").
+app.get('/api/admin/nachbuchen', requireAdmin, async (req, res) => {
+  try {
+    res.json(await offeneNachbuchen(req.session.klasse, { subjectKey: req.query.subject || null }));
+  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+});
+// Zuruecknehmen - wie die Infos darf das jede Lernbegleitung des Tandems.
+app.delete('/api/admin/nachbuchen/:id', requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query('DELETE FROM talk_nachbuchen WHERE id=$1 AND klasse=$2 RETURNING id',
+      [req.params.id, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 
 // ── Deadlines (Termine der Lernbegleitung, klassenweit) ────────────────────────
@@ -4173,7 +4321,7 @@ app.post('/api/admin/infos/:id/verschieben', requireAdmin, async (req, res) => {
 app.get('/api/calendar', requireLogin, async (req, res) => {
   try {
     const uid = req.session.userId;
-    const [slots, deadlines, nurZugewiesen, lzkRows, vstRows] = await Promise.all([
+    const [slots, deadlines, nurZugewiesen, lzkRows, vstRows, nachbuchen] = await Promise.all([
       pool.query(`
         SELECT s.id, s.typ, s.subject_id AS "subjectId", to_char(s.datum,'YYYY-MM-DD') AS datum, s.uhrzeit, s.dauer, s.ort, s.halbjahr,
                s.thema AS "slotThema", s.geschlossen,
@@ -4185,7 +4333,7 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
                (SELECT ti.herkunft FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationHerkunft",
                (SELECT ti.gesehen_am IS NOT NULL FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationGesehen",
                (SELECT ti.rolle FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationRolle",
-               COALESCE(json_agg(json_build_object('id', inv.id, 'username', lu.username, 'status', inv.status,
+               COALESCE(json_agg(json_build_object('id', inv.id, 'listenerId', lu.id, 'username', lu.username, 'status', inv.status,
                  'herkunft', inv.herkunft, 'gesehen', inv.gesehen_am IS NOT NULL, 'attendedStatus', inv.attended_status))
                  FILTER (WHERE inv.id IS NOT NULL AND inv.rolle <> 'vortrag'), '[]') AS invitees,
                ${TALK_MITVORTRAG_JSON} AS "coPresenters"
@@ -4220,6 +4368,8 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
         : pool.query(`SELECT ${VERANSTALTUNG_FELDER} FROM veranstaltungen v WHERE v.klasse=$1
             AND (v.alle OR EXISTS (SELECT 1 FROM veranstaltung_personen vp WHERE vp.veranstaltung_id = v.id AND vp.user_id = $2))
             ORDER BY v.datum_von, v.von NULLS FIRST, v.id`, [req.session.klasse, uid]),
+      // "Bitte neu buchen" (2026-11-25): Schueler:innen ihre offenen - Hinweis oben in Meine Woche.
+      req.session.role === 'admin' ? [] : offeneNachbuchen(req.session.klasse, { uid }),
     ]);
     const nurZugewiesenIds = new Set(nurZugewiesen.rows.map(r => r.id));
     const rows = slots.rows.map(s => ({
@@ -4243,7 +4393,7 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
       // Termine eines "nur zugewiesen"-Fachs (Lernberatung) vergibt die Lernbegleitung.
       return !nurZugewiesenIds.has(s.subjectId);
     });
-    res.json({ slots: rows, deadlines: deadlines.rows, lzk: lzkRows.rows, veranstaltungen: vstRows.rows });
+    res.json({ slots: rows, deadlines: deadlines.rows, lzk: lzkRows.rows, veranstaltungen: vstRows.rows, nachbuchen });
   } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 

@@ -156,31 +156,37 @@ pruefe('S2 🤒 steht zwischen ✗ und ○', cz.indexOf('>✗<') < cz.indexOf('>
   && cz.includes(`onclick="talkZbEntschuldigt('attended', ${cleoS})">🤒</button>`) && !/aria-pressed="[^"]*"[^>]*talkZbEntschuldigt/.test(cz), cz);
 pruefe('S3 bei Flammen (dan) ausgegraut, mit Hinweis', /title="krank\/entschuldigt – erst die Bewertung zurücksetzen"[^>]*disabled/.test(personZeile(h, 'dan')), personZeile(h, 'dan'));
 
-antwort = false;
+// Seit 2026-11-25 fragt ein Fenster (#modal-storno) statt confirm() - mit Haken "Bitte neu buchen".
+const fenster = () => [seite.element('storno-kopf').textContent, seite.element('storno-info').textContent];
 await lauf(`talkZbEntschuldigt('attended', ${cleoS})`); await ruhe();
+lauf(`closeModal('modal-storno')`);
 pruefe('S4 Rueckfrage nennt die Folgen; Abbrechen aendert nichts',
-  fragen.at(-1) === 'cleo ist krank/entschuldigt?\n\ncleo kommt aus diesem Talk – ohne ✗, der Talk zählt für cleo nicht.' && await gibtEinl(cleoS), fragen.at(-1));
-antwort = true;
+  fenster()[0] === '🤒 cleo ist krank/entschuldigt' && fenster()[1] === 'cleo kommt aus diesem Talk – ohne ✗, der Talk zählt für cleo nicht.'
+  && fragen.length === 0 && await gibtEinl(cleoS), fenster());
 // Was der Reiter unterwegs zeigt: ein "Lade…" dazwischen liesse die Ansicht springen.
 const reiter = seite.element('talking-admin');
 const zugriff = Object.getOwnPropertyDescriptor(reiter, 'innerHTML');
 const gezeigt = [];
 Object.defineProperty(reiter, 'innerHTML', { configurable: true, get: zugriff.get, set(v) { gezeigt.push(String(v)); zugriff.set.call(this, v); } });
 await lauf(`talkZbEntschuldigt('attended', ${cleoS})`); await ruhe();
+await lauf('stornoAusfuehren()'); await ruhe();
 h = html();
 pruefe('S5 cleo ist raus, der Talk bleibt aufgeklappt - ohne "Lade…"', !(await gibtEinl(cleoS)) && !personZeile(h, 'cleo')
   && personZeile(h, 'bo') && gezeigt.length >= 1 && !gezeigt.some(g => g.includes('Lade…')), h.slice(0, 300));
 
 await lauf(`talkZbEntschuldigt('presented', ${S1.sess})`); await ruhe();
+const f6 = fenster();
+await lauf('stornoAusfuehren()'); await ruhe();
 z = await sessZeile(S1.sess);
 pruefe('S6 ada (bucht) entschuldigt: Rueckfrage nennt bo als Nachfolge, bo bucht jetzt',
-  fragen.at(-1).startsWith('ada ist krank/entschuldigt?\n\nbo übernimmt die Buchung (mit der eigenen Bewertung).') && z.p === P.bo && !(await gibtEinl(boS)), [fragen.at(-1), z]);
+  f6[0] === '🤒 ada ist krank/entschuldigt' && f6[1].startsWith('bo übernimmt die Buchung (mit der eigenen Bewertung).') && z.p === P.bo && !(await gibtEinl(boS)), [f6, z]);
 
-const vorher = fragen.length;
 await lauf(`talkZbEntschuldigt('presented', ${S2.sess})`); await ruhe();
+const f7 = fenster();
+await lauf('stornoAusfuehren()'); await ruhe();
 pruefe('S7 eva bucht allein: Loeschen mit Grund angeboten - Talk weg',
-  fragen.length === vorher + 1 && fragen.at(-1).startsWith('eva ist krank/entschuldigt, und sonst trägt niemand vor – der Talk fällt aus.\n\nTalk am ')
-  && !(await eins(`SELECT 1 FROM talking_slots WHERE id=$1`, [S2.slot])) && !(await gibtEinl(finS)), fragen.at(-1));
+  f7[0] === '🗑 Termin löschen' && f7[1].startsWith('eva ist krank/entschuldigt, und sonst trägt niemand vor – der Talk fällt aus. Talk am ')
+  && fragen.length === 0 && !(await eins(`SELECT 1 FROM talking_slots WHERE id=$1`, [S2.slot])) && !(await gibtEinl(finS)), f7);
 
 const S3 = await buchung(P.eva, 'Allein2');
 const finS3 = await einl(S3.sess, P.fin);
