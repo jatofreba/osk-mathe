@@ -90,9 +90,12 @@ Danach reicht ein Doppelklick auf diese Datei.
 - **Sonstige Deadline + Anlass** (im Kopfbereich rechts): eine Frist, die
   nichts mit einer LZK zu tun hat -- Referat abgeben, etwas mitbringen,
   etwas drucken. Der Anlass steht in der Liste links direkt neben dem
-  Datum; kommt die Frist aus einer LZK, steht dort "LZK". Angezeigt wird
-  immer der nächstliegende der beiden Termine, und die Spalte **Anlass**
-  lässt sich wie jede andere über ihren Kopf sortieren.
+  Datum; kommt die Frist aus einer LZK, steht dort "LZK". Seit 2026-11-30
+  zählt auch der **nächste eigene Talk** (Vortrag oder Mit-Vortrag, ab heute,
+  noch nicht bewertet; Anlass „Talk: Thema“) – Zuhören nicht, ausgefallene
+  Termine nicht. Angezeigt wird immer der früheste dieser Termine; ein bloßes
+  „Frist vereinbaren!“ tritt hinter jeden echten Termin zurück. Die Spalte
+  **Anlass** lässt sich wie jede andere über ihren Kopf sortieren.
 - **Baustein-Formular**: Baustein, Status, Halbjahr, **Beginn und Ende der
   Bearbeitung**, Bemerkung, **Anzahl LZK**, dann so viele LZK-Blöcke (Datum, Ergebnis, Punkte, Bemerkung). Die Knöpfe **Übernehmen**/**Abbrechen** stehen fest unten und sind immer
   zu sehen; reicht der Bildschirm nicht, scrollt das Formular darüber. Das frühere

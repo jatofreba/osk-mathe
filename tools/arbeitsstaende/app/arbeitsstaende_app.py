@@ -2774,8 +2774,8 @@ class App(tk.Tk):
             if suche and suche not in s.voller_name.lower():
                 continue
             baustein, _ = self.az.berechne_status(s)
-            # Angezeigt wird die naechste Frist ueberhaupt -- LZK oder frei
-            # gesetzte Deadline -- mit ihrem Anlass in der Spalte daneben.
+            # Angezeigt wird die naechste Frist ueberhaupt -- LZK, frei gesetzte
+            # Deadline oder eigener Talk -- mit ihrem Anlass in der Spalte daneben.
             deadline, anlass = self.az.deadline_info(s, heute)
             deadline_text = fmt_datum(deadline) if isinstance(deadline, date) else str(deadline or "")
             # Zeilenfarbe nach Dringlichkeit (rot, lila, gelb, gruen).

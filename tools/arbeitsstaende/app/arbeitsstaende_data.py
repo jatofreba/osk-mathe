@@ -2600,6 +2600,21 @@ def student_aus_dict(d: dict) -> "Student":
     return s
 
 
+# Ein anstehender eigener Talk ist auch eine Frist (Nutzerwunsch 2026-11-30): Vortrag und
+# Mit-Vortrag. Zuhoeren ist ein Termin, aber nichts, worauf man hinarbeitet.
+TALK_ROLLEN_FRIST = ("gehalten", "mitvortrag")
+
+
+def naechster_talk(student, heute: Optional[date] = None):
+    """Der naechste eigene Talk (Vortrag oder Mit-Vortrag) ab heute, noch nicht bewertet -
+    oder None. Ausgefallene und online geloeschte (online_fehlt) zaehlen nicht."""
+    heute = heute or date.today()
+    offen = [t for t in getattr(student, "talks", None) or []
+             if t.rolle in TALK_ROLLEN_FRIST and t.datum and t.datum >= heute
+             and t.status == "ausstehend" and not t.online_fehlt]
+    return min(offen, key=lambda t: (t.datum, t.uhrzeit or ""), default=None)
+
+
 # Dringlichkeit in der Uebersicht (Nutzerwunsch 2026-10-31): rot = die Frist ist in den
 # naechsten 7 Tagen (oder schon vorbei), lila = nichts vereinbart - ein Gespraech suchen
 # ("Frist vereinbaren!" oder gar keine Frist), gelb = in den naechsten 14 Tagen, gruen =
@@ -2934,12 +2949,13 @@ class Arbeitsstaende:
     def deadline_info(self, student: Student, heute: Optional[date] = None):
         """Naechste Frist samt Anlass: (termin, anlass).
 
-        Beruecksichtigt die LZK-Termine aus den Bausteinen UND die frei gesetzte
-        Deadline der Person. Es gewinnt der fruehere Termin; ein reiner Hinweis
-        ("Frist vereinbaren!") tritt hinter jeden echten Termin zurueck.
+        Beruecksichtigt die LZK-Termine aus den Bausteinen, die frei gesetzte
+        Deadline der Person UND ihren naechsten eigenen Talk (naechster_talk). Es
+        gewinnt der fruehere Termin; ein reiner Hinweis ("Frist vereinbaren!") tritt
+        hinter jeden echten Termin zurueck.
 
         `termin` ist ein date oder ein Hinweistext, `anlass` das, was daneben
-        stehen soll -- "LZK" oder die eigene Bemerkung.
+        stehen soll -- "LZK", die eigene Bemerkung oder "Talk: <Thema>".
         """
         heute = heute or date.today()
         baustein, lzk_termin = self.berechne_status(student, heute)
@@ -2952,6 +2968,10 @@ class Arbeitsstaende:
             kandidaten.append((0, lzk_termin, lzk_termin, "LZK"))
         if frei_termin:
             kandidaten.append((0, frei_termin, frei_termin, frei_anlass))
+        talk = naechster_talk(student, heute)
+        if talk:
+            thema = (talk.thema or "").strip()
+            kandidaten.append((0, talk.datum, talk.datum, f"Talk: {thema}" if thema else "Talk"))
         if not kandidaten and isinstance(lzk_termin, str) and lzk_termin:
             return lzk_termin, baustein or "LZK"
         if not kandidaten:
