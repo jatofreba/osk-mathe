@@ -10314,10 +10314,18 @@ function showMsg(id, text, type) {
   el.innerHTML = `<div class="msg ${type}">${text}</div>`;
 }
 
-// Close modals on overlay click
-document.querySelectorAll('.overlay').forEach(el =>
-  el.addEventListener('click', e => { if (e.target===el) el.classList.remove('open'); })
-);
+// Tippen neben ein Fenster schliesst es nur, wenn es KEINE Eingabefelder hat (Nutzerwunsch
+// 2026-12-02): am iPad tippt man daneben, um die Tastatur wegzubekommen - dabei ging das
+// Buchungsfenster samt Eingaben verloren. Fenster mit Eingaben (auch Haken, Auswahllisten,
+// spaeter hineingerenderte) schliessen nur noch "Abbrechen" und Escape. Reine Info-Fenster
+// gehen weiter auch per Tippen daneben zu.
+function overlayKlick(e) {
+  const el = e.currentTarget;
+  if (e.target !== el) return;
+  if (el.querySelector('input:not([type=hidden]), textarea, select')) return;
+  closeModal(el.id);
+}
+document.querySelectorAll('.overlay').forEach(el => el.addEventListener('click', overlayKlick));
 </script>
 </body>
 </html>
