@@ -103,7 +103,7 @@ const zeileVon = name => (panel.match(new RegExp(name.replace(/[()]/g, '\\$&') +
 pruefe('S5 Aufschluesselung: Lerntheken (gesamt) 3 von ' + VOLL + ', LZK 3 von 6',
   zeileVon('Mathe-Lerntheken (gesamt)') === `3/${VOLL}` && zeileVon('LZK') === '3/6', [zeileVon('Mathe-Lerntheken (gesamt)'), zeileVon('LZK')]);
 const rangteil = h.slice(h.indexOf('trophy-lb-col rank-col'));
-const was = 'Lerntheken gesamt, LZK und Talks im ' + HJ_TEXT;
+const was = 'Lerntheken gesamt, LZK, Talks und Fachbüro-🔥 im ' + HJ_TEXT;
 pruefe('S6 unter beiden Ranglisten steht, was zaehlt',
   rangteil.includes('Rangliste – Flammen</div>') && rangteil.includes('% der für dich erreichbaren Flammen – ' + was)
   && rangteil.split(was).length === 3, rangteil.slice(0, 900));

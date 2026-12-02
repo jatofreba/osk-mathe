@@ -1939,7 +1939,7 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
       return 1;
     }
 
-    const [usersRes, progRes, lzkRes, accessRes, tsPresRes, tsListenRes, tsHalbjahrRes, subjectsRes, hjTargetsRes] = await Promise.all([
+    const [usersRes, progRes, lzkRes, accessRes, tsPresRes, tsListenRes, tsHalbjahrRes, subjectsRes, hjTargetsRes, fbFlammenRes] = await Promise.all([
       pool.query(`SELECT id, username, kurs, klasse, created_at FROM users WHERE role='student' AND aktiv=true AND klasse=$1`,
         [req.session.klasse]),
       pool.query(`SELECT user_id, key, value FROM progress WHERE key NOT LIKE '%_abgabe_%' AND key NOT SIMILAR TO '%[_]i[0-9]+' AND value LIKE '[%'`),
@@ -1971,7 +1971,29 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
       pool.query(`SELECT DISTINCT klasse, halbjahr, subject_id AS "subjectId" FROM talking_slots WHERE typ='talk'`),
       pool.query(`SELECT id, key, pflicht_praesentieren AS "pflichtP", pflicht_zuhoeren AS "pflichtZ" FROM subjects`),
       pool.query(`SELECT subject_id, halbjahr, pflicht_praesentieren, pflicht_zuhoeren FROM subject_halbjahr_targets`),
+      // Fachbuero-Flammen (2026-12-02): Bonus fuer besonders gute Beitraege - buchende Person und
+      // Teilnehmende; nur wer teilgenommen hat (erledigt), nicht ausgefallen.
+      pool.query(`
+        SELECT ts.presenter_id AS user_id, ts.pokale, sl.halbjahr, to_char(sl.datum,'YYYY-MM-DD') AS datum
+        FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
+        WHERE sl.typ = 'input' AND sl.ausfall IS NULL AND ts.pokale > 0 AND ts.presented_status = 'erledigt'
+        UNION ALL
+        SELECT ti.listener_id, ti.pokale, sl.halbjahr, to_char(sl.datum,'YYYY-MM-DD')
+        FROM talking_invitations ti
+        JOIN talking_sessions ts ON ts.id = ti.session_id
+        JOIN talking_slots sl ON sl.id = ts.slot_id
+        WHERE sl.typ = 'input' AND sl.ausfall IS NULL AND ti.pokale > 0 AND ti.attended_status = 'erledigt'
+      `),
     ]);
+
+    // Fachbuero-Flammen je Person im gewaehlten Halbjahr. Fachbueros haben meist kein Halbjahr
+    // am Termin - dann zaehlt das Datum (wie in der Halbjahr-Uebersicht).
+    const fbFlammenByUser = {};
+    fbFlammenRes.rows.forEach(r => {
+      const rhj = (r.halbjahr && String(r.halbjahr).trim()) || halbjahrForDate(r.datum);
+      if (rhj !== hj) return;
+      fbFlammenByUser[r.user_id] = (fbFlammenByUser[r.user_id] || 0) + Math.min(1, r.pokale || 0);
+    });
 
     const progByUser = {};
     progRes.rows.forEach(row => {
@@ -2061,6 +2083,10 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
         pokale += imHj.earned; ownMax += imHj.max;
         teile.talks[th.key] = { earned: imHj.earned, max: imHj.max };
       });
+      // Fachbuero-Flammen zaehlen als Bonus: sie erhoehen die Flammen, nicht das Erreichbare.
+      const fb = fbFlammenByUser[u.id] || 0;
+      pokale += fb;
+      teile.fabue = { earned: fb, max: 0 };
       if (u.id === req.session.userId) ich = { pokale, ownMax, teile };
       return { username: u.username, pokale, ownMax };
     });
@@ -2591,12 +2617,12 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
       // (dieselbe Regel wie in halbjahrOverview()).
       pool.query(`
         SELECT to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.halbjahr, sl.uhrzeit, sl.ort,
-               ts.thema, ts.presented_status AS status, 'selbst gebucht' AS rolle
+               ts.thema, ts.presented_status AS status, 'selbst gebucht' AS rolle, ts.pokale
         FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
         WHERE ts.presenter_id = $1 AND sl.typ = 'input' AND sl.subject_id = $2 AND sl.datum <= CURRENT_DATE AND sl.ausfall IS NULL
         UNION ALL
         SELECT to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.halbjahr, sl.uhrzeit, sl.ort,
-               ts.thema, ti.attended_status AS status, 'angemeldet' AS rolle
+               ts.thema, ti.attended_status AS status, 'angemeldet' AS rolle, ti.pokale
         FROM talking_invitations ti
         JOIN talking_sessions ts ON ts.id = ti.session_id
         JOIN talking_slots sl ON sl.id = ts.slot_id
@@ -3784,8 +3810,10 @@ app.post('/api/admin/talking-sessions/:id/confirm-presented', requireAdmin, asyn
     const { status, pokale: pk } = talkErgebnis(req.body.status, req.body.pokale);
     // Das Emoji aendert sich nur, wenn es mitkommt: ein Klick auf die Flammen unter
     // "Noch zu bewerten" (oder ✗ in der Wochenleiste) laesst ein vergebenes Emoji stehen.
+    // Am Fachbuero gibt es seit 2026-12-02 hoechstens EINE Flamme (besonders guter Beitrag).
     const r = await pool.query(`
-      UPDATE talking_sessions ts SET presented_status=$1, pokale=$2,
+      UPDATE talking_sessions ts SET presented_status=$1,
+        pokale = CASE WHEN sl.typ = 'input' THEN LEAST($2::int, 1) ELSE $2::int END,
         quality_emoji = CASE WHEN $7 THEN $3 ELSE ts.quality_emoji END, admin_id=$4, updated_at=NOW()
       FROM talking_slots sl
       WHERE ts.slot_id = sl.id AND ts.id=$5 AND sl.klasse=$6
@@ -3808,7 +3836,8 @@ app.post('/api/admin/talking-invitations/:id/confirm-attended', requireAdmin, as
     const { status, pokale: pk } = talkErgebnis(req.body.status, req.body.pokale);
     const r = await pool.query(`
       UPDATE talking_invitations ti SET attended_status=$1,
-        pokale=LEAST($2::int, CASE WHEN ti.rolle = 'vortrag' THEN ${TALK_MAX_VORTRAG} ELSE ${TALK_MAX_ZUHOEREN} END),
+        pokale=LEAST($2::int, CASE WHEN sl.typ = 'input' THEN 1
+                                   WHEN ti.rolle = 'vortrag' THEN ${TALK_MAX_VORTRAG} ELSE ${TALK_MAX_ZUHOEREN} END),
         quality_emoji = CASE WHEN $7 THEN $3 ELSE ti.quality_emoji END, admin_id=$4, updated_at=NOW()
       FROM talking_sessions ts, talking_slots sl
       WHERE ti.session_id = ts.id AND ts.slot_id = sl.id AND ti.id=$5 AND sl.klasse=$6
@@ -4374,7 +4403,7 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
         SELECT s.id, s.typ, s.subject_id AS "subjectId", to_char(s.datum,'YYYY-MM-DD') AS datum, s.uhrzeit, s.dauer, s.ort, s.halbjahr,
                s.thema AS "slotThema", s.geschlossen, s.gruppenarbeit,
                ts.id AS session_id, ts.thema, ts.presenter_id AS "presenterId", ts.presented_status AS "presentedStatus",
-               pu.username AS "presenterUsername",
+               ts.pokale, pu.username AS "presenterUsername",
                tu.username AS "teacherUsername", s.admin_id AS "teacherId", s.ausfall,
                (SELECT ti.id FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationId",
                (SELECT ti.status FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationStatus",
@@ -4382,7 +4411,8 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
                (SELECT ti.gesehen_am IS NOT NULL FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationGesehen",
                (SELECT ti.rolle FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationRolle",
                COALESCE(json_agg(json_build_object('id', inv.id, 'listenerId', lu.id, 'username', lu.username, 'status', inv.status,
-                 'herkunft', inv.herkunft, 'gesehen', inv.gesehen_am IS NOT NULL, 'attendedStatus', inv.attended_status))
+                 'herkunft', inv.herkunft, 'gesehen', inv.gesehen_am IS NOT NULL, 'attendedStatus', inv.attended_status,
+                 'pokale', inv.pokale))
                  FILTER (WHERE inv.id IS NOT NULL AND inv.rolle <> 'vortrag'), '[]') AS invitees,
                ${TALK_MITVORTRAG_JSON} AS "coPresenters"
         FROM talking_slots s
@@ -4420,8 +4450,12 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
       req.session.role === 'admin' ? [] : offeneNachbuchen(req.session.klasse, { uid }),
     ]);
     const nurZugewiesenIds = new Set(nurZugewiesen.rows.map(r => r.id));
-    const rows = slots.rows.map(s => ({
+    // Flammen anderer sehen nur Lernbegleitungen (2026-12-02: Fachbuero-Flammen in der Wochenleiste).
+    const admin = req.session.role === 'admin';
+    const rows = slots.rows.map(({ pokale, ...s }) => ({
       ...s,
+      ...(admin ? { pokale } : {}),
+      invitees: admin ? s.invitees : (s.invitees || []).map(({ pokale: _p, ...iv }) => iv),
       booked: !!s.session_id,
       mineAsPresenter: s.presenterId === uid,
       mineAsListener: !!s.myInvitationId,
@@ -4532,6 +4566,9 @@ async function halbjahrOverview(klasse, onlyUid) {
     if (!hjRow.bySubject[key]) hjRow.bySubject[key] = {
       subjectName: subj ? subj.name : 'Unbekannt', subjectColor: subj ? subj.color : '#94a3b8',
       talksPresented: 0, talksListened: 0, inputParticipated: 0, pokalePresented: 0, pokaleListened: 0,
+      // Flammen fuer besonders gute Fachbuero-Beitraege (2026-12-02) - getrennt von den Talk-Flammen
+      // (pokalePresented/-Listened), auf die das Tool seine Spalte "Flammen" baut.
+      pokaleInput: 0,
       // Anwesenheit im Fachbuero: teilgenommen (inputParticipated = bestaetigt),
       // gefehlt, offen = Termin vorbei aber noch nicht eingetragen, und
       // upcoming = Termin steht noch bevor (angemeldet, aber noch keine Teilnahme).
@@ -4560,8 +4597,11 @@ async function halbjahrOverview(klasse, onlyUid) {
     if (r.datum > heuteIso) s.inputUpcoming++;                                   // steht noch an
     else if (r.status === 'nicht_erledigt') s.inputMissed++;                     // unentschuldigt gefehlt
     else { s.inputParticipated++; status = 'erledigt'; }                        // eingetragen = teilgenommen
+    // 🔥 nur an einer Teilnahme, die zaehlt (nicht an einer bevorstehenden).
+    const flamme = status === 'erledigt' && r.datum <= heuteIso ? Math.min(1, r.pokale || 0) : 0;
+    s.pokaleInput += flamme;
     halbjahre.add(hj);
-    s.inputDetails.push({ datum: r.datum, role: rolle, thema: r.thema, status, ...extra });
+    s.inputDetails.push({ datum: r.datum, role: rolle, thema: r.thema, status, pokale: flamme, ...extra });
     s.lastInput = maxD(s.lastInput, r.datum);
   };
 

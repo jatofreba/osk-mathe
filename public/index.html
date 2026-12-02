@@ -520,6 +520,8 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 .lw-chip.ist-ausfall .lw-chip-time{text-decoration:line-through;}
 .cal-ev.cal-ev-ausfall{background:var(--md-surface-container);color:var(--md-on-surface-variant);border:1px solid var(--md-outline-variant);text-decoration:line-through;}
 /* Nicht .mw-ausfall: so heisst schon die Kachel im Zustand 'ausfall' (mw-<Zustand>). */
+.aw-btn-flamme{filter:grayscale(1);opacity:.55;}
+.aw-btn-flamme.an{filter:none;opacity:1;}
 .mw-ausfall-hinweis{font-size:12.5px;line-height:1.45;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:0 0 10px;}
 /* "Bitte neu buchen" (2026-11-25): Hinweis oben in Meine Woche, Haken im Stornieren-Fenster,
    Liste im Talks-Reiter - schlicht, ein leises Blau. */
@@ -2421,6 +2423,8 @@ function meineFlammen(ich, gesamt, faecher) {
       const f = (t.talks || {})[subj.key];
       return ['🗣️', subj.name + '-Talks', zahl(f, 'earned'), zahl(f, 'max')];
     }),
+    // Fachbuero-Flammen (2026-12-02) sind Bonus - nur, wenn es welche gibt.
+    ...(zahl(t.fabue, 'earned') ? [['📘', 'Fachbüro-Bonus', zahl(t.fabue, 'earned'), 0, true]] : []),
   ] };
 }
 
@@ -3000,7 +3004,10 @@ async function loadPickerData() {
   });
   const talkEarned = Object.values(talkingMineBySubject).reduce((sum, d) => sum + (d.trophies?.earned || 0), 0);
   const talkMax = Object.values(talkingMineBySubject).reduce((sum, d) => sum + (d.trophies?.max || 0), 0);
-  const totalEarned = stationsEarned + lzkEarned + talkEarned;
+  // Fachbuero-Flammen (2026-12-02): Bonus aus allen Halbjahren, nur an echten Teilnahmen.
+  const fabueEarned = Object.values(talkingMineBySubject).reduce((sum, d) => sum
+    + (d.fabue || []).filter(f => f.status !== 'nicht_erledigt').reduce((n, f) => n + Math.min(1, f.pokale || 0), 0), 0);
+  const totalEarned = stationsEarned + lzkEarned + talkEarned + fabueEarned;
   const totalMax = stationsMax + lzkMax + talkMax;
 
   // Footer: Meine Pokale + Ranglisten + gesperrte Lerntheken (alle in einer Zeile)
@@ -3020,13 +3027,14 @@ async function loadPickerData() {
       ['📚', 'Mathe-Lerntheken', stationsEarned, stationsMax],
       ['🎓', 'LZK', lzkEarned, lzkMax],
       ...angebotsFaecher().map(subj => ['🗣️', subj.name + '-Talks', talkingMineBySubject[subj.key]?.trophies?.earned || 0, talkingMineBySubject[subj.key]?.trophies?.max || 0]),
+      ...(fabueEarned ? [['📘', 'Fachbüro-Bonus', fabueEarned, 0, true]] : []),
     ] }, angebotsFaecher());
     const pct = mf.max ? Math.round(mf.earned / mf.max * 100) : 0;
     const fillColor = tierColor(pct);
     const pctText = pct >= 100 ? '🔥 Alle Flammen gesammelt!'
       : pct + (mf.imHj ? ' % der für dich erreichbaren Flammen' : ' % aller möglichen Flammen');
     // Was gezaehlt wird - unter beiden Ranglisten-Titeln.
-    const lbWas = lbHj ? 'Lerntheken gesamt, LZK und Talks im ' + escHtml(hjText(lbHj)) : '';
+    const lbWas = lbHj ? 'Lerntheken gesamt, LZK, Talks und Fachbüro-🔥 im ' + escHtml(hjText(lbHj)) : '';
     // Balken der Flammen-Rangliste: gemessen an der Spitze der Liste.
     const lbSpitze = Math.max(0, ...lbRows.map(s => s.pokale || 0));
 
@@ -3045,7 +3053,13 @@ async function loadPickerData() {
           <div style="font-size:11px;color:var(--ink2);margin-top:8px;">${pctText}</div>
           ${mf.imHj ? `<div style="font-size:11px;color:var(--ink2);margin-top:2px;">Insgesamt (alle Halbjahre): ${totalEarned} von ${totalMax} Flammen</div>` : ''}
           <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
-            ${mf.teile.map(([icon, label, earned, max]) => {
+            ${mf.teile.map(([icon, label, earned, max, bonus]) => {
+              // Bonus (Fachbuero-Flammen): ohne Balken, nur "+n".
+              if (bonus) return `
+              <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+                <span style="flex:1;">${icon} ${label}</span>
+                <span style="color:var(--ink2);flex-shrink:0;white-space:nowrap;"><strong style="color:var(--ink);">+${earned}</strong> 🔥</span>
+              </div>`;
               const subPct = max ? Math.round(earned / max * 100) : 0;
               return `
               <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
@@ -5896,7 +5910,7 @@ function fabueBlockHtml(fabue, halbjahr, subject) {
   return `<div class="tsum-block-title">📘 Meine ${escHtml(subject.name)}-Fachbüros:</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">${dran.map(f => {
       const p = fabueStatusPill(f.status);
-      return `<span class="pill ${p.klasse}" style="font-size:11px;">${escHtml(fmtTalkingDatum(f.datum))}${f.thema ? ' · ' + escHtml(f.thema) : ''} · ${p.text}</span>`;
+      return `<span class="pill ${p.klasse}" style="font-size:11px;">${escHtml(fmtTalkingDatum(f.datum))}${f.thema ? ' · ' + escHtml(f.thema) : ''} · ${p.text}${f.pokale > 0 && f.status !== 'nicht_erledigt' ? ' 🔥' : ''}</span>`;
     }).join('')}</div>`;
 }
 
@@ -8105,6 +8119,11 @@ function awRenderBar() {
   // (z.B. entschuldigt). Bei Talks gehoeren Flammen zur Bewertung im Talks-Reiter.
   const fachbuero = s.typ === 'input';
   const fehltKnopf = darf && gelaufen && fachbuero && !s.ausfall;
+  // 🔥 fuer einen besonders guten Beitrag (Nutzerwunsch 2026-12-02): eine Flamme je Teilnahme,
+  // ab dem Termintag, nur am Fachbuero (nicht Lernberatung). Nochmal tippen nimmt sie zurueck.
+  const flammeKnopf = fehltKnopf && !subj.nurZugewiesen;
+  const flamme = (an, ruf) => ` <button type="button" class="aw-btn aw-btn-flamme${an ? ' an' : ''}" onclick="${ruf}" aria-pressed="${an}"`
+    + ` title="${an ? 'Flamme zurücknehmen' : 'Flamme für einen besonders guten Beitrag'}" aria-label="${an ? 'Flamme zurücknehmen' : 'Flamme für einen besonders guten Beitrag'}">🔥</button>`;
   // Echte <button>, keine anklickbaren <span>: nur so sind die Entscheidungen auch
   // per Tastatur erreichbar, und aria-label sagt an, was ✓/✗/× bedeuten.
   const ja = (ruf, titel) => ` <button type="button" class="aw-btn" onclick="${ruf}" title="${titel}" aria-label="${titel}">✓</button>`;
@@ -8133,10 +8152,12 @@ function awRenderBar() {
     const zustand = st === 'nicht_erledigt' ? (fachbuero ? '✗ unentschuldigt gefehlt' : '✗ gefehlt')
       : (s.typ === 'input' ? 'hat gebucht' : 'hält den Talk');
     const klasse = st === 'nicht_erledigt' ? 'pill-red' : (fachbuero && gelaufen) || st === 'erledigt' ? 'pill-green' : 'pill-blue';
-    const knoepfe = (fehltKnopf
+    const hatFlamme = fachbuero && st === 'erledigt' && s.pokale > 0;
+    const knoepfe = (flammeKnopf && st !== 'nicht_erledigt' ? flamme(hatFlamme, `awFlamme('presented', ${s.session_id}, ${!hatFlamme})`) : '')
+      + (fehltKnopf
       ? (st === 'nicht_erledigt' ? fehltZurueck(`awVortrag(${s.session_id}, 'ausstehend')`) : fehlt(`awVortrag(${s.session_id}, 'nicht_erledigt')`))
       : '') + wegBuchend;
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;"><strong>${escHtml(s.presenterUsername)}</strong> · ${zustand}${knoepfe}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:11px;"><strong>${escHtml(s.presenterUsername)}</strong> · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
   }
   // Weitere Vortragende: bewertet wird im Talks-Reiter (Flammen), hier nur, wer dabei ist.
   (s.coPresenters || []).forEach(c => {
@@ -8170,10 +8191,12 @@ function awRenderBar() {
       : invStatusText(iv);
     const klasse = att === 'nicht_erledigt' ? 'pill-red'
       : (att === 'erledigt' || (fbDabei && gelaufen)) ? 'pill-green' : 'pill-blue';
-    const knoepfe = (fehltKnopf && (fbDabei || att === 'nicht_erledigt')
+    const hatFlamme = fbDabei && att === 'erledigt' && iv.pokale > 0;
+    const knoepfe = (flammeKnopf && fbDabei ? flamme(hatFlamme, `awFlamme('attended', ${iv.id}, ${!hatFlamme})`) : '')
+      + (fehltKnopf && (fbDabei || att === 'nicht_erledigt')
       ? (att === 'nicht_erledigt' ? fehltZurueck(`awAnwesenheit(${iv.id}, 'ausstehend')`) : fehlt(`awAnwesenheit(${iv.id}, 'nicht_erledigt')`))
       : '') + (entfernbar(iv) ? weg(iv.id) : '');
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${name} · ${zustand}${knoepfe}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${name} · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
   });
 
   const hinweis = s.ausfall ? 'Fällt aus – die Lernbegleitung ist krank. Wer dabei ist, sieht einen Hinweis; der Termin zählt nirgends und gibt die Zeit frei.'
@@ -8181,7 +8204,8 @@ function awRenderBar() {
     : !leute.length ? 'Noch niemand auf diesem Termin.'
     : (s.typ === 'talk' && gelaufen) ? 'Talks werden im Talks-Tab bewertet (Flammen).'
     : fachbuero ? (gelaufen
-      ? 'Wer eingetragen ist, hat teilgenommen. ✗ vermerkt: hat unentschuldigt gefehlt · × trägt aus (z.B. entschuldigt – zählt dann nicht).'
+      ? (subj.nurZugewiesen ? '' : '🔥 für einen besonders guten Beitrag · ')
+        + 'Wer eingetragen ist, hat teilgenommen. ✗ vermerkt: hat unentschuldigt gefehlt · × trägt aus (z.B. entschuldigt – zählt dann nicht).'
       : 'Wer eingetragen ist, nimmt teil. × trägt jemanden aus; unentschuldigtes Fehlen vermerkst du ab dem Termintag.')
     : !gelaufen ? 'Teilnahme eintragen geht ab dem Termintag; × nimmt jemanden schon vorher wieder raus.'
     : '✓ war da · ✗ hat gefehlt · × ganz vom Termin nehmen (ohne Fehlzeit).';
@@ -8220,10 +8244,22 @@ async function awEntscheiden(invitationId, zusagen) {
   loadCalendar();
 }
 async function awAnwesenheit(invitationId, status) {
-  // Fachbüro kennt keine Flammen - pokale bleibt bewusst 0.
+  // ✗ und ↩ nehmen eine Fachbuero-Flamme mit weg (pokale 0) - Flammen setzt awFlamme.
   const r = await fetch(`/api/admin/talking-invitations/${invitationId}/confirm-attended`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ status, pokale: 0 })
+  });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
+  loadCalendar();
+}
+// 🔥 am Fachbuero setzen oder zuruecknehmen (2026-12-02): eine Flamme = "erledigt" mit 1;
+// zurueck = wieder einfach "teilgenommen" (ausstehend, 0) - so wie vorher.
+async function awFlamme(art, id, an) {
+  const url = art === 'presented' ? `/api/admin/talking-sessions/${id}/confirm-presented`
+    : `/api/admin/talking-invitations/${id}/confirm-attended`;
+  const r = await fetch(url, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ status: an ? 'erledigt' : 'ausstehend', pokale: an ? 1 : 0 })
   });
   if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
   loadCalendar();
@@ -9012,6 +9048,7 @@ function renderHalbjahr() {
   const hatTeilnahmeTermin = sd => !!(sd.inputParticipated || sd.inputMissed || sd.inputOpen || sd.inputUpcoming);
   const teilnahmeZelle = (sd, symbol) => hatTeilnahmeTermin(sd)
     ? symbol + (sd.inputParticipated || 0)
+      + (sd.pokaleInput ? ' 🔥' + sd.pokaleInput : '')
       + (sd.inputMissed ? ' <span style="color:var(--md-error);">✗' + sd.inputMissed + '</span>' : '')
       + (sd.inputOpen ? ' <span style="color:#a16207;">⏳' + sd.inputOpen + '</span>' : '')
       + (sd.inputUpcoming ? ' <span style="color:var(--md-on-surface-variant);">📅' + sd.inputUpcoming + '</span>' : '')
@@ -9115,7 +9152,7 @@ function hjDetailHtml(s, subjectKey) {
   // Lernberatung: kein Fachbüro, einfach ein Termin, an dem man teilgenommen hat (oder nicht).
   const teilnahmePill = t => t.status === 'erledigt' ? '<span class="pill pill-green" style="font-size:10px;">✓ teilgenommen</span>' : fabuePill(t);
   const teilnahmeRow = t => `<div class="stat-card" style="margin-bottom:6px;"><strong>${escHtml(t.thema||'Termin')}</strong> ${teilnahmePill(t)} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${t.presenter?'bei '+escHtml(t.presenter)+' · ':''}${hjFmtDate(t.datum)}</span></div>`;
-  const inputRow = t => `<div class="stat-card" style="margin-bottom:6px;">📘 <strong>${escHtml(t.thema||'')}</strong> ${fabuePill(t)} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${t.role}${t.presenter?' bei '+escHtml(t.presenter):''} · ${hjFmtDate(t.datum)}</span></div>`;
+  const inputRow = t => `<div class="stat-card" style="margin-bottom:6px;">📘 <strong>${escHtml(t.thema||'')}</strong> ${fabuePill(t)}${t.pokale ? ' 🔥' : ''} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${t.role}${t.presenter?' bei '+escHtml(t.presenter):''} · ${hjFmtDate(t.datum)}</span></div>`;
   // Lerntheken-LZK: "Basis-LZK · Kreise und Zylinder"; freie LZK: ihr Thema.
   const lzkRow = l => `<div class="stat-card" style="margin-bottom:6px;">🔥 <strong>${l.lerntheke ? escHtml(l.typ) + '-LZK' : 'LZK'}</strong> <span class="pill ${l.status==='bestanden'?'pill-green':l.status==='nicht_bestanden'?'pill-red':'pill-blue'}" style="font-size:10px;">${escHtml(l.status)}</span> ${l.pokale?'🔥'.repeat(l.pokale):''} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${escHtml(l.lerntheke ? hjLtTitle(l.lerntheke) : (l.thema || '–'))} · ${hjFmtDate(l.datum)}</span></div>`;
   const lzkDesFachs = subj => (b.lzk || []).filter(l => l.subjectId == null ? subj.key === 'mathe' : l.subjectId === subj.id);
