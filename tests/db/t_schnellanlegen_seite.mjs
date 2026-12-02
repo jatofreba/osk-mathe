@@ -28,6 +28,8 @@ const F = {};
 for (const r of (await db.query(`SELECT id, key FROM subjects`)).rows) F[r.key] = r.id;
 // Englisch arbeitet in 15-Minuten-Fachbueros - die Vorgabe deckelt die Dauer.
 await db.query(`UPDATE subjects SET default_dauer=15 WHERE key='englisch'`);
+// Talks haben seit 2026-12-02 eine eigene Standarddauer je Fach (Vorgabe 15) - Englisch hier 20.
+await db.query(`UPDATE subjects SET default_dauer_talk=20 WHERE key='englisch'`);
 const neu = async (name, rolle, fach) => (await eins(
   `INSERT INTO users (username, password_hash, klasse, role, default_subject_id) VALUES ($1,'x','M3M4',$2,$3) RETURNING id`,
   [name, rolle, fach])).id;
@@ -127,10 +129,10 @@ h = await zeige(1);
 let e = klick(T[0], 0);
 let m = menue().innerHTML;
 const moText = lauf(`lwFmtDay(__werte.d)`, { d: T[0] });
-pruefe('K1 freie Stelle neben dem eigenen 15-Min-FaBü: Menue ab 09:00, Dauer bis Feldende',
+pruefe('K1 freie Stelle neben dem eigenen 15-Min-FaBü: Menue ab 09:00, FaBü bis Feldende, Talk mit seiner Dauer (15)',
   menue().hidden === false && e.verhindert && m.includes(`${moText} · 1. Block (1/2)`) && m.includes('noch frei: 09:00–09:30')
   && m.includes(`onclick="awSchnellAnlegen('input')">＋ Mathe-FaBü · 09:00–09:30</button>`)
-  && m.includes(`onclick="awSchnellAnlegen('talk')">＋ Mathe-Talk · 09:00–09:30</button>`), m);
+  && m.includes(`onclick="awSchnellAnlegen('talk')">＋ Mathe-Talk · 09:00–09:15</button>`), m);
 {
   // Fenstermasse fuer die Lage (die Allzweck-Attrappe hat keine Zahlen); Menue 220 x 120.
   const fenster = seite.kontext.window;
@@ -191,24 +193,24 @@ zu();
 // ── T) Anlegen: Talk ─────────────────────────────────────────────────────────
 klick(T[0], 1);
 lauf(`__offen.length = 0; awSchnellAnlegen('talk')`);
-pruefe('T1 Talk-Fenster: Mathe (nicht das zuletzt offene Englisch), Tag, 09:30, 45 Min, Halbjahr des Tags',
+pruefe('T1 Talk-Fenster: Mathe (nicht das zuletzt offene Englisch), Tag, 09:30, 15 Min (Talk-Dauer), Halbjahr des Tags',
   lauf('__offen.join()') === 'modal-talking-slot' && seite.element('tslot-titel').textContent === 'Mathe-Talk-Termin anlegen'
-  && wert('tslot-datum') === T[0] && wert('tslot-uhrzeit') === '09:30' && wert('tslot-dauer') === '45'
+  && wert('tslot-datum') === T[0] && wert('tslot-uhrzeit') === '09:30' && wert('tslot-dauer') === '15'
   && wert('tslot-ort') === 'Mathe-Fachbüro' && wert('tslot-halbjahr') === lauf(`halbjahrForDateClient(__werte.d + 'T00:00:00')`, { d: T[0] }),
   [seite.element('tslot-titel').textContent, ...['tslot-datum', 'tslot-uhrzeit', 'tslot-dauer', 'tslot-ort', 'tslot-halbjahr'].map(wert)]);
 lauf('__geladen.length = 0');
 await lauf('submitTalkingSlot()'); await ruhe();
 neuSlot = await eins(`SELECT to_char(datum,'YYYY-MM-DD') AS datum, uhrzeit, dauer, subject_id AS fach, typ, halbjahr
   FROM talking_slots ORDER BY id DESC LIMIT 1`);
-pruefe('T2 als Mathe-Talk angelegt', neuSlot.datum === T[0] && neuSlot.uhrzeit === '09:30' && neuSlot.dauer === 45
+pruefe('T2 als Mathe-Talk angelegt', neuSlot.datum === T[0] && neuSlot.uhrzeit === '09:30' && neuSlot.dauer === 15
   && neuSlot.fach === F.mathe && neuSlot.typ === 'talk' && neuSlot.halbjahr === wert('tslot-halbjahr'), neuSlot);
 pruefe('T3 danach wird "Meine Woche" neu geladen, nicht der Talks-Reiter', lauf('__geladen.join()') === 'kalender', lauf('__geladen.join()'));
 
 // Talks-Reiter wie bisher: Fach des Reiters, leere Felder, danach Talks neu laden.
 lauf(`activeSubject = 'englisch'; openTalkingSlotModal()`);
-pruefe('T4 Talks-Reiter: Englisch, Datum und Uhrzeit leer, Dauer aus dem Fach, laufendes Halbjahr',
+pruefe('T4 Talks-Reiter: Englisch, Datum und Uhrzeit leer, Talk-Dauer aus dem Fach (20), laufendes Halbjahr',
   seite.element('tslot-titel').textContent === 'Englisch-Talk-Termin anlegen' && wert('tslot-datum') === '' && wert('tslot-uhrzeit') === ''
-  && wert('tslot-dauer') === '15' && wert('tslot-halbjahr') === lauf('currentHalbjahrGuess()'),
+  && wert('tslot-dauer') === '20' && wert('tslot-halbjahr') === lauf('currentHalbjahrGuess()'),
   ['tslot-datum', 'tslot-uhrzeit', 'tslot-dauer', 'tslot-halbjahr'].map(wert));
 seite.element('tslot-datum').value = T[3];
 seite.element('tslot-uhrzeit').value = '10:45';

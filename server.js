@@ -436,6 +436,13 @@ async function initDB() {
         ALTER TABLE subjects ADD COLUMN talk_min_vortragende INTEGER NOT NULL DEFAULT 1;
       END IF;
     END $$;
+    -- Eigene Standarddauer fuer Talks (Nutzerwunsch 2026-12-02): 15 Min fuer alle Faecher.
+    -- default_dauer bleibt die Dauer fuer Fachbueros (und Lernberatung).
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='subjects' AND column_name='default_dauer_talk') THEN
+        ALTER TABLE subjects ADD COLUMN default_dauer_talk INTEGER NOT NULL DEFAULT 15;
+      END IF;
+    END $$;
     DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='subjects' AND column_name='talk_max_vortragende') THEN
         ALTER TABLE subjects ADD COLUMN talk_max_vortragende INTEGER NOT NULL DEFAULT 2;
@@ -1788,7 +1795,8 @@ app.get('/api/subjects', requireLogin, async (req, res) => {
       pool.query(`
         SELECT id, key, name, color, color_bg AS "colorBg", default_ort AS "defaultOrt",
                nur_zugewiesen AS "nurZugewiesen",
-               default_dauer AS "defaultDauer", pflicht_praesentieren AS "pflichtPraesentieren",
+               default_dauer AS "defaultDauer", default_dauer_talk AS "defaultDauerTalk",
+               pflicht_praesentieren AS "pflichtPraesentieren",
                pflicht_zuhoeren AS "pflichtZuhoeren",
                optional_praesentieren AS "optionalPraesentieren",
                optional_zuhoeren AS "optionalZuhoeren",
@@ -1855,6 +1863,12 @@ app.post('/api/admin/subjects/:id', requireAdmin, async (req, res) => {
 
     await pool.query(`UPDATE subjects SET default_ort=$1, default_dauer=$2 WHERE id=$3`,
       [defaultOrt || '', dauer, req.params.id]);
+    // Talk-Dauer (seit 2026-12-02) nur, wenn mitgeschickt - "Halbjahr zuruecksetzen" laesst sie stehen.
+    const dauerTalk = zahl(req.body.defaultDauerTalk);
+    if (dauerTalk !== null) {
+      await pool.query(`UPDATE subjects SET default_dauer_talk=$1 WHERE id=$2`,
+        [Math.min(600, Math.max(5, dauerTalk || 15)), req.params.id]);
+    }
     // Grenzen je Talk gelten immer fach-weit (wie Ort/Dauer), nicht je Halbjahr.
     if (grenzen.every(g => g !== null)) {
       await pool.query(

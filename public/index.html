@@ -1687,7 +1687,7 @@ textarea.form-input{
     </div>
     <div class="form-group">
       <label class="form-label" for="tslot-dauer">Dauer (Minuten)</label>
-      <input class="form-input" id="tslot-dauer" type="number" min="5" max="600" value="45">
+      <input class="form-input" id="tslot-dauer" type="number" min="5" max="600" value="15">
     </div>
     <div class="form-group">
       <label class="form-label" for="tslot-ort">Ort</label>
@@ -2216,7 +2216,10 @@ textarea.form-input{
   <div class="modal" style="max-width:400px;">
     <div class="modal-title" id="ssettings-title">Fach-Einstellungen</div>
     <div class="form-group"><label class="form-label" for="ssettings-ort">Standard-Ort</label><input class="form-input" id="ssettings-ort" placeholder="z.B. Mathe-Fachbüro"></div>
-    <div class="form-group"><label class="form-label" for="ssettings-dauer">Standard-Dauer (Minuten)</label><input class="form-input" id="ssettings-dauer" type="number" min="5" max="600"></div>
+    <div class="form-group" style="display:flex;gap:10px;">
+      <div style="flex:1;"><label class="form-label" for="ssettings-dauer">Dauer Fachbüro (Min)</label><input class="form-input" id="ssettings-dauer" type="number" min="5" max="600"></div>
+      <div style="flex:1;"><label class="form-label" for="ssettings-dauer-talk">Dauer Talk (Min)</label><input class="form-input" id="ssettings-dauer-talk" type="number" min="5" max="600"></div>
+    </div>
     <div style="font-size:12px;font-weight:700;color:var(--md-on-surface-variant);margin:4px 0 8px;">Je Talk <span style="font-weight:500;">(gilt für alle Halbjahre)</span></div>
     <div class="ssettings-minmax">
       <span class="form-label" id="ssettings-v-lbl">🎤 Vortragende</span>
@@ -2273,7 +2276,7 @@ async function loadSubjectsMeta() {
   try { const r = await fetch('/api/subjects'); if (r.ok) subjectsMeta = await r.json(); } catch {}
   return subjectsMeta;
 }
-function subjectByKey(key) { return subjectsMeta.find(s => s.key === key) || { key, name: key, color: '#2563eb', colorBg: '#eff6ff', defaultOrt: '', defaultDauer: 45 }; }
+function subjectByKey(key) { return subjectsMeta.find(s => s.key === key) || { key, name: key, color: '#2563eb', colorBg: '#eff6ff', defaultOrt: '', defaultDauer: 45, defaultDauerTalk: 15 }; }
 function subjectById(id) { return subjectsMeta.find(s => s.id === id) || subjectByKey('mathe'); }
 // Vorgaben je Fach pro Halbjahr (von der Fachlernbegleitung über die Fach-Einstellungen gesetzt):
 // wie viele Talks/Zuhör-Termine Pflicht sind und wie viele freiwillig obendrauf angeboten werden.
@@ -7223,6 +7226,7 @@ function openSubjectSettingsModal() {
   document.getElementById('ssettings-title').textContent = `⚙ ${subj.name}-Einstellungen`;
   document.getElementById('ssettings-ort').value = subj.defaultOrt || '';
   document.getElementById('ssettings-dauer').value = subj.defaultDauer || 45;
+  document.getElementById('ssettings-dauer-talk').value = subj.defaultDauerTalk || 15;
   const g = talkGrenzen(subj);
   document.getElementById('ssettings-minv').value = g.minV;
   document.getElementById('ssettings-maxv').value = g.maxV;
@@ -7292,6 +7296,7 @@ async function submitSubjectSettings() {
   if (!subj.id) { errEl.textContent = 'Fach nicht gefunden.'; errEl.style.display = 'block'; return; }
   const defaultOrt = document.getElementById('ssettings-ort').value.trim();
   const defaultDauer = parseInt(document.getElementById('ssettings-dauer').value) || 45;
+  const defaultDauerTalk = parseInt(document.getElementById('ssettings-dauer-talk').value) || 15;
   const pflichtPraesentieren = parseInt(document.getElementById('ssettings-pp').value);
   const pflichtZuhoeren = parseInt(document.getElementById('ssettings-pz').value);
   const optionalPraesentieren = parseInt(document.getElementById('ssettings-op').value);
@@ -7317,14 +7322,14 @@ async function submitSubjectSettings() {
   }
   const r = await fetch(`/api/admin/subjects/${subj.id}`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ defaultOrt, defaultDauer, pflichtPraesentieren, pflichtZuhoeren,
+    body: JSON.stringify({ defaultOrt, defaultDauer, defaultDauerTalk, pflichtPraesentieren, pflichtZuhoeren,
                            optionalPraesentieren, optionalZuhoeren, halbjahr, ...grenzen })
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { errEl.textContent = d.error || 'Fehler beim Speichern.'; errEl.style.display = 'block'; return; }
   // Ort/Dauer und die Grenzen je Talk gelten immer fach-weit; die Vorgaben je nach Auswahl
   // als Standard oder Halbjahr.
-  Object.assign(subj, { defaultOrt, defaultDauer, ...grenzen });
+  Object.assign(subj, { defaultOrt, defaultDauer, defaultDauerTalk, ...grenzen });
   if (halbjahr) {
     subj.halbjahrTargets = subj.halbjahrTargets || {};
     subj.halbjahrTargets[halbjahr] = { pflichtPraesentieren, pflichtZuhoeren, optionalPraesentieren, optionalZuhoeren };
@@ -8625,10 +8630,14 @@ function awSchnellZeigen(datum, bi, x, y) {
     inhalt = `<div class="aw-schnell-hinweis">In diesem Feld ist für ${escHtml(fach.name)} keine Zeit mehr frei.</div>`;
   } else {
     const [von, bis] = z.frei[0];
-    const dauer = Math.min(parseInt(fach.defaultDauer, 10) || 45, bis - von);
+    // Je Art die eigene Standarddauer des Fachs (Talks seit 2026-12-02 eigene), hoechstens so viel,
+    // wie frei ist.
+    const dauer = {
+      input: Math.min(parseInt(fach.defaultDauer, 10) || 45, bis - von),
+      talk: Math.min(parseInt(fach.defaultDauerTalk, 10) || 15, bis - von),
+    };
     _awSchnell = { datum, uhrzeit: lwFmtMin(von), dauer, subjectId: fach.id };
-    const zeit = `${lwFmtMin(von)}–${lwFmtMin(von + dauer)}`;
-    const knopf = (typ, text) => `<button type="button" class="aw-schnell-knopf" onclick="awSchnellAnlegen('${typ}')">＋ ${escHtml(text)} · ${zeit}</button>`;
+    const knopf = (typ, text) => `<button type="button" class="aw-schnell-knopf" onclick="awSchnellAnlegen('${typ}')">＋ ${escHtml(text)} · ${lwFmtMin(von)}–${lwFmtMin(von + dauer[typ])}</button>`;
     inhalt = `<div class="aw-schnell-hinweis">noch frei: ${z.frei.map(([a, e]) => `${lwFmtMin(a)}–${lwFmtMin(e)}`).join(', ')}</div>`
       + knopf('input', fach.nurZugewiesen ? `${fach.name}-Termin` : `${fach.name}-FaBü`)
       // Lernberatung & Co. werden zugeordnet - Talks gibt es dort nicht.
@@ -8662,8 +8671,8 @@ function awSchnellAnlegen(typ) {
   const v = _awSchnell;
   awSchnellZu();
   if (!v) return;
-  if (typ === 'talk') openTalkingSlotModal({ ...v, quelle: 'kalender' });
-  else openInputSlotModal(v.datum, v);
+  if (typ === 'talk') openTalkingSlotModal({ ...v, dauer: v.dauer.talk, quelle: 'kalender' });
+  else openInputSlotModal(v.datum, { ...v, dauer: v.dauer.input });
 }
 
 // Das Menue geht zu bei Escape, beim Tippen daneben und beim Scrollen - es steht fest im
@@ -9515,7 +9524,8 @@ function openTalkingSlotModal(vorbelegung) {
     (v.datum && halbjahrForDateClient(v.datum + 'T00:00:00')) || currentHalbjahrGuess();
   document.getElementById('tslot-datum').value = v.datum || '';
   document.getElementById('tslot-uhrzeit').value = v.uhrzeit || '';
-  document.getElementById('tslot-dauer').value = String(v.dauer || subj.defaultDauer || 45);
+  // Talks haben seit 2026-12-02 eine eigene Standarddauer je Fach (Vorgabe 15 Min).
+  document.getElementById('tslot-dauer').value = String(v.dauer || subj.defaultDauerTalk || 15);
   document.getElementById('tslot-ort').value = subj.defaultOrt || '';
   document.getElementById('tslot-recurring').checked = false;
   document.getElementById('tslot-recurring-fields').style.display = 'none';
@@ -9536,7 +9546,7 @@ function toggleTalkingRecurring() {
 async function submitTalkingSlot() {
   const halbjahr = document.getElementById('tslot-halbjahr').value.trim();
   const uhrzeit = document.getElementById('tslot-uhrzeit').value.trim();
-  const dauer = parseInt(document.getElementById('tslot-dauer').value) || 45;
+  const dauer = parseInt(document.getElementById('tslot-dauer').value) || 15;
   const ort = document.getElementById('tslot-ort').value.trim();
   if (!halbjahr) { alert('Bitte Halbjahr angeben.'); return; }
   const subjectId = _tslotFachId;
