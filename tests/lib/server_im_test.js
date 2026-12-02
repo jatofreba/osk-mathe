@@ -64,7 +64,14 @@ async function ladeServer(quelltext, db) {
   try {
     new Function('require', 'module', 'exports', '__filename', '__dirname', quelltext)(
       req, module, module.exports, path.join(WURZEL, 'server.js'), WURZEL);
-    await Promise.race([bereit, new Promise((_, nein) => setTimeout(() => nein(new Error('initDB kam nicht an: ' + fehler.join(','))), 60000))]);
+    // Die Sicherheits-Uhr wird danach abgeraeumt: sonst hielt sie jeden Test, der nicht selbst
+    // process.exit ruft, noch eine Minute am Leben (die Suite brauchte dadurch ueber 10 Minuten).
+    let uhr;
+    try {
+      await Promise.race([bereit, new Promise((_, nein) => {
+        uhr = setTimeout(() => nein(new Error('initDB kam nicht an: ' + fehler.join(','))), 60000);
+      })]);
+    } finally { clearTimeout(uhr); }
   } finally {
     process.exit = alterExit; console.log = alterLog; console.warn = alterWarn;
   }
