@@ -26,7 +26,7 @@ const stubs = [
 function bar(s, darf) {
   const el = { innerHTML: '', style: {} };
   const code = schneide('function slotVorbei(s) {') + schneide('function invEingeteilt(iv) {')
-             + schneide('function invStatusText(iv) {') + schneide('function awRenderBar() {');
+             + schneide('function invStatusText(iv) {') + schneide('function awRenderBar() {') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {');
   new Function('FAECHER', 'DARF', 'calData', '_awPicked', 'document',
     stubs + code + '\nreturn awRenderBar;')(
       FAECHER, darf !== false, { slots: [s] }, s.id, { getElementById: () => el })();

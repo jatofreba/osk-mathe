@@ -282,6 +282,13 @@ async function initDB() {
         ALTER TABLE talking_slots ADD COLUMN geschlossen BOOLEAN NOT NULL DEFAULT false;
       END IF;
     END $$;
+    -- Gruppenarbeit (Nutzerwunsch 2026-12-02): ein Fachbuero-Termin, den genau EINE Gruppe bucht -
+    -- wer bucht, bringt die Gruppe mit; danach kommt niemand mehr per "Mitmachen" dazu.
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='gruppenarbeit') THEN
+        ALTER TABLE talking_slots ADD COLUMN gruppenarbeit BOOLEAN NOT NULL DEFAULT false;
+      END IF;
+    END $$;
     -- Ausfall (2026-11-19): 'krank' = die Lernbegleitung ist krank, der Termin faellt aus. Er bleibt
     -- sichtbar (durchgestrichen), zaehlt aber nirgends, belegt keine Zeit und nimmt niemanden mehr auf.
     DO $$ BEGIN
@@ -2510,7 +2517,7 @@ app.get('/api/talking-slots/open', requireLogin, async (req, res) => {
     const subjectKey = req.query.subject || 'mathe';
     const r = await pool.query(`
       SELECT s.id, s.datum, s.uhrzeit, s.ort, s.halbjahr, s.typ, s.dauer, s.subject_id AS "subjectId",
-             s.thema AS "slotThema"
+             s.thema AS "slotThema", s.gruppenarbeit
       FROM talking_slots s
       JOIN subjects sub ON sub.id = s.subject_id
       WHERE s.klasse=$1 AND s.typ=$2 AND sub.key=$3 AND s.datum >= CURRENT_DATE
@@ -2939,7 +2946,7 @@ app.post('/api/talking-slots/:id/request', requireLogin, async (req, res) => {
   try {
     if (req.session.role !== 'student') return res.status(403).json({ error: 'Nur Schüler:innen können mitmachen' });
     const slotRes = await pool.query(`
-      SELECT sl.id, sl.typ, sl.thema, sl.geschlossen, COALESCE(sub.nur_zugewiesen, false) AS "nurZugewiesen",
+      SELECT sl.id, sl.typ, sl.thema, sl.geschlossen, sl.gruppenarbeit, COALESCE(sub.nur_zugewiesen, false) AS "nurZugewiesen",
              (sl.datum < CURRENT_DATE) AS vorbei,
              ts.id AS "sessionId", ts.presenter_id AS "presenterId", ts.presented_status AS "presentedStatus"
       FROM talking_slots sl
@@ -2973,6 +2980,11 @@ app.post('/api/talking-slots/:id/request', requireLogin, async (req, res) => {
       if (vorhanden && vorhanden.status === 'angenommen')
         return res.status(409).json({ error: 'Du bist bei diesem Termin schon eingetragen' });
     }
+    // Gruppenarbeit (2026-12-02): gebucht gehoert sie einer Gruppe - per "Mitmachen" kommt nur, wer
+    // schon auf ihrer Liste steht (z.B. eine alte Absage). Wer sich selbst ausgetragen hat (Zeile
+    // geloescht), laesst sich von der buchenden Person oder der Lernbegleitung wieder eintragen.
+    if (s.gruppenarbeit && s.sessionId && !vorhanden)
+      return res.status(409).json({ error: '👥 Diese Gruppenarbeit hat schon eine Gruppe gebucht.' });
     const konflikt = await hasScheduleConflict(req.session.userId, s.id);
     if (konflikt)
       return res.status(409).json({ error: konfliktText(konflikt, 'Zeitkonflikt: Du hast zu dieser Uhrzeit schon einen Termin') });
@@ -3120,13 +3132,28 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     // Input-Slots brauchen kein Halbjahr (nicht in die Pokale-Zählung eingebunden).
     if (slotTyp === 'talk' && !halbjahr) return res.status(400).json({ error: 'Fehlende Angaben' });
     const slotDauer = Math.min(600, Math.max(5, parseInt(dauer) || 45));
-    let subjId = subjectId;
+    let subjId = subjectId, nurZugewiesen = false;
     if (!subjId) {
       const mathe = await pool.query("SELECT id FROM subjects WHERE key='mathe'");
       subjId = mathe.rows[0].id;
     } else {
-      const check = await pool.query('SELECT id FROM subjects WHERE id=$1', [subjId]);
+      const check = await pool.query('SELECT id, COALESCE(nur_zugewiesen, false) AS nz FROM subjects WHERE id=$1', [subjId]);
       if (!check.rows.length) return res.status(400).json({ error: 'Ungültiges Fach' });
+      nurZugewiesen = check.rows[0].nz;
+    }
+    // Gruppenarbeit (2026-12-02): nur Fachbueros, die man bucht (nicht Lernberatung & Co.). Das
+    // Thema bringt die Gruppe mit. Mit `bis` wird der Zeitraum ab uhrzeit in Termine der Dauer
+    // geteilt - je Termin eine Gruppe (z.B. 10:45-12:15 bei 15 Min -> 6 Termine).
+    const gruppenarbeit = slotTyp === 'input' && !nurZugewiesen && req.body.gruppenarbeit === true;
+    let zeiten = [uhrzeit || ''];
+    if (gruppenarbeit && req.body.bis) {
+      const a = parseUhrzeitMin(uhrzeit), b = parseUhrzeitMin(req.body.bis);
+      if (a === null || b === null || b <= a) return res.status(400).json({ error: 'Bitte „Von“ und „Bis“ angeben – „Bis“ nach „Von“.' });
+      const n = Math.floor((b - a) / slotDauer);
+      if (n < 1) return res.status(400).json({ error: `Der Zeitraum ist kürzer als ein Termin (${slotDauer} Min).` });
+      if (n > 24) return res.status(400).json({ error: 'Höchstens 24 Termine auf einmal – bitte den Zeitraum kürzen.' });
+      const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      zeiten = Array.from({ length: n }, (_, i) => hhmm(a + i * slotDauer));
     }
     // Zugeordnete Lernbegleitung (admin_id) - Default die erstellende Person, überschreibbar auf einen
     // Mit-Admin derselben Klasse (z.B. wenn eine andere Lernbegleitung den Input tatsächlich hält).
@@ -3163,20 +3190,24 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     if (!imRahmen.length) return res.status(400).json({ error: planFristText(stichtag), stichtag });
     // Veranstaltung fuer die ganze Gruppe (2026-11-18): dort wird nichts angelegt - eine Reihe
     // laesst diese Tage aus und meldet sie (gesperrt), ein einzelner Termin wird abgelehnt.
+    // Je Tag und Uhrzeit (Gruppenarbeit: mehrere am Tag); gemeldet wird je Tag und Veranstaltung einmal.
     const gesperrt = [], anlegen = [];
     for (const d of imRahmen) {
-      const v = await veranstaltungFuerAlle(req.session.klasse, d, uhrzeit, slotDauer);
-      if (v) gesperrt.push({ datum: d, titel: v.titel }); else anlegen.push(d);
+      for (const z of zeiten) {
+        const v = await veranstaltungFuerAlle(req.session.klasse, d, z, slotDauer);
+        if (!v) { anlegen.push({ d, z }); continue; }
+        if (!gesperrt.some(g => g.datum === d && g.titel === v.titel)) gesperrt.push({ datum: d, titel: v.titel });
+      }
     }
     if (!anlegen.length)
       return res.status(409).json({ error: `📌 Am ${tagKurz(gesperrt[0].datum)} ist in dieser Zeit „${gesperrt[0].titel}“ für die ganze Gruppe – da wird nichts angelegt.`, gesperrt });
     const neueIds = [];
-    for (const d of anlegen) {
+    for (const { d, z } of anlegen) {
       const r = await pool.query(`
-        INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id
-      `, [req.session.klasse, d, uhrzeit || '', ort || '', halbjahr || '', teacherUserId, slotTyp, slotDauer, subjId,
-          (thema || '').trim()]);
+        INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema, gruppenarbeit)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id
+      `, [req.session.klasse, d, z, ort || '', halbjahr || '', teacherUserId, slotTyp, slotDauer, subjId,
+          gruppenarbeit ? '' : (thema || '').trim(), gruppenarbeit]);
       neueIds.push(r.rows[0].id);
     }
     // ids: damit der Aufrufer den erzeugten Termin weiterverwenden kann (z.B. einen
@@ -4113,9 +4144,12 @@ app.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => {
     const w = await pool.query('SELECT id, titel FROM wunsch WHERE id=$1 AND klasse=$2',
       [req.params.id, req.session.klasse]);
     if (!w.rows.length) return res.status(404).json({ error: 'Wunsch nicht gefunden' });
-    const slot = await pool.query('SELECT id, thema FROM talking_slots WHERE id=$1 AND klasse=$2',
+    const slot = await pool.query('SELECT id, thema, gruppenarbeit FROM talking_slots WHERE id=$1 AND klasse=$2',
       [slotId, req.session.klasse]);
     if (!slot.rows.length) return res.status(404).json({ error: 'Termin nicht gefunden' });
+    // Eine Gruppenarbeit gehoert der Gruppe, die sie bucht - Interessierte dazuzuladen passt nicht.
+    if (slot.rows[0].gruppenarbeit)
+      return res.status(409).json({ error: 'An eine Gruppenarbeit lässt sich kein Wunsch hängen – nimm einen anderen Termin.' });
     // Ein Wunsch darf nur an einen Termin gehaengt werden, den man auch aendern
     // duerfte - sonst belegt man den Termin einer anderen Lernbegleitung.
     const may = await mayManageSlot(req, slotId);
@@ -4338,7 +4372,7 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
     const [slots, deadlines, nurZugewiesen, lzkRows, vstRows, nachbuchen] = await Promise.all([
       pool.query(`
         SELECT s.id, s.typ, s.subject_id AS "subjectId", to_char(s.datum,'YYYY-MM-DD') AS datum, s.uhrzeit, s.dauer, s.ort, s.halbjahr,
-               s.thema AS "slotThema", s.geschlossen,
+               s.thema AS "slotThema", s.geschlossen, s.gruppenarbeit,
                ts.id AS session_id, ts.thema, ts.presenter_id AS "presenterId", ts.presented_status AS "presentedStatus",
                pu.username AS "presenterUsername",
                tu.username AS "teacherUsername", s.admin_id AS "teacherId", s.ausfall,
@@ -4655,9 +4689,9 @@ app.get('/api/public/week', async (req, res) => {
                sub.id AS "subjectId", sub.key AS "subjectKey", sub.name AS "subjectName",
                sub.color AS "subjectColor",
                (ts.id IS NOT NULL) AS booked, ts.thema, s.thema AS "slotThema",
-               -- fuer "noch Plaetze frei" (Fachbuero, mitmachen): eine Termin-Einstellung,
+               -- fuer "noch Plaetze frei" (Fachbuero, mitmachen): Termin-Einstellungen,
                -- ohne Personenbezug
-               s.geschlossen
+               s.geschlossen, s.gruppenarbeit
         FROM talking_slots s
         LEFT JOIN subjects sub ON sub.id = s.subject_id
         LEFT JOIN talking_sessions ts ON ts.slot_id = s.id

@@ -2050,10 +2050,19 @@ textarea.form-input{
       </div>
     </div>
     <div class="plan-frist" id="islot-frist"></div>
-    <div class="form-group"><label class="form-label" for="islot-uhrzeit">Uhrzeit</label><input class="form-input" id="islot-uhrzeit" type="time"></div>
-    <div class="form-group"><label class="form-label" for="islot-dauer">Dauer (Minuten)</label><input class="form-input" id="islot-dauer" type="number" min="5" max="600" value="45"></div>
+    <div class="form-group" id="islot-gruppe-zeile">
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
+        <input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – je Termin nur eine Gruppe
+      </label>
+    </div>
+    <div class="form-group" style="display:flex;gap:10px;">
+      <div style="flex:1;"><label class="form-label" for="islot-uhrzeit" id="islot-uhrzeit-lbl">Uhrzeit</label><input class="form-input" id="islot-uhrzeit" type="time" oninput="islotGruppeHinweis()"></div>
+      <div style="flex:1;display:none;" id="islot-ende-feld"><label class="form-label" for="islot-ende">Bis</label><input class="form-input" id="islot-ende" type="time" oninput="islotGruppeHinweis()"></div>
+    </div>
+    <div class="form-group"><label class="form-label" for="islot-dauer" id="islot-dauer-lbl">Dauer (Minuten)</label><input class="form-input" id="islot-dauer" type="number" min="5" max="600" value="45" oninput="islotGruppeHinweis()">
+      <div id="islot-gruppe-hinweis" style="display:none;font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;"></div></div>
     <div class="form-group"><label class="form-label" for="islot-ort">Ort</label><input class="form-input" id="islot-ort" placeholder="z.B. Mathe-Fachbüro"></div>
-    <div class="form-group">
+    <div class="form-group" id="islot-thema-gruppe">
       <label class="form-label" for="islot-thema">Thema <span style="font-weight:400;color:var(--md-on-surface-variant);">(optional)</span></label>
       <input class="form-input" id="islot-thema" placeholder="z.B. Bruchrechnen üben">
       <div id="islot-thema-hinweis" style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">
@@ -2691,8 +2700,17 @@ const LW_TALK_TEXT = true;
 
 // Kurzform der Terminart fuer die Zeitzeile - steht HINTER der Uhrzeit, damit die
 // Zeiten ueber alle Kacheln hinweg untereinander bleiben.
-function lwTypText(typ) {
+function lwTypText(typ, gruppe) {
+  // Gruppenarbeit (2026-12-02): ein Fachbuero fuer genau eine Gruppe - steht an der Kachel.
+  if (typ === 'input' && gruppe) return '<span class="lw-typ">👥 Gruppe</span>';
   return (LW_TALK_TEXT && typ === 'talk') ? '<span class="lw-typ">Talk</span>' : '';
+}
+// Art eines Termins in Worten - kurz fuer Kopfzeilen, lang fuer Tooltips.
+function lwArtKurz(s) {
+  return s.typ === 'input' ? (s.gruppenarbeit ? 'Gruppenarbeit' : 'FaBü') : 'Talk';
+}
+function lwArtLang(s) {
+  return s.typ === 'input' ? (s.gruppenarbeit ? 'Gruppenarbeit' : 'Fachbüro') : 'Talk';
 }
 
 // Fach-Buchstabe mit Formkennzeichen. `typ` weglassen, wo es gar nicht um einen
@@ -2712,7 +2730,8 @@ function lwBuchbar(s) {
 // geschlossen, nicht vorbei und kein Termin, den die Lernbegleitung vergibt - dieselben
 // Bedingungen wie beim Mitmachen auf dem Server.
 function lwPlaetzeFrei(s) {
-  if (s.ausfall || s.typ !== 'input' || !s.booked || s.geschlossen || slotVorbei(s)) return false;
+  // Eine Gruppenarbeit (2026-12-02) gehoert gebucht einer Gruppe - kein "Mitmachen".
+  if (s.ausfall || s.typ !== 'input' || !s.booked || s.geschlossen || s.gruppenarbeit || slotVorbei(s)) return false;
   return !(subjectById(s.subjectId) || {}).nurZugewiesen;
 }
 // Eigene Fachbuero-Teilnahme, die man selbst zuruecknehmen kann (2026-10-04: Mitmachen braucht
@@ -2739,7 +2758,7 @@ function lwStandText(s, sonst) {
 
 function lwChip(s) {
   const color = s.subjectColor || '#94a3b8';
-  const typLabel = s.typ === 'input' ? 'Fachbüro' : 'Talk';
+  const typLabel = lwArtLang(s);
   const subjLetter = (s.subjectName || '?').trim().charAt(0).toUpperCase();
   // Gebucht: Thema statt "gebucht" zeigen (kein Personenbezug, nur der Inhalt) - fällt auf
   // "gebucht" zurück, falls (theoretisch) kein Thema gesetzt ist.
@@ -2750,7 +2769,7 @@ function lwChip(s) {
   const titleParts = [s.subjectName, typLabel, s.uhrzeit, s.ort, s.booked ? (s.thema ? s.thema + ' · ' : '') + stand : (lwBuchbar(s) ? 'frei buchbar' : 'nicht mehr buchbar')];
   return `<div class="lw-chip ${lwFreiKlasse(s)}" style="border-left-color:${color};"
     title="${escHtml(titleParts.filter(Boolean).join(' · '))}">
-    <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ)}</div>
+    <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
     <div class="lw-chip-meta">${metaText}</div>
   </div>`;
 }
@@ -2827,7 +2846,7 @@ async function loadLoginWeek() {
       const color = s.subjectColor || '#94a3b8';
       const subjLetter = (s.subjectName || '?').trim().charAt(0).toUpperCase();
       return `<div class="lw-chip" style="margin-bottom:3px;border-left-color:${color};">
-        <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwFmtDay(s.datum)}${s.uhrzeit ? ' · ' + lwTimeRange(s.uhrzeit, s.dauer) : ''}${lwTypText(s.typ)}</div>
+        <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwFmtDay(s.datum)}${s.uhrzeit ? ' · ' + lwTimeRange(s.uhrzeit, s.dauer) : ''}${lwTypText(s.typ, s.gruppenarbeit)}</div>
         <div class="lw-chip-meta">${s.booked ? (s.thema ? escHtml(s.thema) : 'gebucht')
           : (s.slotThema ? escHtml(s.slotThema) + ' · frei' : 'frei')}</div>
       </div>`;
@@ -3198,7 +3217,7 @@ function mwChip(s) {
   const state = mwState(s);
   const subj = subjectById(s.subjectId);
   const color = subj.color || '#94a3b8';
-  const typLabel = s.typ === 'input' ? 'Fachbüro' : 'Talk';
+  const typLabel = lwArtLang(s);
   const subjLetter = (subj.name || '?').trim().charAt(0).toUpperCase();
   const label = {
     mine:     '✓ von dir gebucht',
@@ -3254,7 +3273,7 @@ function mwChip(s) {
   return `<div class="lw-chip mw-${state}${freiKlasse}"${chipStyle} ${desc}
     data-mw="${s.id}" role="button" tabindex="0" onclick="mwSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSelect(${s.id});}">
-    <div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ)}</div>
+    <div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
     <div class="lw-chip-meta"><span class="mw-chip-status${state === 'free' || state === 'taken' ? ' lw-frei' : ''}" style="color:${state === 'mine' ? color : ''};">${label}</span>${thema}</div>
     ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
   </div>`;
@@ -3277,7 +3296,7 @@ const LW_SERIE_LUECKE = 20;
 
 function lwSerien(liste, buendelbar) {
   const schluessel = (s) => [
-    s.subjectId ?? s.subjectName ?? '', s.typ, s.teacherUsername || '', s.ort || '',
+    s.subjectId ?? s.subjectName ?? '', s.typ, s.gruppenarbeit ? 'gruppe' : '', s.teacherUsername || '', s.ort || '',
     ((s.booked ? s.thema : s.slotThema) || '').trim().toLowerCase(),
   ].join('|');
   const gruppen = [];
@@ -3324,7 +3343,7 @@ function lwSerieChip(g, opt) {
   const subj = opt.subj ? opt.subj(s) : subjectById(s.subjectId);
   const color = subj.color || '#94a3b8';
   const subjLetter = (subj.name || '?').trim().charAt(0).toUpperCase();
-  const typLabel = s.typ === 'input' ? 'Fachbüro' : 'Talk';
+  const typLabel = lwArtLang(s);
   // "frei" heisst hier schlicht: noch nicht gebucht. Termine, die fuer die
   // anschauende Person aus anderen Gruenden nicht in Frage kommen (Konflikt,
   // eigene Anfrage laeuft), werden gar nicht erst gebuendelt.
@@ -3351,7 +3370,7 @@ function lwSerieChip(g, opt) {
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSerieToggle(this);}">
       <div class="lw-chip-time" style="color:var(--md-on-surface);">
         ${lwBadge(s.typ, subjLetter, color)}
-        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ)}</div>
+        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit)}</div>
       <div class="lw-chip-meta"><span class="mw-chip-status">${anzahl} · <span class="lw-frei">${stand}</span></span>${thema}<span class="mw-serie-pfeil">▸</span></div>
       ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
     </div>
@@ -3664,7 +3683,7 @@ async function wunschAblehnen(id) {
 // (der Server wuerde sie ohnehin ablehnen), vergangene auch.
 function wunschFreieTermine(w) {
   return (calData.slots || [])
-    .filter(s => s.typ === 'input' && !s.booked && !s.ausfall && !slotVorbei(s)
+    .filter(s => s.typ === 'input' && !s.booked && !s.ausfall && !s.gruppenarbeit && !slotVorbei(s)
       && !String(s.slotThema || '').trim() && awDarfVerwalten(s))
     // Termine im Fach des Wunsches zuerst - danach nach Datum.
     .sort((a, b) => (Number(b.subjectId === w.subjectId) - Number(a.subjectId === w.subjectId))
@@ -4234,7 +4253,7 @@ function plChip(s) {
     title="${tip}" aria-label="${tip}" role="button" tabindex="0"
     onclick="plSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();plSelect(${s.id});}">
-    <div class="lw-chip-time">${lwBadge(s.typ, letter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ)}</div>
+    <div class="lw-chip-time">${lwBadge(s.typ, letter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
     ${thema ? `<div class="pl-thema">${escHtml(thema)}</div>` : ''}
     <div class="pl-zahl">${stand}${s.teacherUsername ? ' · ' + escHtml(formatTeacherShort(s.teacherUsername)) : ''}</div>
   </div>`;
@@ -4248,7 +4267,7 @@ function plDetailHtml() {
   const subj = subjectById(s.subjectId);
   const leute = plPersonen(s);
   const kopf = [lwFmtDay(s.datum), lwTimeRange(s.uhrzeit, s.dauer),
-    subj.name + (s.typ === 'input' ? '-FaBü' : '-Talk')].filter(Boolean).join(' · ');
+    subj.name + '-' + lwArtKurz(s)].filter(Boolean).join(' · ');
   const meta = [s.thema || s.slotThema || '', s.ort,
     s.teacherUsername ? 'Lernbegleitung: ' + formatTeacherShort(s.teacherUsername) : ''
   ].filter(Boolean).join(' · ');
@@ -4449,8 +4468,9 @@ function mwAktion(s) {
     // Ganz frei = man bringt sein eigenes Thema mit, das geht nur im Buchungsdialog.
     return (istFabue && s.slotThema)
       ? { text: 'Mitmachen', ruf: `calRequestJoin(${s.id})` }
-      : { text: istFabue ? 'Fachbüro buchen' : 'Talk anmelden', ruf: `mwBuchen(${s.id})` };
+      : { text: istFabue ? (s.gruppenarbeit ? '👥 Gruppenarbeit buchen' : 'Fachbüro buchen') : 'Talk anmelden', ruf: `mwBuchen(${s.id})` };
   }
+  if (istFabue && s.gruppenarbeit) return { hinweis: '👥 Gruppenarbeit – schon an eine Gruppe vergeben.' };
   if (istFabue) return { text: 'Mitmachen', ruf: `calRequestJoin(${s.id})` };
   return { hinweis: 'Schon vergeben – frag die Vortragenden, ob du zuhören darfst.' };
 }
@@ -4463,7 +4483,7 @@ function mwRenderBar() {
   const subj = subjectById(s.subjectId);
   const themaText = (s.booked ? s.thema : s.slotThema) || '';
   const kopf = [lwFmtDay(s.datum), lwTimeRange(s.uhrzeit, s.dauer),
-    subj.name + (s.typ === 'input' ? '-FaBü' : '-Talk'), s.ort].filter(Boolean).join(' · ');
+    subj.name + '-' + lwArtKurz(s), s.ort].filter(Boolean).join(' · ');
   const a = mwAktion(s);
   // Am gebuchten Talk steht, wer ihn haelt (Wunsch einer Kollegin, 2026-11-18): so weiss man,
   // wen man fragen kann, ob man noch zuhoeren darf. Wer noch nicht zugesagt hat, traegt ⏳.
@@ -6671,7 +6691,7 @@ function renderCalDetail() {
     // Englisch-Fachbüro aus wie ein Mathe-Termin.
     const icon = `<span style="color:${subj.color};">${lwIcon(it.typ)}</span>`;
     const typLabel = subj.nurZugewiesen ? subj.name
-      : subj.name + '-' + (it.typ === 'input' ? 'FaBü' : 'Talk');
+      : subj.name + '-' + lwArtKurz(it);
     const teacherLabel = (it.typ === 'input' && it.teacherUsername) ? ' · Lernbegleitung: ' + escHtml(formatTeacherShort(it.teacherUsername)) : '';
     const meta = `${escHtml(it.uhrzeit || '–')}${it.dauer ? ' · ' + it.dauer + ' Min' : ''}${it.ort ? ' · ' + escHtml(it.ort) : ''}${teacherLabel}`;
     // Faellt aus (Lernbegleitung krank, 2026-11-19): durchgestrichen, ohne Buchen und Einladen.
@@ -6698,7 +6718,7 @@ function renderCalDetail() {
         ? `<span class="pill" style="font-size:10px;">Keine weiteren Anmeldungen</span>`
         : nurAnfragen
           ? `<button class="btn-act btn-outline" onclick="calRequestJoin(${it.id})">Mitmachen</button>`
-          : `<button class="btn-act btn-blue" onclick="openCalBookModal(${it.id})">${it.typ==='input'?'FaBü buchen':'Talk anmelden'}</button>`;
+          : `<button class="btn-act btn-blue" onclick="openCalBookModal(${it.id})">${it.typ==='input'?(it.gruppenarbeit?'👥 Gruppenarbeit buchen':'FaBü buchen'):'Talk anmelden'}</button>`;
     } else {
       // Bei einem FaBü, das die Lernbegleitung angelegt und zugewiesen hat, gibt es keine
       // vortragende Person - dann steht dort nur das Thema statt eines Platzhalters.
@@ -6731,7 +6751,7 @@ function renderCalDetail() {
              ? ` <button class="btn-act btn-green" onclick="calGesehen(${it.myInvitationId})">Alles klar</button>` : '')
           + (mwSelbstAustragbar(it)
              ? ` <button class="btn-cancel" onclick="calNichtMehrMitmachen(${it.myInvitationId})">Nicht mehr mitmachen</button>` : '');
-      } else if (!isAdmin && it.typ === 'input' && !it.mineAsPresenter && !it.geschlossen
+      } else if (!isAdmin && it.typ === 'input' && !it.mineAsPresenter && !it.geschlossen && !it.gruppenarbeit
                  && !subj.nurZugewiesen && !slotVorbei(it)) {
         // Bei einem schon laufenden Fachbüro, bei dem man nicht dabei ist, macht man direkt mit.
         actions = `<button class="btn-act btn-outline" onclick="calRequestJoin(${it.id})">Mitmachen</button>`;
@@ -6978,10 +6998,16 @@ function openCalBookModal(slotId) {
   _calBookSlot = slot;
   const isInput = slot.typ === 'input';
   const bookSubj = subjectById(slot.subjectId);
-  document.getElementById('calbook-title').textContent = isInput ? `📘 ${bookSubj.name}-FaBü buchen` : `🎤 ${bookSubj.name}-Talk anmelden`;
+  const gruppe = isInput && !!slot.gruppenarbeit;
+  document.getElementById('calbook-title').textContent = gruppe ? `👥 ${bookSubj.name}-Gruppenarbeit buchen`
+    : isInput ? `📘 ${bookSubj.name}-FaBü buchen` : `🎤 ${bookSubj.name}-Talk anmelden`;
   const teacherInfo = (isInput && slot.teacherUsername) ? ' · Lernbegleitung: ' + formatTeacherShort(slot.teacherUsername) : '';
   document.getElementById('calbook-info').textContent =
-    `${new Date(slot.datum+'T00:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'})} · ${slot.uhrzeit||''}${slot.dauer?' · '+slot.dauer+' Min':''}${slot.ort?' · '+slot.ort:''}${teacherInfo}`;
+    `${new Date(slot.datum+'T00:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'})} · ${slot.uhrzeit||''}${slot.dauer?' · '+slot.dauer+' Min':''}${slot.ort?' · '+slot.ort:''}${teacherInfo}`
+    + (gruppe ? ' · Nur für eure Gruppe – danach kommt niemand mehr dazu.' : '');
+  // Gruppenarbeit (2026-12-02): wer bucht, waehlt die eigene Gruppe aus.
+  document.getElementById('calbook-cm-label').textContent = gruppe
+    ? 'Deine Gruppe (Mitschüler:innen auswählen)' : 'Mitschüler:innen mitbringen (optional)';
   document.getElementById('calbook-thema').value = '';
   // Fachbuero: wie bisher, wer mitkommt (optional). Talk: wer mit vortraegt und wer zuhoert, in
   // den Grenzen des Fachs.
@@ -7041,6 +7067,52 @@ function applyInputSlotSubjectDefaults() {
   if (hinweis) hinweis.style.display = subj.nurZugewiesen ? '' : 'none';
   const themaHinweis = document.getElementById('islot-thema-hinweis');
   if (themaHinweis) themaHinweis.style.display = subj.nurZugewiesen ? 'none' : '';
+  // Gruppenarbeit gibt es nur bei Fachbueros, die man bucht - nicht bei Lernberatung & Co.
+  const gruppe = document.getElementById('islot-gruppe');
+  if (gruppe) {
+    document.getElementById('islot-gruppe-zeile').style.display = subj.nurZugewiesen ? 'none' : '';
+    if (subj.nurZugewiesen) gruppe.checked = false;
+    islotGruppeUmschalten();
+  }
+}
+
+// Gruppenarbeit (Nutzerwunsch 2026-12-02): je Termin genau eine Gruppe; ein Zeitraum Von-Bis wird
+// in Termine der Dauer geteilt (Vorgabe 15 Min, wie es der Server rechnet). Das Thema bringt die
+// Gruppe beim Buchen mit - deshalb ist das Feld dann weg.
+const GRUPPE_DAUER = 15;
+function islotGruppeUmschalten() {
+  const an = document.getElementById('islot-gruppe').checked;
+  document.getElementById('islot-ende-feld').style.display = an ? '' : 'none';
+  document.getElementById('islot-thema-gruppe').style.display = an ? 'none' : '';
+  document.getElementById('islot-uhrzeit-lbl').textContent = an ? 'Von' : 'Uhrzeit';
+  document.getElementById('islot-dauer-lbl').textContent = an ? 'Dauer je Gruppe (Minuten)' : 'Dauer (Minuten)';
+  const sel = document.getElementById('islot-subject');
+  const subj = sel && sel.value ? subjectById(parseInt(sel.value)) : null;
+  document.getElementById('islot-dauer').value = String(an ? GRUPPE_DAUER : ((subj && subj.defaultDauer) || 45));
+  islotGruppeHinweis();
+}
+// Wie viele Termine entstehen: { n } oder { fehler }. Ohne "Bis" ist es einer.
+function islotGruppeZeiten() {
+  const von = lwMin(document.getElementById('islot-uhrzeit').value);
+  const bis = lwMin(document.getElementById('islot-ende').value);
+  const dauer = parseInt(document.getElementById('islot-dauer').value, 10) || GRUPPE_DAUER;
+  if (bis === null) return { n: 1, von, dauer };
+  if (von === null || bis <= von) return { fehler: 'Bitte „Von“ und „Bis“ angeben – „Bis“ nach „Von“.' };
+  const n = Math.floor((bis - von) / dauer);
+  if (n < 1) return { fehler: `Der Zeitraum ist kürzer als ein Termin (${dauer} Min).` };
+  if (n > 24) return { fehler: 'Höchstens 24 Termine auf einmal – bitte den Zeitraum kürzen.' };
+  return { n, von, dauer };
+}
+function islotGruppeHinweis() {
+  const el = document.getElementById('islot-gruppe-hinweis');
+  if (!el) return;
+  if (!document.getElementById('islot-gruppe').checked) { el.style.display = 'none'; el.textContent = ''; return; }
+  const z = islotGruppeZeiten();
+  el.textContent = z.fehler ? z.fehler
+    : z.von === null ? '„Von“ und „Bis“ angeben – der Zeitraum wird in Termine je Gruppe geteilt.'
+    : z.n === 1 && !document.getElementById('islot-ende').value ? 'Ohne „Bis“ entsteht ein Termin.'
+    : `→ ${z.n} Termin${z.n === 1 ? '' : 'e'} à ${z.dauer} Min (${lwFmtMin(z.von)}–${lwFmtMin(z.von + z.n * z.dauer)}), je Termin eine Gruppe`;
+  el.style.display = '';
 }
 async function openInputSlotModal(presetDate, vorbelegung) {
   // Ein Wunsch haengt nur an dem Fenster, das aus ihm heraus geoeffnet wurde. Vorher blieb er
@@ -7084,6 +7156,8 @@ async function openInputSlotModal(presetDate, vorbelegung) {
   document.getElementById('islot-weekday').value =
     String(new Date(startTag + 'T00:00:00').getDay());
   document.getElementById('islot-thema').value = '';
+  document.getElementById('islot-gruppe').checked = false;
+  document.getElementById('islot-ende').value = '';
   document.getElementById('islot-error').style.display = 'none';
   planFristSetzen(['islot-datum', 'islot-von', 'islot-bis'], 'islot-frist');
   applyInputSlotSubjectDefaults();
@@ -7109,19 +7183,27 @@ async function submitInputSlot() {
   const uhrzeit = document.getElementById('islot-uhrzeit').value.trim();
   const dauer = parseInt(document.getElementById('islot-dauer').value) || 45;
   const ort = document.getElementById('islot-ort').value.trim();
-  const thema = document.getElementById('islot-thema').value.trim();
+  const gruppenarbeit = document.getElementById('islot-gruppe').checked;
+  const thema = gruppenarbeit ? '' : document.getElementById('islot-thema').value.trim();
   const recurring = document.getElementById('islot-recurring').checked;
+  // Gruppenarbeit: ein Zeitraum wird in Termine geteilt - dieselbe Rechnung wie auf dem Server.
+  const ende = gruppenarbeit ? document.getElementById('islot-ende').value.trim() : '';
+  if (gruppenarbeit) {
+    const z = islotGruppeZeiten();
+    if (z.fehler) { errEl.textContent = z.fehler; errEl.style.display = 'block'; return; }
+  }
+  const gruppe = gruppenarbeit ? { gruppenarbeit: true, bis: ende || undefined } : {};
   let body;
   if (recurring) {
     const weekday = document.getElementById('islot-weekday').value;
     const von = document.getElementById('islot-von').value;
     const bis = document.getElementById('islot-bis').value;
     if (!von || !bis) { errEl.textContent = 'Bitte Zeitraum (Von/Bis) angeben.'; errEl.style.display = 'block'; return; }
-    body = { typ:'input', uhrzeit, dauer, ort, thema, subjectId, teacherId, recurring: { weekday, von, bis } };
+    body = { typ:'input', uhrzeit, dauer, ort, thema, subjectId, teacherId, recurring: { weekday, von, bis }, ...gruppe };
   } else {
     const datum = document.getElementById('islot-datum').value;
     if (!datum) { errEl.textContent = 'Bitte Datum angeben.'; errEl.style.display = 'block'; return; }
-    body = { typ:'input', datum, uhrzeit, dauer, ort, thema, subjectId, teacherId };
+    body = { typ:'input', datum, uhrzeit, dauer, ort, thema, subjectId, teacherId, ...gruppe };
   }
   const r = await fetch('/api/admin/talking-slots', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -7866,7 +7948,7 @@ function awPersonenHtml(leute) {
 function awChip(s) {
   const subj = subjectById(s.subjectId);
   const color = subj.color || '#94a3b8';
-  const typLabel = s.typ === 'input' ? 'Fachbüro' : 'Talk';
+  const typLabel = lwArtLang(s);
   const isMine = s.teacherUsername && me && s.teacherUsername === me.username;
   const state = !s.booked ? 'free' : (isMine ? 'mine' : 'taken');
 
@@ -7965,7 +8047,7 @@ function awChip(s) {
   return `<div class="lw-chip mw-${state} ${lwFreiKlasse(s)}${s.ausfall ? ' ist-ausfall' : ''}"${chipStyle} title="${tip}" aria-label="${tip}"
     data-aw="${s.id}" role="button" tabindex="0" onclick="awSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();awSelect(${s.id});}">
-    <div class="lw-chip-time" style="color:var(--md-on-surface);">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ)}</div>
+    <div class="lw-chip-time" style="color:var(--md-on-surface);">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
     ${line2 ? `<div class="lw-chip-meta">${line2}</div>` : ''}
     ${meta.length ? `<div class="lw-chip-meta lw-chip-sub">${meta.join(' · ')}</div>` : ''}
     ${personenHtml ? `<div class="aw-people">${personenHtml}</div>` : ''}
@@ -8005,7 +8087,7 @@ function awRenderBar() {
   if (!s) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
   const subj = subjectById(s.subjectId);
   const kopf = [lwFmtDay(s.datum), lwTimeRange(s.uhrzeit, s.dauer),
-    subj.name + (s.typ === 'input' ? '-FaBü' : '-Talk'), s.ort].filter(Boolean).join(' · ');
+    subj.name + '-' + lwArtKurz(s), s.ort].filter(Boolean).join(' · ');
   const thema = s.thema || s.slotThema || '';
   const darf = awDarfVerwalten(s);
   // Teilnahme eintragen ergibt erst ab dem Termintag Sinn.
@@ -8163,7 +8245,7 @@ async function awVortrag(sessionId, status) {
 let _ausfall = null;   // { slotId, an: true = faellt aus / false = findet doch statt, andere: Anzahl }
 function ausfallTermintext(s) {
   const subj = subjectById(s.subjectId);
-  const art = subj.nurZugewiesen ? subj.name : subj.name + (s.typ === 'input' ? '-FaBü' : '-Talk');
+  const art = subj.nurZugewiesen ? subj.name : subj.name + '-' + lwArtKurz(s);
   return `${art} ${lwFmtDay(s.datum)}${s.uhrzeit ? ' ' + s.uhrzeit : ''}`;
 }
 function openAusfall(slotId) {
