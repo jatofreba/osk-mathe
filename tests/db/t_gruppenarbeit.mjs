@@ -124,7 +124,7 @@ await lauf(`me = __werte.me; activeSubject = 'mathe'; subjectsMeta = []; loadSub
 await lauf(`openInputSlotModal(__werte.d)`, { d: MI }); await ruhe();
 pruefe('P1 Fenster: Haken aus, kein "Bis", Thema da, Dauer aus dem Fach', !el('islot-gruppe').checked && el('islot-ende-feld').style.display === 'none'
   && el('islot-thema-gruppe').style.display === '' && wert('islot-dauer') === '45' && el('islot-gruppe-zeile').style.display === ''
-  && lies('public/index.html').includes('<input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – je Termin nur eine Gruppe'));
+  && lies('public/index.html').includes('<input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe'));
 el('islot-gruppe').checked = true;
 lauf('islotGruppeUmschalten()');
 pruefe('P2 Haken an: Von/Bis, 15 Min je Gruppe, kein Themenfeld', el('islot-ende-feld').style.display === '' && el('islot-thema-gruppe').style.display === 'none'
@@ -189,7 +189,7 @@ pruefe('S4 normales Fachbuero zum Vergleich: Mitmachen (dan ist schon dabei - al
   lauf(`lwPlaetzeFrei(Object.assign({}, _mwSlots.find(s => s.id === ${g1}), { gruppenarbeit: false }))`) === true);
 await lauf(`calData = { slots: _mwSlots }; openCalBookModal(${g2})`);
 pruefe('S5 Buchungsfenster: Titel, Hinweis, "Deine Gruppe"', el('calbook-title').textContent === '👥 Mathe-Gruppenarbeit buchen'
-  && el('calbook-info').textContent.endsWith(' · Nur für eure Gruppe – danach kommt niemand mehr dazu.')
+  && el('calbook-info').textContent.endsWith(' · Nur der Raum für eure Gruppe, ohne Lernbegleitung – danach kommt niemand mehr dazu.')
   && el('calbook-cm-label').textContent === 'Deine Gruppe (Mitschüler:innen auswählen)' && el('calbook-cm-gruppe').style.display === '', el('calbook-info').textContent);
 lauf(`openCalBookModal(${normal})`);
 pruefe('S6 ... beim normalen Fachbuero wie bisher', el('calbook-title').textContent === '📘 Mathe-FaBü buchen'

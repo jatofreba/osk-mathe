@@ -1976,13 +1976,13 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
       pool.query(`
         SELECT ts.presenter_id AS user_id, ts.pokale, sl.halbjahr, to_char(sl.datum,'YYYY-MM-DD') AS datum
         FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
-        WHERE sl.typ = 'input' AND sl.ausfall IS NULL AND ts.pokale > 0 AND ts.presented_status = 'erledigt'
+        WHERE sl.typ = 'input' AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit AND ts.pokale > 0 AND ts.presented_status = 'erledigt'
         UNION ALL
         SELECT ti.listener_id, ti.pokale, sl.halbjahr, to_char(sl.datum,'YYYY-MM-DD')
         FROM talking_invitations ti
         JOIN talking_sessions ts ON ts.id = ti.session_id
         JOIN talking_slots sl ON sl.id = ts.slot_id
-        WHERE sl.typ = 'input' AND sl.ausfall IS NULL AND ti.pokale > 0 AND ti.attended_status = 'erledigt'
+        WHERE sl.typ = 'input' AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit AND ti.pokale > 0 AND ti.attended_status = 'erledigt'
       `),
     ]);
 
@@ -2614,12 +2614,13 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
       // Halbjahr-Rechnung sonst verfälschen würden. Für die Übersicht der Schüler:innen
       // sollen die Teilnahmen aber trotzdem sichtbar sein - deshalb dieses eigene Feld.
       // Nur zurückliegende Termine: ein noch bevorstehendes Fachbüro ist keine Teilnahme
-      // (dieselbe Regel wie in halbjahrOverview()).
+      // (dieselbe Regel wie in halbjahrOverview()), eine Gruppenarbeit nie (2026-12-03).
       pool.query(`
         SELECT to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.halbjahr, sl.uhrzeit, sl.ort,
                ts.thema, ts.presented_status AS status, 'selbst gebucht' AS rolle, ts.pokale
         FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
         WHERE ts.presenter_id = $1 AND sl.typ = 'input' AND sl.subject_id = $2 AND sl.datum <= CURRENT_DATE AND sl.ausfall IS NULL
+          AND NOT sl.gruppenarbeit
         UNION ALL
         SELECT to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.halbjahr, sl.uhrzeit, sl.ort,
                ts.thema, ti.attended_status AS status, 'angemeldet' AS rolle, ti.pokale
@@ -2627,6 +2628,7 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
         JOIN talking_sessions ts ON ts.id = ti.session_id
         JOIN talking_slots sl ON sl.id = ts.slot_id
         WHERE ti.listener_id = $1 AND sl.typ = 'input' AND sl.subject_id = $2 AND sl.datum <= CURRENT_DATE AND sl.ausfall IS NULL
+          AND NOT sl.gruppenarbeit
           -- nur Eingetragene: offene Einladungen/Anfragen und Absagen sind keine Teilnahme
           AND (ti.status = 'angenommen' OR ti.attended_status <> 'ausstehend')
         ORDER BY datum DESC
@@ -3170,6 +3172,8 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     // Gruppenarbeit (2026-12-02): nur Fachbueros, die man bucht (nicht Lernberatung & Co.). Das
     // Thema bringt die Gruppe mit. Mit `bis` wird der Zeitraum ab uhrzeit in Termine der Dauer
     // geteilt - je Termin eine Gruppe (z.B. 10:45-12:15 bei 15 Min -> 6 Termine).
+    // Seit 2026-12-03 ist sie NUR DER RAUM: ohne Lernbegleitung, sie belegt deren Zeit nicht und
+    // zaehlt nicht als Fachbuero-Teilnahme (Halbjahr-Uebersicht, Tool, Flammen).
     const gruppenarbeit = slotTyp === 'input' && !nurZugewiesen && req.body.gruppenarbeit === true;
     let zeiten = [uhrzeit || ''];
     if (gruppenarbeit && req.body.bis) {
@@ -3184,8 +3188,10 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     // Zugeordnete Lernbegleitung (admin_id) - Default die erstellende Person, überschreibbar auf einen
     // Mit-Admin derselben Klasse (z.B. wenn eine andere Lernbegleitung den Input tatsächlich hält).
     // Für Schüler:innen bei Input-Terminen sichtbar (siehe /api/calendar).
+    // Eine Gruppenarbeit gehoert der anlegenden Person (sie darf sie aendern und loeschen) - eine
+    // Lernbegleitung waehlt man dort nicht, es ist keine dabei.
     let teacherUserId = req.session.userId;
-    if (teacherId && Number(teacherId) !== req.session.userId) {
+    if (teacherId && !gruppenarbeit && Number(teacherId) !== req.session.userId) {
       const t = await pool.query('SELECT id FROM users WHERE id=$1 AND klasse=$2 AND role=$3', [teacherId, req.session.klasse, 'admin']);
       if (!t.rows.length) return res.status(400).json({ error: 'Ungültige Lernbegleitung' });
       teacherUserId = t.rows[0].id;
@@ -3258,14 +3264,27 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
       if (!alt.rows.length || alt.rows[0].d !== String(datum).slice(0, 10))
         return res.status(400).json({ error: planFristText(stichtag), stichtag });
     }
+    const vorher = await pool.query(
+      `SELECT to_char(sl.datum,'YYYY-MM-DD') AS d, sl.uhrzeit, sl.dauer, sl.typ, sl.gruppenarbeit,
+              COALESCE(sub.nur_zugewiesen, false) AS "nurZugewiesen"
+       FROM talking_slots sl LEFT JOIN subjects sub ON sub.id = sl.subject_id WHERE sl.id=$1`, [req.params.id]);
+    const v0 = vorher.rows[0];
+    // Gruppenarbeit umstellen (Nutzerwunsch 2026-12-03): nur wenn mitgeschickt (true/false), und
+    // zur Gruppenarbeit nur ein Fachbuero, das man bucht. Wer schon eingetragen ist, bleibt dabei.
+    const gaNeu = typeof req.body.gruppenarbeit === 'boolean' ? req.body.gruppenarbeit : null;
+    if (gaNeu && v0 && (v0.typ !== 'input' || v0.nurZugewiesen))
+      return res.status(400).json({ error: 'Gruppenarbeit gibt es nur beim Fachbüro.' });
+    const gruppenarbeit = gaNeu === null ? !!(v0 && v0.gruppenarbeit) : gaNeu;
     // Kollisionsprüfung nur gegen Termine DERSELBEN Lernbegleitung: mehrere Fachbüros
     // (Mathe/Englisch/Deutsch) laufen bewusst parallel zur selben Zeit. Verboten ist nur,
     // dass eine Person zwei eigene Termine gleichzeitig hat. Slots ohne zuständige Person
     // (Altbestand, admin_id NULL) werden übersprungen - da gibt es niemanden, der doppelt kann.
+    // Eine Gruppenarbeit (nur der Raum, ohne Lernbegleitung) kollidiert in keiner Richtung.
     // Für Schüler:innen greift davon unabhängig hasScheduleConflict() beim Buchen/Zuweisen.
-    if (may.adminId != null) {
+    if (may.adminId != null && !gruppenarbeit) {
       const conflict = await pool.query(
-        `SELECT id FROM talking_slots WHERE klasse=$1 AND datum=$2 AND uhrzeit=$3 AND id != $4 AND admin_id = $5`,
+        `SELECT id FROM talking_slots WHERE klasse=$1 AND datum=$2 AND uhrzeit=$3 AND id != $4 AND admin_id = $5
+           AND NOT gruppenarbeit`,
         [req.session.klasse, datum, uhrzeit || '', req.params.id, may.adminId]
       );
       if (conflict.rows.length)
@@ -3275,9 +3294,6 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
     // Nicht in eine Veranstaltung fuer die ganze Gruppe verschieben (2026-11-18). Bleiben Tag,
     // Uhrzeit und Dauer, wird nichts geprueft - ein Termin von vor der Veranstaltung laesst
     // sich weiter bearbeiten (z.B. der Ort).
-    const vorher = await pool.query(
-      `SELECT to_char(datum,'YYYY-MM-DD') AS d, uhrzeit, dauer FROM talking_slots WHERE id=$1`, [req.params.id]);
-    const v0 = vorher.rows[0];
     if (!v0 || v0.d !== String(datum).slice(0, 10) || (v0.uhrzeit || '') !== (uhrzeit || '') || (v0.dauer || 45) !== slotDauer) {
       const sperre = await veranstaltungFuerAlle(req.session.klasse, String(datum).slice(0, 10), uhrzeit, slotDauer);
       if (sperre)
@@ -3286,17 +3302,19 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
     const r = await pool.query(
       // Das Thema wird nur angefasst, wenn es mitgeschickt wurde - sonst wuerde ein
       // Dialog ohne Themafeld (Talk oder schon gebucht) das ausgeschriebene loeschen.
+      // Eine Gruppenarbeit hat kein ausgeschriebenes Thema (das bringt die Gruppe mit).
       `UPDATE talking_slots SET datum=$1, uhrzeit=$2, ort=$3, halbjahr=$4, dauer=$5,
-              thema = CASE WHEN $8::boolean THEN $9 ELSE thema END
+              thema = CASE WHEN $10::boolean THEN '' WHEN $8::boolean THEN $9 ELSE thema END,
+              gruppenarbeit = $10::boolean
        WHERE id=$6 AND klasse=$7 RETURNING id`,
       [datum, uhrzeit || '', ort || '', halbjahr || '', slotDauer, req.params.id, req.session.klasse,
-       thema !== undefined, (thema || '').trim()]
+       thema !== undefined, (thema || '').trim(), gruppenarbeit]
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     // Ein nachträglich geändertes Fachbüro-Thema muss auch in einer schon angelegten Session
     // ankommen (Zuweisung oder Anfrage, presenter_id IS NULL) - sonst stünde im Kalender
     // weiter der alte Titel. Selbst gebuchte Themen von Schüler:innen bleiben unangetastet.
-    if (thema !== undefined && (thema || '').trim()) {
+    if (thema !== undefined && (thema || '').trim() && !gruppenarbeit) {
       await pool.query(
         `UPDATE talking_sessions SET thema=$1, updated_at=NOW() WHERE slot_id=$2 AND presenter_id IS NULL`,
         [(thema || '').trim(), req.params.id]
@@ -3313,7 +3331,7 @@ app.get('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     const subjectKey = req.query.subject || 'mathe';
     const r = await pool.query(`
       SELECT s.id, s.datum, s.uhrzeit, s.ort, s.halbjahr, s.typ, s.dauer, s.subject_id AS "subjectId",
-             s.thema AS "slotThema", s.geschlossen, s.ausfall,
+             s.thema AS "slotThema", s.geschlossen, s.ausfall, s.gruppenarbeit,
              ts.id AS session_id, ts.thema, ts.presented_status AS "presentedStatus", ts.pokale, ts.quality_emoji AS "qualityEmoji", pu.username AS presenter_username,
              ts.presenter_id AS "presenterId",
              COALESCE(json_agg(json_build_object(
@@ -3548,15 +3566,19 @@ app.post('/api/admin/talking-slots/:id/ausfall', requireAdmin, async (req, res) 
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - wie beim Austauschen der buchenden Person.
     const fehler = async (code, text) => { await client.query('ROLLBACK'); return res.status(code).json({ error: text }); };
-    const s = await client.query(`SELECT id, admin_id AS "adminId", to_char(datum,'YYYY-MM-DD') AS datum
+    const s = await client.query(`SELECT id, admin_id AS "adminId", to_char(datum,'YYYY-MM-DD') AS datum, gruppenarbeit
       FROM talking_slots WHERE id=$1 AND klasse=$2`, [req.params.id, req.session.klasse]);
     if (!s.rows.length) return await fehler(404, 'Nicht gefunden');
     const { adminId, datum } = s.rows[0];
+    // Eine Gruppenarbeit ist nur der Raum, ohne Lernbegleitung (2026-12-03): sie faellt nicht aus,
+    // wenn die Person krank ist, die sie angelegt hat - auch nicht mit dem ganzen Tag.
+    if (an && s.rows[0].gruppenarbeit)
+      return await fehler(400, '👥 Eine Gruppenarbeit hat keine Lernbegleitung – sie fällt nicht aus. Absagen: stornieren oder löschen.');
     const ganzerTag = !!req.body.ganzerTag && adminId != null;
     const r = await client.query(`
       SELECT s.id, ${TERMIN_BEWERTET_SQL} AS bewertet
       FROM talking_slots s LEFT JOIN talking_sessions ts ON ts.slot_id = s.id
-      WHERE s.klasse=$1 AND ${ganzerTag ? 's.admin_id=$2 AND s.datum=$3::date' : 's.id=$2'}
+      WHERE s.klasse=$1 AND ${ganzerTag ? 's.admin_id=$2 AND s.datum=$3::date AND NOT s.gruppenarbeit' : 's.id=$2'}
       ORDER BY s.uhrzeit, s.id FOR UPDATE OF s`,
       ganzerTag ? [req.session.klasse, adminId, datum] : [req.session.klasse, s.rows[0].id]);
     const bewertet = an ? r.rows.filter(x => x.bewertet).map(x => x.id) : [];
@@ -3810,10 +3832,11 @@ app.post('/api/admin/talking-sessions/:id/confirm-presented', requireAdmin, asyn
     const { status, pokale: pk } = talkErgebnis(req.body.status, req.body.pokale);
     // Das Emoji aendert sich nur, wenn es mitkommt: ein Klick auf die Flammen unter
     // "Noch zu bewerten" (oder ✗ in der Wochenleiste) laesst ein vergebenes Emoji stehen.
-    // Am Fachbuero gibt es seit 2026-12-02 hoechstens EINE Flamme (besonders guter Beitrag).
+    // Am Fachbuero gibt es seit 2026-12-02 hoechstens EINE Flamme (besonders guter Beitrag), an
+    // einer Gruppenarbeit keine (ohne Lernbegleitung, 2026-12-03).
     const r = await pool.query(`
       UPDATE talking_sessions ts SET presented_status=$1,
-        pokale = CASE WHEN sl.typ = 'input' THEN LEAST($2::int, 1) ELSE $2::int END,
+        pokale = CASE WHEN sl.gruppenarbeit THEN 0 WHEN sl.typ = 'input' THEN LEAST($2::int, 1) ELSE $2::int END,
         quality_emoji = CASE WHEN $7 THEN $3 ELSE ts.quality_emoji END, admin_id=$4, updated_at=NOW()
       FROM talking_slots sl
       WHERE ts.slot_id = sl.id AND ts.id=$5 AND sl.klasse=$6
@@ -3836,7 +3859,7 @@ app.post('/api/admin/talking-invitations/:id/confirm-attended', requireAdmin, as
     const { status, pokale: pk } = talkErgebnis(req.body.status, req.body.pokale);
     const r = await pool.query(`
       UPDATE talking_invitations ti SET attended_status=$1,
-        pokale=LEAST($2::int, CASE WHEN sl.typ = 'input' THEN 1
+        pokale=LEAST($2::int, CASE WHEN sl.gruppenarbeit THEN 0 WHEN sl.typ = 'input' THEN 1
                                    WHEN ti.rolle = 'vortrag' THEN ${TALK_MAX_VORTRAG} ELSE ${TALK_MAX_ZUHOEREN} END),
         quality_emoji = CASE WHEN $7 THEN $3 ELSE ti.quality_emoji END, admin_id=$4, updated_at=NOW()
       FROM talking_sessions ts, talking_slots sl
@@ -4404,7 +4427,11 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
                s.thema AS "slotThema", s.geschlossen, s.gruppenarbeit,
                ts.id AS session_id, ts.thema, ts.presenter_id AS "presenterId", ts.presented_status AS "presentedStatus",
                ts.pokale, pu.username AS "presenterUsername",
-               tu.username AS "teacherUsername", s.admin_id AS "teacherId", s.ausfall,
+               -- Gruppenarbeit: nur der Raum, ohne Lernbegleitung (2026-12-03) - der Name stuende
+               -- sonst ueberall als "Lernbegleitung: ...". teacherId bleibt: wer sie angelegt hat,
+               -- darf sie verwalten.
+               CASE WHEN s.gruppenarbeit THEN NULL ELSE tu.username END AS "teacherUsername",
+               s.admin_id AS "teacherId", s.ausfall,
                (SELECT ti.id FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationId",
                (SELECT ti.status FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationStatus",
                (SELECT ti.herkunft FROM talking_invitations ti WHERE ti.session_id = ts.id AND ti.listener_id = $2) AS "myInvitationHerkunft",
@@ -4507,8 +4534,10 @@ async function halbjahrOverview(klasse, onlyUid) {
                  AND (ci.status = 'angenommen' OR ci.attended_status <> 'ausstehend')) AS mit
       FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
       JOIN users u ON u.id = ts.presenter_id
-      -- Ausgefallene Termine (Lernbegleitung krank) zaehlen nicht (2026-11-19).
-      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL
+      -- Ausgefallene Termine (Lernbegleitung krank) zaehlen nicht (2026-11-19), eine Gruppenarbeit
+      -- (nur der Raum, ohne Lernbegleitung) ist keine Fachbuero-Teilnahme (2026-12-03) - auch nicht
+      -- im Tool, das seine FB-Besuchsliste hieraus baut.
+      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit
     `, params),
     pool.query(`
       SELECT ti.listener_id AS uid, sl.typ, sl.halbjahr, sl.subject_id AS "subjectId", to_char(sl.datum,'YYYY-MM-DD') AS datum, ti.attended_status AS status, ti.status AS einladung, ts.thema, pu.username AS presenter, ti.pokale, ti.rolle,
@@ -4523,7 +4552,7 @@ async function halbjahrOverview(klasse, onlyUid) {
       -- vortragende Person (presenter_id IS NULL). Mit INNER JOIN fielen genau
       -- diese Teilnahmen lautlos aus der Auswertung.
       LEFT JOIN users pu ON pu.id = ts.presenter_id
-      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL
+      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit
     `, params),
     pool.query(`
       SELECT l.user_id AS uid, l.lerntheke, l.typ, l.status, l.pokale, to_char(l.datum,'YYYY-MM-DD') AS datum,

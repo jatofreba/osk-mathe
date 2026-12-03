@@ -1862,6 +1862,12 @@ textarea.form-input{
       <label class="form-label" for="tsedit-ort">Ort</label>
       <input class="form-input" id="tsedit-ort" placeholder="z.B. Mathe-Fachbüro M3/M4">
     </div>
+    <div class="form-group" id="tsedit-gruppe-zeile" style="display:none;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
+        <input type="checkbox" id="tsedit-gruppe" onchange="tseditGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, eine Gruppe
+      </label>
+      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme. Wer schon eingetragen ist, bleibt dabei.</div>
+    </div>
     <div class="form-group" id="tsedit-thema-group">
       <label class="form-label" for="tsedit-thema">Thema</label>
       <input class="form-input" id="tsedit-thema" placeholder="z.B. Bruchrechnen üben">
@@ -2028,7 +2034,7 @@ textarea.form-input{
       <label class="form-label" for="islot-subject">Fach</label>
       <select class="form-input" id="islot-subject" onchange="applyInputSlotSubjectDefaults()"></select>
     </div>
-    <div class="form-group">
+    <div class="form-group" id="islot-teacher-zeile">
       <label class="form-label" for="islot-teacher">Lernbegleitung</label>
       <select class="form-input" id="islot-teacher"></select>
     </div>
@@ -2054,8 +2060,9 @@ textarea.form-input{
     <div class="plan-frist" id="islot-frist"></div>
     <div class="form-group" id="islot-gruppe-zeile">
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
-        <input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – je Termin nur eine Gruppe
+        <input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe
       </label>
+      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme.</div>
     </div>
     <div class="form-group" style="display:flex;gap:10px;">
       <div style="flex:1;"><label class="form-label" for="islot-uhrzeit" id="islot-uhrzeit-lbl">Uhrzeit</label><input class="form-input" id="islot-uhrzeit" type="time" oninput="islotGruppeHinweis()"></div>
@@ -7018,7 +7025,7 @@ function openCalBookModal(slotId) {
   const teacherInfo = (isInput && slot.teacherUsername) ? ' · Lernbegleitung: ' + formatTeacherShort(slot.teacherUsername) : '';
   document.getElementById('calbook-info').textContent =
     `${new Date(slot.datum+'T00:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'})} · ${slot.uhrzeit||''}${slot.dauer?' · '+slot.dauer+' Min':''}${slot.ort?' · '+slot.ort:''}${teacherInfo}`
-    + (gruppe ? ' · Nur für eure Gruppe – danach kommt niemand mehr dazu.' : '');
+    + (gruppe ? ' · Nur der Raum für eure Gruppe, ohne Lernbegleitung – danach kommt niemand mehr dazu.' : '');
   // Gruppenarbeit (2026-12-02): wer bucht, waehlt die eigene Gruppe aus.
   document.getElementById('calbook-cm-label').textContent = gruppe
     ? 'Deine Gruppe (Mitschüler:innen auswählen)' : 'Mitschüler:innen mitbringen (optional)';
@@ -7092,12 +7099,14 @@ function applyInputSlotSubjectDefaults() {
 
 // Gruppenarbeit (Nutzerwunsch 2026-12-02): je Termin genau eine Gruppe; ein Zeitraum Von-Bis wird
 // in Termine der Dauer geteilt (Vorgabe 15 Min, wie es der Server rechnet). Das Thema bringt die
-// Gruppe beim Buchen mit - deshalb ist das Feld dann weg.
+// Gruppe beim Buchen mit - deshalb ist das Feld dann weg. Seit 2026-12-03 nur der Raum, ohne
+// Lernbegleitung - deshalb auch keine Auswahl dafuer.
 const GRUPPE_DAUER = 15;
 function islotGruppeUmschalten() {
   const an = document.getElementById('islot-gruppe').checked;
   document.getElementById('islot-ende-feld').style.display = an ? '' : 'none';
   document.getElementById('islot-thema-gruppe').style.display = an ? 'none' : '';
+  document.getElementById('islot-teacher-zeile').style.display = an ? 'none' : '';
   document.getElementById('islot-uhrzeit-lbl').textContent = an ? 'Von' : 'Uhrzeit';
   document.getElementById('islot-dauer-lbl').textContent = an ? 'Dauer je Gruppe (Minuten)' : 'Dauer (Minuten)';
   const sel = document.getElementById('islot-subject');
@@ -7186,6 +7195,13 @@ async function openInputSlotModal(presetDate, vorbelegung) {
     // Aus "Meine Woche" (Schnellanlegen): die freie Zeit im angetippten Feld.
     if (vorbelegung.uhrzeit) document.getElementById('islot-uhrzeit').value = vorbelegung.uhrzeit;
     if (vorbelegung.dauer) document.getElementById('islot-dauer').value = String(vorbelegung.dauer);
+    // Gruppenarbeit aus dem Schnellanlegen (2026-12-03): Haken an, Zeitraum des Felds.
+    if (vorbelegung.gruppenarbeit) {
+      document.getElementById('islot-gruppe').checked = true;
+      islotGruppeUmschalten();
+      if (vorbelegung.bis) document.getElementById('islot-ende').value = vorbelegung.bis;
+      islotGruppeHinweis();
+    }
   }
   openModal('modal-input-slot');
 }
@@ -7193,11 +7209,12 @@ async function submitInputSlot() {
   const errEl = document.getElementById('islot-error'); errEl.style.display = 'none';
   const subjectId = parseInt(document.getElementById('islot-subject').value) || null;
   const teacherSel = document.getElementById('islot-teacher');
-  const teacherId = teacherSel ? parseInt(teacherSel.value) || null : null;
+  const gruppenarbeit = document.getElementById('islot-gruppe').checked;
+  // Gruppenarbeit: ohne Lernbegleitung - sie gehoert der anlegenden Person.
+  const teacherId = (teacherSel && !gruppenarbeit) ? parseInt(teacherSel.value) || null : null;
   const uhrzeit = document.getElementById('islot-uhrzeit').value.trim();
   const dauer = parseInt(document.getElementById('islot-dauer').value) || 45;
   const ort = document.getElementById('islot-ort').value.trim();
-  const gruppenarbeit = document.getElementById('islot-gruppe').checked;
   const thema = gruppenarbeit ? '' : document.getElementById('islot-thema').value.trim();
   const recurring = document.getElementById('islot-recurring').checked;
   // Gruppenarbeit: ein Zeitraum wird in Termine geteilt - dieselbe Rechnung wie auf dem Server.
@@ -8118,7 +8135,10 @@ function awRenderBar() {
   // gefehlt hat (✗, zuruecknehmbar mit ↩) - anders als ×, das jemanden ohne Vermerk austraegt
   // (z.B. entschuldigt). Bei Talks gehoeren Flammen zur Bewertung im Talks-Reiter.
   const fachbuero = s.typ === 'input';
-  const fehltKnopf = darf && gelaufen && fachbuero && !s.ausfall;
+  // Gruppenarbeit (2026-12-03): nur der Raum, ohne Lernbegleitung - niemand vermerkt Fehlen oder
+  // vergibt Flammen, und sie zaehlt nicht als Teilnahme. Austragen (×) geht weiter.
+  const gruppe = fachbuero && !!s.gruppenarbeit;
+  const fehltKnopf = darf && gelaufen && fachbuero && !s.ausfall && !gruppe;
   // 🔥 fuer einen besonders guten Beitrag (Nutzerwunsch 2026-12-02): eine Flamme je Teilnahme,
   // ab dem Termintag, nur am Fachbuero (nicht Lernberatung). Nochmal tippen nimmt sie zurueck.
   const flammeKnopf = fehltKnopf && !subj.nurZugewiesen;
@@ -8151,8 +8171,11 @@ function awRenderBar() {
     const st = s.presentedStatus;
     const zustand = st === 'nicht_erledigt' ? (fachbuero ? '✗ unentschuldigt gefehlt' : '✗ gefehlt')
       : (s.typ === 'input' ? 'hat gebucht' : 'hält den Talk');
-    const klasse = st === 'nicht_erledigt' ? 'pill-red' : (fachbuero && gelaufen) || st === 'erledigt' ? 'pill-green' : 'pill-blue';
-    const hatFlamme = fachbuero && st === 'erledigt' && s.pokale > 0;
+    // Gruppenarbeit: kein "teilgenommen" (gruen) und keine Flamme - auch keine aus der Zeit, als
+    // der Termin noch ein normales Fachbuero war (sie bleibt gespeichert, zaehlt aber nicht).
+    const klasse = st === 'nicht_erledigt' ? 'pill-red' : gruppe ? 'pill-blue'
+      : (fachbuero && gelaufen) || st === 'erledigt' ? 'pill-green' : 'pill-blue';
+    const hatFlamme = fachbuero && !gruppe && st === 'erledigt' && s.pokale > 0;
     const knoepfe = (flammeKnopf && st !== 'nicht_erledigt' ? flamme(hatFlamme, `awFlamme('presented', ${s.session_id}, ${!hatFlamme})`) : '')
       + (fehltKnopf
       ? (st === 'nicht_erledigt' ? fehltZurueck(`awVortrag(${s.session_id}, 'ausstehend')`) : fehlt(`awVortrag(${s.session_id}, 'nicht_erledigt')`))
@@ -8186,12 +8209,12 @@ function awRenderBar() {
     // "unentschuldigt gefehlt" ist vermerkt.
     const fbDabei = fachbuero && iv.status === 'angenommen' && att !== 'nicht_erledigt';
     const zustand = att === 'nicht_erledigt' ? (fachbuero ? '✗ unentschuldigt gefehlt' : '✗ gefehlt')
-      : fbDabei ? (gelaufen ? '✓ teilgenommen' : (invEingeteilt(iv) ? invStatusText(iv) : '✓ dabei'))
+      : fbDabei ? (gelaufen && !gruppe ? '✓ teilgenommen' : (invEingeteilt(iv) ? invStatusText(iv) : '✓ dabei'))
       : att === 'erledigt' ? '✓ da gewesen'
       : invStatusText(iv);
-    const klasse = att === 'nicht_erledigt' ? 'pill-red'
+    const klasse = att === 'nicht_erledigt' ? 'pill-red' : gruppe ? 'pill-blue'
       : (att === 'erledigt' || (fbDabei && gelaufen)) ? 'pill-green' : 'pill-blue';
-    const hatFlamme = fbDabei && att === 'erledigt' && iv.pokale > 0;
+    const hatFlamme = fbDabei && !gruppe && att === 'erledigt' && iv.pokale > 0;
     const knoepfe = (flammeKnopf && fbDabei ? flamme(hatFlamme, `awFlamme('attended', ${iv.id}, ${!hatFlamme})`) : '')
       + (fehltKnopf && (fbDabei || att === 'nicht_erledigt')
       ? (att === 'nicht_erledigt' ? fehltZurueck(`awAnwesenheit(${iv.id}, 'ausstehend')`) : fehlt(`awAnwesenheit(${iv.id}, 'nicht_erledigt')`))
@@ -8200,6 +8223,8 @@ function awRenderBar() {
   });
 
   const hinweis = s.ausfall ? 'Fällt aus – die Lernbegleitung ist krank. Wer dabei ist, sieht einen Hinweis; der Termin zählt nirgends und gibt die Zeit frei.'
+    : gruppe ? '👥 Nur der Raum, ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme.'
+      + (darf && leute.length ? ' × trägt jemanden aus.' : '')
     : !darf ? 'Termin einer anderen Lernbegleitung.'
     : !leute.length ? 'Noch niemand auf diesem Termin.'
     : (s.typ === 'talk' && gelaufen) ? 'Talks werden im Talks-Tab bewertet (Flammen).'
@@ -8225,7 +8250,7 @@ function awRenderBar() {
       ${einladbar ? `<button class="mw-bar-btn mw-bar-btn-blau" onclick="openInputAssignModal(${s.id})">${slotVorbei(s) ? '+ nachtragen' : s.booked ? '+ weitere einladen' : '+ einladen'}</button>` : ''}
       ${(darf && s.typ === 'talk' && s.booked && s.session_id && !s.ausfall) ? `<button class="mw-bar-btn mw-bar-btn-blau" onclick="openTalkBeteiligte(${s.session_id}, 'kalender')">👥 Beteiligte / einladen</button>` : ''}
       ${(darf && s.typ === 'talk' && !s.booked && !s.ausfall) ? `<button class="mw-bar-btn mw-bar-btn-blau" onclick="openTalkEinteilen(${s.id}, 'kalender')">+ einteilen</button>` : ''}
-      <button class="mw-bar-btn" onclick="openAusfall(${s.id})">${s.ausfall ? '↩ Findet doch statt' : '🤒 Lernbegleitung krank'}</button>
+      ${(!gruppe || s.ausfall) ? `<button class="mw-bar-btn" onclick="openAusfall(${s.id})">${s.ausfall ? '↩ Findet doch statt' : '🤒 Lernbegleitung krank'}</button>` : ''}
       ${schliessbar ? `<button class="mw-bar-btn" onclick="calSlotGeschlossen(${s.id}, ${!s.geschlossen})">${s.geschlossen ? 'Wieder öffnen' : 'Keine weiteren Anmeldungen'}</button>` : ''}
       ${darf ? `<button class="mw-bar-btn" onclick="openTalkingSlotEditModal(${s.id},'calendar')">Bearbeiten</button>` : ''}
       ${(darf && s.booked && s.session_id) ? `<button class="mw-bar-btn mw-bar-btn-rot" onclick="calCancelSession(${s.session_id})">Stornieren</button>` : ''}
@@ -8290,7 +8315,8 @@ function openAusfall(slotId) {
   const an = !s.ausfall;
   const wer = s.teacherUsername ? formatTeacherShort(s.teacherUsername) : 'die Lernbegleitung';
   // Die uebrigen Termine dieser Lernbegleitung am selben Tag, die mitgehen wuerden.
-  const andere = (calData.slots || []).filter(x => x.id !== s.id && s.teacherId != null
+  // Gruppenarbeiten gehen nicht mit (nur der Raum, ohne Lernbegleitung - wie im Server).
+  const andere = (calData.slots || []).filter(x => x.id !== s.id && s.teacherId != null && !x.gruppenarbeit
     && x.teacherId === s.teacherId && x.datum === s.datum && !x.ausfall === an).length;
   _ausfall = { slotId, an, andere };
   document.getElementById('ausfall-kopf').textContent = an ? '🤒 Lernbegleitung krank' : '↩ Termin findet doch statt';
@@ -8682,9 +8708,25 @@ function awSchnellFach() {
   return (me && me.defaultSubjectId != null) ? subjectById(me.defaultSubjectId) : subjectByKey(activeSubject);
 }
 
+// Freie Zeitspannen [von, bis] in Minuten zwischen den belegten [a, e) - jede mindestens 5 Minuten
+// lang (kuerzere Termine nimmt der Server nicht an).
+function awFreieSpannen(von, bis, belegt) {
+  const frei = [];
+  for (const [a, e] of [...belegt].sort((x, y) => x[0] - y[0])) {
+    if (e <= von) continue;
+    if (a >= bis) break;
+    if (a > von) frei.push([von, a]);
+    von = Math.max(von, e);
+  }
+  if (von < bis) frei.push([von, bis]);
+  return frei.filter(([a, e]) => e - a >= 5);
+}
+
 // Zustand eines Felds (Tag + Block): vorbei / frist (hinter der 8-Wochen-Frist) / voll / frei.
-// frei = die freien Zeitspannen [von, bis] in Minuten, jede mindestens 5 Minuten lang
-// (kuerzere Termine nimmt der Server nicht an).
+// frei = die freien Zeitspannen fuer einen Termin des Fachs (awFreieSpannen).
+// raum = die freien Zeitspannen fuer eine Gruppenarbeit (2026-12-03): sie ist nur der Raum, ohne
+// Lernbegleitung - es zaehlen nur andere Gruppenarbeiten des Fachs. So laesst sich der Raum auch
+// vergeben, wenn fuer das Fach keine Zeit mehr frei ist (Nutzerwunsch).
 function awFeldZustand(datum, bi) {
   const b = LW_BLOCKS[bi];
   const fach = awSchnellFach();
@@ -8692,34 +8734,30 @@ function awFeldZustand(datum, bi) {
   const heute = calDateStr(jetzt);
   let von = lwMin(b.von);
   const bis = lwMin(b.bis);
-  if (datum < heute) return { art: 'vorbei', fach, frei: [] };
+  if (datum < heute) return { art: 'vorbei', fach, frei: [], raum: [] };
   if (datum === heute) {
     // Heute zaehlt erst die Zeit ab jetzt (auf 5 Minuten aufgerundet).
     von = Math.max(von, Math.ceil((jetzt.getHours() * 60 + jetzt.getMinutes()) / 5) * 5);
-    if (von >= bis) return { art: 'vorbei', fach, frei: [] };
+    if (von >= bis) return { art: 'vorbei', fach, frei: [], raum: [] };
   }
-  if (datum > planStichtagClient()) return { art: 'frist', fach, frei: [] };
+  if (datum > planStichtagClient()) return { art: 'frist', fach, frei: [], raum: [] };
   // Auch ein Termin aus dem Feld davor belegt mit, wenn er hineinreicht.
-  const belegt = (calData.slots || [])
-    .filter(s => s.datum === datum && !s.ausfall && (s.subjectId === fach.id || (me && s.teacherId === me.userId)))
+  const zeiten = liste => liste
     .map(s => { const a = lwMin(s.uhrzeit); return a === null ? null : [a, a + (parseInt(s.dauer, 10) || 45)]; })
     .filter(Boolean);
+  const amTag = (calData.slots || []).filter(s => s.datum === datum && !s.ausfall);
   // Eine Veranstaltung fuer die ganze Gruppe belegt fuer alle Faecher - dort wird nichts angelegt.
   const sperren = vstAm(calData.veranstaltungen, datum).filter(v => v.alle);
-  sperren.forEach(v => belegt.push(vstFenster(v)));
-  belegt.sort((x, y) => x[0] - y[0]);
-  const frei = [];
-  for (const [a, e] of belegt) {
-    if (e <= von) continue;
-    if (a >= bis) break;
-    if (a > von) frei.push([von, a]);
-    von = Math.max(von, e);
-  }
-  if (von < bis) frei.push([von, bis]);
-  const lang = frei.filter(([a, e]) => e - a >= 5);
-  if (lang.length) return { art: 'frei', fach, frei: lang };
+  const gesperrt = sperren.map(vstFenster);
+  // Eine Gruppenarbeit belegt weder das Fach noch die Person, die sie angelegt hat.
+  const frei = awFreieSpannen(von, bis, [...gesperrt,
+    ...zeiten(amTag.filter(s => !s.gruppenarbeit && (s.subjectId === fach.id || (me && s.teacherId === me.userId))))]);
+  // Lernberatung & Co. werden zugeordnet - eine Gruppenarbeit gibt es dort nicht.
+  const raum = fach.nurZugewiesen ? [] : awFreieSpannen(von, bis, [...gesperrt,
+    ...zeiten(amTag.filter(s => s.gruppenarbeit && s.subjectId === fach.id))]);
+  if (frei.length) return { art: 'frei', fach, frei, raum };
   const v = sperren.find(x => vstTrifft(x, lwMin(b.von), lwMin(b.bis) - lwMin(b.von)));
-  return v ? { art: 'veranstaltung', fach, frei: [], veranstaltung: v } : { art: 'voll', fach, frei: [] };
+  return v ? { art: 'veranstaltung', fach, frei: [], raum, veranstaltung: v } : { art: 'voll', fach, frei: [], raum };
 }
 
 function awFeldKlick(e, datum, bi) {
@@ -8764,6 +8802,14 @@ function awSchnellZeigen(datum, bi, x, y) {
   // Eine Veranstaltung laesst sich in jedes Feld eintragen (2026-11-18) - Tag und Block stehen schon drin.
   inhalt += '<div class="aw-schnell-trenner"></div>'
     + '<button type="button" class="aw-schnell-knopf" onclick="awSchnellVeranstaltung()">📌 Veranstaltung eintragen …</button>';
+  // Gruppenarbeit = nur der Raum (2026-12-03): auch wenn fuer das Fach keine Zeit mehr frei ist.
+  // Vorgeschlagen wird die erste freie Raumzeit im Feld; im Fenster bleibt alles aenderbar.
+  _awSchnellRaum = null;
+  if ((z.art === 'frei' || z.art === 'voll') && z.raum.length) {
+    const [rv, rb] = z.raum[0];
+    _awSchnellRaum = { datum, uhrzeit: lwFmtMin(rv), bis: lwFmtMin(rb), subjectId: fach.id };
+    inhalt += `<button type="button" class="aw-schnell-knopf" onclick="awSchnellGruppe()">＋ 👥 ${escHtml(fach.name)}-Gruppenarbeit (nur Raum) · ${lwFmtMin(rv)}–${lwFmtMin(rb)}</button>`;
+  }
   menue.innerHTML = kopf + inhalt;
   menue.hidden = false;
   // Am Klickpunkt, aber nie aus dem Bild heraus.
@@ -8784,6 +8830,12 @@ function awSchnellVeranstaltung() {
   const f = _awSchnellFeld;
   awSchnellZu();
   if (f) openVeranstaltungNeu({ datumVon: f.datum, von: LW_BLOCKS[f.bi].von, bis: LW_BLOCKS[f.bi].bis });
+}
+let _awSchnellRaum = null;   // Vorschlag fuer eine Gruppenarbeit im zuletzt angetippten Feld
+function awSchnellGruppe() {
+  const v = _awSchnellRaum;
+  awSchnellZu();
+  if (v) openInputSlotModal(v.datum, { ...v, gruppenarbeit: true });
 }
 function awSchnellAnlegen(typ) {
   const v = _awSchnell;
@@ -8829,8 +8881,9 @@ function renderAdminWeek() {
   const booked = weekSlots.filter(s => s.booked).length;
   const free = weekSlots.filter(s => !s.booked).length;
   // Teilnahmen = alle Personen, die diese Woche tatsächlich an einem Termin sind
-  // (buchende Person + zugesagte/noch offene Eingeladene, ohne Absagen).
-  const teilnahmen = weekSlots.reduce((sum, s) =>
+  // (buchende Person + zugesagte/noch offene Eingeladene, ohne Absagen). Eine Gruppenarbeit ist
+  // keine Teilnahme (nur der Raum, 2026-12-03).
+  const teilnahmen = weekSlots.filter(s => !s.gruppenarbeit).reduce((sum, s) =>
     sum + (s.presenterUsername ? 1 : 0) + (s.coPresenters || []).length
       + (s.invitees || []).filter(iv => iv.status !== 'abgelehnt' && iv.status !== 'angefragt').length, 0);
 
@@ -9724,8 +9777,20 @@ function openTalkingSlotEditModal(id, source) {
   if (themaHinweis) themaHinweis.textContent = _talkingEditSessionId
     ? 'Thema der Buchung – du kannst es nachschärfen.'
     : 'Wird schon am ausgeschriebenen Termin angezeigt.';
+  // Gruppenarbeit umstellen (Nutzerwunsch 2026-12-03) - nur am Fachbuero, das man bucht.
+  const subj = subjectById(s.subjectId);
+  const gruppeMoeglich = s.typ === 'input' && !(subj && subj.nurZugewiesen);
+  document.getElementById('tsedit-gruppe-zeile').style.display = gruppeMoeglich ? '' : 'none';
+  document.getElementById('tsedit-gruppe').checked = gruppeMoeglich && !!s.gruppenarbeit;
+  tseditGruppeUmschalten();
   document.getElementById('tsedit-error').style.display = 'none';
   openModal('modal-talking-slot-edit');
+}
+// Eine freie Gruppenarbeit hat kein ausgeschriebenes Thema (das bringt die Gruppe mit) - das Feld
+// geht weg. Gebucht bleibt es: dort ist es das Thema der Buchung.
+function tseditGruppeUmschalten() {
+  const an = document.getElementById('tsedit-gruppe').checked;
+  document.getElementById('tsedit-thema-group').style.display = (an && !_talkingEditSessionId) ? 'none' : '';
 }
 
 async function submitTalkingSlotEdit() {
@@ -9742,7 +9807,11 @@ async function submitTalkingSlotEdit() {
   // Bei einem gebuchten Termin bleibt das ausgeschriebene Thema unberuehrt (deshalb ohne
   // thema-Feld) - dort zaehlt das der Buchung, das gleich darunter gesetzt wird.
   const slotBody = { datum, uhrzeit, dauer, ort, halbjahr };
-  if (!_talkingEditSessionId) slotBody.thema = thema;
+  // Gruppenarbeit nur mitschicken, wo es sie gibt (sonst bleibt sie, wie sie ist).
+  const gruppe = document.getElementById('tsedit-gruppe-zeile').style.display !== 'none'
+    ? document.getElementById('tsedit-gruppe').checked : undefined;
+  if (gruppe !== undefined) slotBody.gruppenarbeit = gruppe;
+  if (!_talkingEditSessionId && !gruppe) slotBody.thema = thema;
   const r = await fetch(`/api/admin/talking-slots/${_talkingEditSlotId}/reschedule`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify(slotBody)
