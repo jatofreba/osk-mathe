@@ -298,6 +298,25 @@ async function initDB() {
         ALTER TABLE talking_slots ADD COLUMN ausfall_von INTEGER REFERENCES users(id) ON DELETE SET NULL;
       END IF;
     END $$;
+    -- Anderes Format statt "Talk" (Nutzerwunsch 2026-12-03, z.B. "Checkout"): bezeichnung NULL = Talk.
+    -- zaehlt = zaehlt fuer die Talk-Uebersicht des Fachs (Flammen, Pflicht, Rangliste, Halbjahr-
+    -- Uebersicht, Tool, "Bitte neu buchen") - ein Format, das nicht zaehlt, steht dort gar nicht.
+    -- Grenzen je Termin (NULL = die des Fachs) setzt die Lernbegleitung beim anderen Format frei.
+    -- Bestehende Termine bekommen NULL/true/NULL - fuer sie bleibt alles, wie es war.
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='bezeichnung') THEN
+        ALTER TABLE talking_slots ADD COLUMN bezeichnung TEXT;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='zaehlt') THEN
+        ALTER TABLE talking_slots ADD COLUMN zaehlt BOOLEAN NOT NULL DEFAULT true;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='min_vortragende') THEN
+        ALTER TABLE talking_slots ADD COLUMN min_vortragende INTEGER;
+        ALTER TABLE talking_slots ADD COLUMN max_vortragende INTEGER;
+        ALTER TABLE talking_slots ADD COLUMN min_zuhoerende INTEGER;
+        ALTER TABLE talking_slots ADD COLUMN max_zuhoerende INTEGER;
+      END IF;
+    END $$;
     -- Deadlines/Termine der Lernbegleitungen (klassenweit sichtbar im Kalender, alles Mathe = blau).
     CREATE TABLE IF NOT EXISTS math_deadlines (
       id         SERIAL PRIMARY KEY,
@@ -788,13 +807,50 @@ const TALK_MITVORTRAG_JSON = `COALESCE((SELECT json_agg(json_build_object(
   FROM talking_invitations ci JOIN users cu ON cu.id = ci.listener_id
   WHERE ci.session_id = ts.id AND ci.rolle = 'vortrag' AND ci.status <> 'abgelehnt'), '[]')`;
 
-// Grenzen je Talk fuer den Slot (Fach-Einstellung) - mit den Standardwerten als Rueckfall.
+// Grenzen je Talk fuer den Slot: eigene des Termins (anderes Format, 2026-12-03), sonst die
+// Fach-Einstellung - mit den Standardwerten als Rueckfall.
 async function talkGrenzen(q, slotId) {
   const r = await q.query(`
-    SELECT COALESCE(sub.talk_min_vortragende, 1) AS "minV", COALESCE(sub.talk_max_vortragende, 2) AS "maxV",
-           COALESCE(sub.talk_min_zuhoerende, 2) AS "minZ", COALESCE(sub.talk_max_zuhoerende, 5) AS "maxZ"
+    SELECT COALESCE(sl.min_vortragende, sub.talk_min_vortragende, 1) AS "minV",
+           COALESCE(sl.max_vortragende, sub.talk_max_vortragende, 2) AS "maxV",
+           COALESCE(sl.min_zuhoerende, sub.talk_min_zuhoerende, 2) AS "minZ",
+           COALESCE(sl.max_zuhoerende, sub.talk_max_zuhoerende, 5) AS "maxZ"
     FROM talking_slots sl LEFT JOIN subjects sub ON sub.id = sl.subject_id WHERE sl.id=$1`, [slotId]);
   return r.rows[0] || { minV: 1, maxV: 2, minZ: 2, maxZ: 5 };
+}
+
+// ── Anderes Format statt "Talk" (Nutzerwunsch 2026-12-03) ──────────────────────
+// Ein Talk-Termin kann anders heissen (z.B. "Checkout"). Bewertung und Rollen bleiben wie beim
+// Talk; die Lernbegleitung waehlt, ob er fuer die Talk-Uebersicht des Fachs zaehlt (Vorgabe nein),
+// und setzt die Zahl der Vortragenden und Zuhoerenden frei. Ein Format, das nicht zaehlt, steht
+// weder in Flammen/Pflicht/Rangliste noch in der Halbjahr-Uebersicht (also auch nicht im Tool)
+// und loest kein "Bitte neu buchen" aus - sichtbar bleibt es in Woche, Kalender und bei der Bewertung.
+const FORMAT_NAME_MAX = 30;
+const FORMAT_MAX_VORTRAGENDE = 10;
+const FORMAT_MAX_ZUHOERENDE = 50;
+// Felder des Formats fuer jede Liste, die Termine zeigt (Alias des Slots).
+const SLOT_FORMAT_FELDER = a => `${a}.bezeichnung, ${a}.zaehlt,
+  ${a}.min_vortragende AS "minVortragende", ${a}.max_vortragende AS "maxVortragende",
+  ${a}.min_zuhoerende AS "minZuhoerende", ${a}.max_zuhoerende AS "maxZuhoerende"`;
+// Liest das Format aus dem Body: undefined = nicht mitgeschickt (bleibt), null = wieder ein
+// normaler Talk, sonst { bezeichnung, zaehlt, minVortragende, maxVortragende, minZuhoerende,
+// maxZuhoerende }. Ergebnis { wert } (Spaltenwerte) oder { fehler }.
+function talkFormatLesen(f) {
+  if (f === undefined) return { wert: undefined };
+  if (f === null || f === false) return { wert: { bezeichnung: null, zaehlt: true, minV: null, maxV: null, minZ: null, maxZ: null } };
+  if (typeof f !== 'object') return { fehler: 'Ungültiges Format.' };
+  const name = String(f.bezeichnung || '').trim().replace(/\s+/g, ' ');
+  if (!name) return { fehler: 'Bitte eine Bezeichnung für das Format angeben (z.B. Checkout).' };
+  if (name.length > FORMAT_NAME_MAX) return { fehler: `Die Bezeichnung ist zu lang (höchstens ${FORMAT_NAME_MAX} Zeichen).` };
+  const zahl = v => (v === undefined || v === null || v === '') ? NaN : Number(v);
+  const [minV, maxV, minZ, maxZ] = ['minVortragende', 'maxVortragende', 'minZuhoerende', 'maxZuhoerende'].map(k => zahl(f[k]));
+  if (![minV, maxV, minZ, maxZ].every(Number.isInteger))
+    return { fehler: 'Bitte für Vortragende und Zuhörende je „von“ und „bis“ als Zahl angeben.' };
+  if (minV < 1 || maxV > FORMAT_MAX_VORTRAGENDE || minV > maxV)
+    return { fehler: `Vortragende: mindestens 1, höchstens ${FORMAT_MAX_VORTRAGENDE}, und „von“ nicht über „bis“.` };
+  if (minZ < 0 || maxZ > FORMAT_MAX_ZUHOERENDE || minZ > maxZ)
+    return { fehler: `Zuhörende: 0 bis ${FORMAT_MAX_ZUHOERENDE}, und „von“ nicht über „bis“.` };
+  return { wert: { bezeichnung: name, zaehlt: f.zaehlt === true, minV, maxV, minZ, maxZ } };
 }
 
 // Vorgegebene Auswahl für die Qualitäts-Bewertung von Mathe-Talks (Admin)
@@ -992,24 +1048,26 @@ async function dropEmptySession(sessionId) {
 // Talks (nicht ausgefallen) im Fach der Aufforderung a, in denen die Person gerade dabei ist: sie
 // bucht selbst, traegt zugesagt mit vor oder - bei rolle 'zuhoeren' - ist zugesagt dabei. Offene
 // Einladungen und Absagen zaehlen nicht (dieselbe Regel wie ueberall: angenommen oder bewertet).
+// Ein anderes Format, das nicht zaehlt (2026-12-03), erledigt keine Aufforderung.
 const NACHBUCHEN_DABEI_SQL = a => `
   SELECT ts.id FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
   WHERE sl.typ = 'talk' AND sl.klasse = ${a}.klasse AND sl.subject_id IS NOT DISTINCT FROM ${a}.subject_id
-    AND sl.ausfall IS NULL
+    AND sl.ausfall IS NULL AND sl.zaehlt
     AND (ts.presenter_id = ${a}.user_id OR EXISTS (
       SELECT 1 FROM talking_invitations di WHERE di.session_id = ts.id AND di.listener_id = ${a}.user_id
         AND di.status <> 'abgelehnt' AND (di.status = 'angenommen' OR di.attended_status <> 'ausstehend')
         AND (${a}.rolle = 'zuhoeren' OR di.rolle = 'vortrag')))`;
 // Was eine Aufforderung ueber den weggefallenen Talk wissen muss (Aliase sl/ts).
 const NACHBUCHEN_TERMIN_FELDER = `sl.id AS "slotId", sl.klasse, sl.typ, sl.subject_id AS "subjectId",
-  to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.uhrzeit, sl.halbjahr, ts.id AS "sessionId", ts.thema`;
+  to_char(sl.datum,'YYYY-MM-DD') AS datum, sl.uhrzeit, sl.halbjahr, ts.id AS "sessionId", ts.thema, sl.zaehlt`;
 
 // Wen die Lernbegleitung auffordern darf: wer in der Buchung steht (buchende Person, Mit-Vortragende,
 // Zuhoerende - ohne Absagen), mit der Rolle, die die Person dort hatte. ids = gewuenschte user-ids.
 // VOR dem Loeschen aufrufen - danach sind die Einladungen weg.
 async function nachbuchenPersonen(db, t, ids) {
   const gewuenscht = new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger));
-  if (!gewuenscht.size || !t.sessionId || (t.typ || 'talk') !== 'talk') return [];
+  // Ein anderes Format, das nicht zaehlt (2026-12-03): niemand muss dafuer neu buchen.
+  if (!gewuenscht.size || !t.sessionId || (t.typ || 'talk') !== 'talk' || t.zaehlt === false) return [];
   const r = await db.query(`
     SELECT presenter_id AS uid, 'vortrag'::text AS rolle FROM talking_sessions WHERE id=$1 AND presenter_id IS NOT NULL
     UNION ALL
@@ -1024,6 +1082,7 @@ async function nachbuchenPersonen(db, t, ids) {
 // Erst NACH dem Austragen/Loeschen aufrufen: sonst stuende der weggefallene Talk in schon_dabei,
 // und ein Wiedereintragen dort zaehlte nicht als erledigt.
 async function nachbuchenAnlegen(db, t, personen, anlass, adminId) {
+  if (t.zaehlt === false) return;   // anderes Format, das nicht zaehlt (2026-12-03)
   for (const x of personen) {
     await db.query(`DELETE FROM talk_nachbuchen WHERE klasse=$1 AND user_id=$2 AND subject_id IS NOT DISTINCT FROM $3 AND rolle=$4`,
       [t.klasse, x.uid, t.subjectId, x.rolle]);
@@ -1948,15 +2007,16 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
       pool.query(`
         SELECT ts.presenter_id AS user_id, ts.presented_status AS "presentedStatus", ts.pokale, sl.halbjahr, sl.datum, sl.subject_id AS "subjectId"
         FROM talking_sessions ts JOIN talking_slots sl ON sl.id = ts.slot_id
-        -- Ausgefallene Termine (Lernbegleitung krank) zaehlen nirgends (2026-11-19).
-        WHERE sl.typ = 'talk' AND sl.ausfall IS NULL
+        -- Ausgefallene Termine (Lernbegleitung krank) zaehlen nirgends (2026-11-19), ein anderes
+        -- Format, das nicht zaehlt, auch nicht (2026-12-03).
+        WHERE sl.typ = 'talk' AND sl.ausfall IS NULL AND sl.zaehlt
         UNION ALL
         -- Mit-Vortrag: ein eigener Vortrag der Person, bewertet an ihrer Einladung.
         SELECT ti.listener_id AS user_id, ti.attended_status AS "presentedStatus", ti.pokale, sl.halbjahr, sl.datum, sl.subject_id AS "subjectId"
         FROM talking_invitations ti
         JOIN talking_sessions ts ON ts.id = ti.session_id
         JOIN talking_slots sl ON sl.id = ts.slot_id
-        WHERE sl.typ = 'talk' AND ti.rolle = 'vortrag' AND sl.ausfall IS NULL
+        WHERE sl.typ = 'talk' AND ti.rolle = 'vortrag' AND sl.ausfall IS NULL AND sl.zaehlt
           AND (ti.status = 'angenommen' OR ti.attended_status <> 'ausstehend')
       `),
       pool.query(`
@@ -1966,9 +2026,9 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
         JOIN talking_slots sl ON sl.id = ts.slot_id
         -- wie talkZuhoerenZaehlt: zugesagt oder als "hat stattgefunden" bewertet
         WHERE (ti.status = 'angenommen' OR ti.attended_status = 'erledigt') AND sl.typ = 'talk' AND ti.rolle <> 'vortrag'
-          AND sl.ausfall IS NULL
+          AND sl.ausfall IS NULL AND sl.zaehlt
       `),
-      pool.query(`SELECT DISTINCT klasse, halbjahr, subject_id AS "subjectId" FROM talking_slots WHERE typ='talk'`),
+      pool.query(`SELECT DISTINCT klasse, halbjahr, subject_id AS "subjectId" FROM talking_slots WHERE typ='talk' AND zaehlt`),
       pool.query(`SELECT id, key, pflicht_praesentieren AS "pflichtP", pflicht_zuhoeren AS "pflichtZ" FROM subjects`),
       pool.query(`SELECT subject_id, halbjahr, pflicht_praesentieren, pflicht_zuhoeren FROM subject_halbjahr_targets`),
       // Fachbuero-Flammen (2026-12-02): Bonus fuer besonders gute Beitraege - buchende Person und
@@ -2543,7 +2603,7 @@ app.get('/api/talking-slots/open', requireLogin, async (req, res) => {
     const subjectKey = req.query.subject || 'mathe';
     const r = await pool.query(`
       SELECT s.id, s.datum, s.uhrzeit, s.ort, s.halbjahr, s.typ, s.dauer, s.subject_id AS "subjectId",
-             s.thema AS "slotThema", s.gruppenarbeit
+             s.thema AS "slotThema", s.gruppenarbeit, ${SLOT_FORMAT_FELDER('s')}
       FROM talking_slots s
       JOIN subjects sub ON sub.id = s.subject_id
       WHERE s.klasse=$1 AND s.typ=$2 AND sub.key=$3 AND s.datum >= CURRENT_DATE
@@ -2571,7 +2631,7 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
     const [presenting, invitations, slotHalbjahre, fabue, mitVortrag] = await Promise.all([
       pool.query(`
         SELECT ts.id, ts.thema, ts.presented_status AS "presentedStatus", ts.pokale, ts.quality_emoji AS "qualityEmoji",
-               sl.datum, sl.uhrzeit, sl.ort, sl.halbjahr,
+               sl.datum, sl.uhrzeit, sl.ort, sl.halbjahr, ${SLOT_FORMAT_FELDER('sl')},
                COALESCE(json_agg(json_build_object(
                  'id', ti.id, 'listenerId', u.id, 'username', u.username,
                  'status', ti.status, 'herkunft', ti.herkunft, 'gesehen', ti.gesehen_am IS NOT NULL,
@@ -2596,7 +2656,7 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
         SELECT ti.id, ti.status, ti.herkunft, (ti.gesehen_am IS NOT NULL) AS gesehen,
                ti.attended_status AS "attendedStatus", ti.pokale, ti.quality_emoji AS "qualityEmoji",
                ts.id AS session_id, ts.thema, ts.presented_status AS "presentedStatus",
-               sl.datum, sl.uhrzeit, sl.ort, sl.halbjahr,
+               sl.datum, sl.uhrzeit, sl.ort, sl.halbjahr, ${SLOT_FORMAT_FELDER('sl')},
                pu.username AS presenter_username,
                COALESCE((SELECT json_agg(cu.username ORDER BY ci.id)
                  FROM talking_invitations ci JOIN users cu ON cu.id = ci.listener_id
@@ -2608,7 +2668,7 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
         WHERE ti.listener_id = $1 AND sl.typ = 'talk' AND sl.subject_id = $2 AND ti.rolle <> 'vortrag' AND sl.ausfall IS NULL
         ORDER BY sl.datum DESC, sl.uhrzeit
       `, [uid, subject.id]),
-      pool.query(`SELECT DISTINCT halbjahr FROM talking_slots WHERE klasse=$1 AND typ='talk' AND subject_id=$2`, [req.session.klasse, subject.id]),
+      pool.query(`SELECT DISTINCT halbjahr FROM talking_slots WHERE klasse=$1 AND typ='talk' AND subject_id=$2 AND zaehlt`, [req.session.klasse, subject.id]),
       // Fachbüro-Termine BEWUSST getrennt von presenting/invitations: die beiden filtern hart
       // typ='talk', weil Fachbüros weder Flammen noch Pflicht-Vorgaben haben und die
       // Halbjahr-Rechnung sonst verfälschen würden. Für die Übersicht der Schüler:innen
@@ -2637,7 +2697,7 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
       // Einladung (rolle='vortrag'), die Liste der Zuhoerenden gehoert zur Buchung.
       pool.query(`
         SELECT ts.id, ts.thema, ti.attended_status AS "presentedStatus", ti.pokale, ti.quality_emoji AS "qualityEmoji",
-               sl.datum, sl.uhrzeit, sl.ort, sl.halbjahr,
+               sl.datum, sl.uhrzeit, sl.ort, sl.halbjahr, ${SLOT_FORMAT_FELDER('sl')},
                true AS "alsMitVortrag", ti.id AS "meineEinladungId", ti.status AS "meinStatus",
                ts.presented_status AS "buchungStatus", pu.username AS "gebuchtVon",
                COALESCE((SELECT json_agg(json_build_object(
@@ -2660,13 +2720,25 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
     // Mit-Vortrag zaehlt wie ein eigener Vortrag, sobald die Person zugesagt hat (oder die
     // Lernbegleitung schon bewertet hat) - wie beim Zuhoeren. Eine noch offene Einladung steht
     // getrennt in mitVortragOffen (zum Annehmen/Ablehnen), eine abgelehnte nirgends.
-    const mitDabei = mitVortrag.rows.filter(r => r.meinStatus === 'angenommen' || r.presentedStatus !== 'ausstehend');
+    const mitDabeiAlle = mitVortrag.rows.filter(r => r.meinStatus === 'angenommen' || r.presentedStatus !== 'ausstehend');
+    // Die Einladung zum Mit-Vortrag braucht eine Antwort - auch bei einem Format, das nicht zaehlt.
     const mitVortragOffen = mitVortrag.rows.filter(r => r.meinStatus === 'eingeladen' && r.buchungStatus === 'ausstehend');
+    // Anderes Format, das nicht zaehlt (2026-12-03): raus aus presenting/invitations - daran haengen
+    // Flammen, Pflicht-Felder und die Startseite. Es kommt getrennt als `formate` (zum Ansehen,
+    // Einladen und Antworten im Talks-Reiter).
+    const zaehltR = r => r.zaehlt !== false;
+    const mitDabei = mitDabeiAlle.filter(zaehltR);
     // Stabil sortiert: ohne Mit-Vortraege bleibt die Reihenfolge exakt die der Abfrage.
-    const allePraesentationen = [...presenting.rows, ...mitDabei]
+    const allePraesentationen = [...presenting.rows.filter(zaehltR), ...mitDabei]
       .sort((a, b) => new Date(b.datum) - new Date(a.datum));
+    const einladungen = invitations.rows.filter(zaehltR);
+    const formate = {
+      presenting: [...presenting.rows.filter(r => !zaehltR(r)), ...mitDabeiAlle.filter(r => !zaehltR(r))]
+        .sort((a, b) => new Date(b.datum) - new Date(a.datum)),
+      invitations: invitations.rows.filter(r => !zaehltR(r)),
+    };
 
-    const accepted = invitations.rows.filter(talkZuhoerenZaehlt);
+    const accepted = einladungen.filter(talkZuhoerenZaehlt);
     // Halbjahre vor der Account-Erstellung und nach dem Passiv-Setzen zählen nicht mit - sonst
     // hätte eine später dazugekommene Person von Anfang an ein unerreichbares Pflicht-Maximum,
     // und bei einer passiv gesetzten Person würde es mit jedem neuen Halbjahr weiterwachsen.
@@ -2677,7 +2749,8 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
 
     res.json({
       presenting: allePraesentationen,
-      invitations: invitations.rows,
+      invitations: einladungen,
+      formate,
       // Fachbuero/Lernberatung: eingetragen = teilgenommen (siehe halbjahrOverview) - ausser
       // "unentschuldigt gefehlt".
       fabue: fabue.rows.map(f => ({ ...f, status: f.status === 'nicht_erledigt' ? 'nicht_erledigt' : 'erledigt' })),
@@ -2767,11 +2840,13 @@ app.post('/api/talking-sessions', requireLogin, async (req, res) => {
         `SELECT count(*)::int AS n FROM users
          WHERE role='student' AND klasse=$1 AND aktiv=true AND NOT (id = ANY($2::int[]))`,
         [req.session.klasse, [req.session.userId, ...mitIds]]);
-      const noetig = Math.max(1, Math.min(g.minZ, andere.rows[0].n));
+      // Ein anderes Format kann ohne Zuhoerende auskommen (minZ 0, 2026-12-03) - im Fach sind es
+      // immer mindestens 1.
+      const noetig = g.minZ <= 0 ? 0 : Math.max(1, Math.min(g.minZ, andere.rows[0].n));
       if (ids.length < noetig || ids.length > g.maxZ) {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: ids.length > g.maxZ
-          ? `Höchstens ${g.maxZ} Personen zum Zuhören einladen.`
+          ? (g.maxZ <= 0 ? 'Zu diesem Termin lädt man niemanden zum Zuhören ein.' : `Höchstens ${g.maxZ} Personen zum Zuhören einladen.`)
           : noetig === 1 ? 'Für einen Talk mindestens eine Person zum Zuhören einladen.'
           : `Für einen Talk mindestens ${noetig} Personen zum Zuhören einladen.` });
       }
@@ -3175,6 +3250,12 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     // Seit 2026-12-03 ist sie NUR DER RAUM: ohne Lernbegleitung, sie belegt deren Zeit nicht und
     // zaehlt nicht als Fachbuero-Teilnahme (Halbjahr-Uebersicht, Tool, Flammen).
     const gruppenarbeit = slotTyp === 'input' && !nurZugewiesen && req.body.gruppenarbeit === true;
+    // Anderes Format statt "Talk" (2026-12-03) - nur an Talks.
+    const fmt = talkFormatLesen(req.body.format);
+    if (fmt.fehler) return res.status(400).json({ error: fmt.fehler });
+    if (fmt.wert && fmt.wert.bezeichnung && slotTyp !== 'talk')
+      return res.status(400).json({ error: 'Ein anderes Format gibt es nur bei Talks.' });
+    const format = (slotTyp === 'talk' && fmt.wert) || { bezeichnung: null, zaehlt: true, minV: null, maxV: null, minZ: null, maxZ: null };
     let zeiten = [uhrzeit || ''];
     if (gruppenarbeit && req.body.bis) {
       const a = parseUhrzeitMin(uhrzeit), b = parseUhrzeitMin(req.body.bis);
@@ -3236,10 +3317,12 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     const neueIds = [];
     for (const { d, z } of anlegen) {
       const r = await pool.query(`
-        INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema, gruppenarbeit)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id
+        INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema, gruppenarbeit,
+                                   bezeichnung, zaehlt, min_vortragende, max_vortragende, min_zuhoerende, max_zuhoerende)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id
       `, [req.session.klasse, d, z, ort || '', halbjahr || '', teacherUserId, slotTyp, slotDauer, subjId,
-          gruppenarbeit ? '' : (thema || '').trim(), gruppenarbeit]);
+          gruppenarbeit ? '' : (thema || '').trim(), gruppenarbeit,
+          format.bezeichnung, format.zaehlt, format.minV, format.maxV, format.minZ, format.maxZ]);
       neueIds.push(r.rows[0].id);
     }
     // ids: damit der Aufrufer den erzeugten Termin weiterverwenden kann (z.B. einen
@@ -3275,6 +3358,13 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
     if (gaNeu && v0 && (v0.typ !== 'input' || v0.nurZugewiesen))
       return res.status(400).json({ error: 'Gruppenarbeit gibt es nur beim Fachbüro.' });
     const gruppenarbeit = gaNeu === null ? !!(v0 && v0.gruppenarbeit) : gaNeu;
+    // Anderes Format (2026-12-03): nur wenn mitgeschickt (null = wieder Talk) und nur an Talks.
+    // Flammen und Bewertungen bleiben gespeichert - ob sie zaehlen, entscheidet `zaehlt` beim Lesen.
+    const fmt = talkFormatLesen(req.body.format);
+    if (fmt.fehler) return res.status(400).json({ error: fmt.fehler });
+    if (fmt.wert && fmt.wert.bezeichnung && v0 && v0.typ !== 'talk')
+      return res.status(400).json({ error: 'Ein anderes Format gibt es nur bei Talks.' });
+    const format = (fmt.wert && v0 && v0.typ === 'talk') ? fmt.wert : null;
     // Kollisionsprüfung nur gegen Termine DERSELBEN Lernbegleitung: mehrere Fachbüros
     // (Mathe/Englisch/Deutsch) laufen bewusst parallel zur selben Zeit. Verboten ist nur,
     // dass eine Person zwei eigene Termine gleichzeitig hat. Slots ohne zuständige Person
@@ -3305,10 +3395,18 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
       // Eine Gruppenarbeit hat kein ausgeschriebenes Thema (das bringt die Gruppe mit).
       `UPDATE talking_slots SET datum=$1, uhrzeit=$2, ort=$3, halbjahr=$4, dauer=$5,
               thema = CASE WHEN $10::boolean THEN '' WHEN $8::boolean THEN $9 ELSE thema END,
-              gruppenarbeit = $10::boolean
+              gruppenarbeit = $10::boolean,
+              bezeichnung = CASE WHEN $11::boolean THEN $12::text ELSE bezeichnung END,
+              zaehlt = CASE WHEN $11::boolean THEN $13::boolean ELSE zaehlt END,
+              min_vortragende = CASE WHEN $11::boolean THEN $14::int ELSE min_vortragende END,
+              max_vortragende = CASE WHEN $11::boolean THEN $15::int ELSE max_vortragende END,
+              min_zuhoerende = CASE WHEN $11::boolean THEN $16::int ELSE min_zuhoerende END,
+              max_zuhoerende = CASE WHEN $11::boolean THEN $17::int ELSE max_zuhoerende END
        WHERE id=$6 AND klasse=$7 RETURNING id`,
       [datum, uhrzeit || '', ort || '', halbjahr || '', slotDauer, req.params.id, req.session.klasse,
-       thema !== undefined, (thema || '').trim(), gruppenarbeit]
+       thema !== undefined, (thema || '').trim(), gruppenarbeit,
+       !!format, format ? format.bezeichnung : null, format ? format.zaehlt : true,
+       format ? format.minV : null, format ? format.maxV : null, format ? format.minZ : null, format ? format.maxZ : null]
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     // Ein nachträglich geändertes Fachbüro-Thema muss auch in einer schon angelegten Session
@@ -3324,6 +3422,24 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
   } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 
+// Vorschlaege fuer die Bezeichnung eines anderen Formats (2026-12-03): die im Fach schon benutzten,
+// zuletzt benutzte zuerst - je mit den Einstellungen vom letzten Mal (zaehlt, Grenzen), damit
+// die Auswahl eines Vorschlags sie gleich mit einsetzen kann.
+app.get('/api/admin/talk-formate', requireAdmin, async (req, res) => {
+  try {
+    const subjectId = parseInt(req.query.subjectId);
+    if (!Number.isInteger(subjectId)) return res.status(400).json({ error: 'Fehlende Angaben' });
+    const r = await pool.query(`
+      SELECT * FROM (
+        SELECT DISTINCT ON (s.bezeichnung) ${SLOT_FORMAT_FELDER('s')}, to_char(s.datum,'YYYY-MM-DD') AS zuletzt
+        FROM talking_slots s
+        WHERE s.klasse=$1 AND s.subject_id=$2 AND s.typ='talk' AND s.bezeichnung IS NOT NULL
+        ORDER BY s.bezeichnung, s.datum DESC, s.id DESC) x
+      ORDER BY zuletzt DESC, bezeichnung LIMIT 20`, [req.session.klasse, subjectId]);
+    res.json(r.rows);
+  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+});
+
 app.get('/api/admin/talking-slots', requireAdmin, async (req, res) => {
   try {
     // Default 'talk'/'mathe' -> bestehende Mathe-Talks-Admin-Ansicht bleibt unverändert.
@@ -3331,7 +3447,7 @@ app.get('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     const subjectKey = req.query.subject || 'mathe';
     const r = await pool.query(`
       SELECT s.id, s.datum, s.uhrzeit, s.ort, s.halbjahr, s.typ, s.dauer, s.subject_id AS "subjectId",
-             s.thema AS "slotThema", s.geschlossen, s.ausfall, s.gruppenarbeit,
+             s.thema AS "slotThema", s.geschlossen, s.ausfall, s.gruppenarbeit, ${SLOT_FORMAT_FELDER('s')},
              ts.id AS session_id, ts.thema, ts.presented_status AS "presentedStatus", ts.pokale, ts.quality_emoji AS "qualityEmoji", pu.username AS presenter_username,
              ts.presenter_id AS "presenterId",
              COALESCE(json_agg(json_build_object(
@@ -3365,7 +3481,7 @@ app.get('/api/admin/termine', requireAdmin, async (req, res) => {
   try {
     const alle = await isSuperAdmin(req.session.userId);
     const r = await pool.query(`
-      SELECT s.id, to_char(s.datum,'YYYY-MM-DD') AS datum, s.uhrzeit, s.dauer, s.ort, s.typ,
+      SELECT s.id, to_char(s.datum,'YYYY-MM-DD') AS datum, s.uhrzeit, s.dauer, s.ort, s.typ, s.bezeichnung,
              s.subject_id AS "subjectId", s.admin_id AS "adminId", au.username AS "adminName",
              COALESCE(NULLIF(ts.thema, ''), s.thema, '') AS thema,
              ts.id AS "sessionId", pu.username AS buchend,
@@ -4424,7 +4540,7 @@ app.get('/api/calendar', requireLogin, async (req, res) => {
     const [slots, deadlines, nurZugewiesen, lzkRows, vstRows, nachbuchen] = await Promise.all([
       pool.query(`
         SELECT s.id, s.typ, s.subject_id AS "subjectId", to_char(s.datum,'YYYY-MM-DD') AS datum, s.uhrzeit, s.dauer, s.ort, s.halbjahr,
-               s.thema AS "slotThema", s.geschlossen, s.gruppenarbeit,
+               s.thema AS "slotThema", s.geschlossen, s.gruppenarbeit, ${SLOT_FORMAT_FELDER('s')},
                ts.id AS session_id, ts.thema, ts.presenter_id AS "presenterId", ts.presented_status AS "presentedStatus",
                ts.pokale, pu.username AS "presenterUsername",
                -- Gruppenarbeit: nur der Raum, ohne Lernbegleitung (2026-12-03) - der Name stuende
@@ -4536,8 +4652,9 @@ async function halbjahrOverview(klasse, onlyUid) {
       JOIN users u ON u.id = ts.presenter_id
       -- Ausgefallene Termine (Lernbegleitung krank) zaehlen nicht (2026-11-19), eine Gruppenarbeit
       -- (nur der Raum, ohne Lernbegleitung) ist keine Fachbuero-Teilnahme (2026-12-03) - auch nicht
-      -- im Tool, das seine FB-Besuchsliste hieraus baut.
-      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit
+      -- im Tool, das seine FB-Besuchsliste hieraus baut. Ein anderes Format statt "Talk", das nicht
+      -- zaehlt (2026-12-03), steht hier gar nicht (Wahl des Users).
+      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit AND sl.zaehlt
     `, params),
     pool.query(`
       SELECT ti.listener_id AS uid, sl.typ, sl.halbjahr, sl.subject_id AS "subjectId", to_char(sl.datum,'YYYY-MM-DD') AS datum, ti.attended_status AS status, ti.status AS einladung, ts.thema, pu.username AS presenter, ti.pokale, ti.rolle,
@@ -4552,7 +4669,7 @@ async function halbjahrOverview(klasse, onlyUid) {
       -- vortragende Person (presenter_id IS NULL). Mit INNER JOIN fielen genau
       -- diese Teilnahmen lautlos aus der Auswertung.
       LEFT JOIN users pu ON pu.id = ts.presenter_id
-      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit
+      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit AND sl.zaehlt
     `, params),
     pool.query(`
       SELECT l.user_id AS uid, l.lerntheke, l.typ, l.status, l.pokale, to_char(l.datum,'YYYY-MM-DD') AS datum,
@@ -4760,7 +4877,9 @@ app.get('/api/public/week', async (req, res) => {
                (ts.id IS NOT NULL) AS booked, ts.thema, s.thema AS "slotThema",
                -- fuer "noch Plaetze frei" (Fachbuero, mitmachen): Termin-Einstellungen,
                -- ohne Personenbezug
-               s.geschlossen, s.gruppenarbeit
+               s.geschlossen, s.gruppenarbeit,
+               -- anderes Format statt "Talk" (2026-12-03): steht an der Kachel
+               s.bezeichnung
         FROM talking_slots s
         LEFT JOIN subjects sub ON sub.id = s.subject_id
         LEFT JOIN talking_sessions ts ON ts.slot_id = s.id

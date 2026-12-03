@@ -1722,6 +1722,7 @@ textarea.form-input{
       <label class="form-label" for="tslot-ort">Ort</label>
       <input class="form-input" id="tslot-ort" placeholder="z.B. Mathe-Fachbüro M3/M4">
     </div>
+    <div id="tslot-format-box"></div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('modal-talking-slot')">Abbrechen</button>
       <button class="btn-act btn-blue" onclick="submitTalkingSlot()">Anlegen</button>
@@ -1735,7 +1736,7 @@ textarea.form-input{
     <div class="modal-title" id="tbook-title">Talk anmelden</div>
     <div class="form-group">
       <label class="form-label" for="tbook-slot">Termin</label>
-      <select class="form-input" id="tbook-slot"></select>
+      <select class="form-input" id="tbook-slot" onchange="tbookAuswahlNeu()"></select>
     </div>
     <div class="form-group">
       <label class="form-label" for="tbook-thema">Thema</label>
@@ -1895,6 +1896,7 @@ textarea.form-input{
       </label>
       <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme. Wer schon eingetragen ist, bleibt dabei.</div>
     </div>
+    <div id="tsedit-format-box"></div>
     <div class="form-group" id="tsedit-thema-group">
       <label class="form-label" for="tsedit-thema">Thema</label>
       <input class="form-input" id="tsedit-thema" placeholder="z.B. Bruchrechnen üben">
@@ -2777,10 +2779,11 @@ const LW_TALK_TEXT = true;
 
 // Kurzform der Terminart fuer die Zeitzeile - steht HINTER der Uhrzeit, damit die
 // Zeiten ueber alle Kacheln hinweg untereinander bleiben.
-function lwTypText(typ, gruppe) {
+function lwTypText(typ, gruppe, bezeichnung) {
   // Gruppenarbeit (2026-12-02): ein Fachbuero fuer genau eine Gruppe - steht an der Kachel.
   if (typ === 'input' && gruppe) return '<span class="lw-typ">👥 Gruppe</span>';
-  return (LW_TALK_TEXT && typ === 'talk') ? '<span class="lw-typ">Talk</span>' : '';
+  // Anderes Format statt "Talk" (2026-12-03): seine Bezeichnung steht an der Kachel.
+  return (LW_TALK_TEXT && typ === 'talk') ? `<span class="lw-typ">${escHtml(bezeichnung || 'Talk')}</span>` : '';
 }
 // Name eines Termins mit Fach fuer Kopfzeilen ("Mathe-FaBü", "Mathe-Talk"). Eine Gruppenarbeit
 // ist nicht fachgebunden - nur der Raum ist ein Fachbuero (2026-12-03), dessen Farbe sie traegt.
@@ -2790,10 +2793,14 @@ function lwTerminName(s, subj) {
 }
 // Art eines Termins in Worten - kurz fuer Kopfzeilen, lang fuer Tooltips.
 function lwArtKurz(s) {
-  return s.typ === 'input' ? (s.gruppenarbeit ? 'Gruppenarbeit' : 'FaBü') : 'Talk';
+  return s.typ === 'input' ? (s.gruppenarbeit ? 'Gruppenarbeit' : 'FaBü') : talkName(s);
 }
 function lwArtLang(s) {
-  return s.typ === 'input' ? (s.gruppenarbeit ? 'Gruppenarbeit' : 'Fachbüro') : 'Talk';
+  return s.typ === 'input' ? (s.gruppenarbeit ? 'Gruppenarbeit' : 'Fachbüro') : talkName(s);
+}
+// Name eines Talk-Termins: die Bezeichnung eines anderen Formats (z.B. "Checkout"), sonst "Talk".
+function talkName(s) {
+  return (s && s.typ !== 'input' && s.bezeichnung) || 'Talk';
 }
 
 // Fach-Buchstabe mit Formkennzeichen. `typ` weglassen, wo es gar nicht um einen
@@ -2852,7 +2859,7 @@ function lwChip(s) {
   const titleParts = [s.subjectName, typLabel, s.uhrzeit, s.ort, s.booked ? (s.thema ? s.thema + ' · ' : '') + stand : (lwBuchbar(s) ? 'frei buchbar' : 'nicht mehr buchbar')];
   return `<div class="lw-chip ${lwFreiKlasse(s)}" style="border-left-color:${color};"
     title="${escHtml(titleParts.filter(Boolean).join(' · '))}">
-    <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
+    <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
     <div class="lw-chip-meta">${metaText}</div>
   </div>`;
 }
@@ -2929,7 +2936,7 @@ async function loadLoginWeek() {
       const color = s.subjectColor || '#94a3b8';
       const subjLetter = (s.subjectName || '?').trim().charAt(0).toUpperCase();
       return `<div class="lw-chip" style="margin-bottom:3px;border-left-color:${color};">
-        <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwFmtDay(s.datum)}${s.uhrzeit ? ' · ' + lwTimeRange(s.uhrzeit, s.dauer) : ''}${lwTypText(s.typ, s.gruppenarbeit)}</div>
+        <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwFmtDay(s.datum)}${s.uhrzeit ? ' · ' + lwTimeRange(s.uhrzeit, s.dauer) : ''}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
         <div class="lw-chip-meta">${s.booked ? (s.thema ? escHtml(s.thema) : 'gebucht')
           : (s.slotThema ? escHtml(s.slotThema) + ' · frei' : 'frei')}</div>
       </div>`;
@@ -3366,7 +3373,7 @@ function mwChip(s) {
   return `<div class="lw-chip mw-${state}${freiKlasse}"${chipStyle} ${desc}
     data-mw="${s.id}" role="button" tabindex="0" onclick="mwSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSelect(${s.id});}">
-    <div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
+    <div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
     <div class="lw-chip-meta"><span class="mw-chip-status${state === 'free' || state === 'taken' ? ' lw-frei' : ''}" style="color:${state === 'mine' ? color : ''};">${label}</span>${thema}</div>
     ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
   </div>`;
@@ -3389,7 +3396,7 @@ const LW_SERIE_LUECKE = 20;
 
 function lwSerien(liste, buendelbar) {
   const schluessel = (s) => [
-    s.subjectId ?? s.subjectName ?? '', s.typ, s.gruppenarbeit ? 'gruppe' : '', s.teacherUsername || '', s.ort || '',
+    s.subjectId ?? s.subjectName ?? '', s.typ, s.gruppenarbeit ? 'gruppe' : '', s.bezeichnung || '', s.teacherUsername || '', s.ort || '',
     ((s.booked ? s.thema : s.slotThema) || '').trim().toLowerCase(),
   ].join('|');
   const gruppen = [];
@@ -3463,7 +3470,7 @@ function lwSerieChip(g, opt) {
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSerieToggle(this);}">
       <div class="lw-chip-time" style="color:var(--md-on-surface);">
         ${lwBadge(s.typ, subjLetter, color)}
-        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit)}</div>
+        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
       <div class="lw-chip-meta"><span class="mw-chip-status">${anzahl} · <span class="lw-frei">${stand}</span></span>${thema}<span class="mw-serie-pfeil">▸</span></div>
       ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
     </div>
@@ -4355,14 +4362,14 @@ function plChip(s) {
   const thema = s.thema || s.slotThema || '';
   const stand = s.ausfall ? '🤒 fällt aus' : leute.length ? `👥 ${leute.length}`
     : `<span class="lw-frei">${lwStandText(s, 'nicht gebucht')}</span>`;
-  const tip = escHtml([subj.name, s.typ === 'input' ? 'Fachbüro' : 'Talk', s.uhrzeit, s.ort,
+  const tip = escHtml([subj.name, s.typ === 'input' ? 'Fachbüro' : talkName(s), s.uhrzeit, s.ort,
     thema, leute.length ? leute.length + ' eingetragen' + (lwPlaetzeFrei(s) ? ' · noch Plätze frei' : '') : lwStandText(s, 'nicht buchbar'),
     'antippen zeigt, wer eingetragen ist'].filter(Boolean).join(' · '));
   return `<div class="${klassen.join(' ')}" style="border-left-color:${color};"
     title="${tip}" aria-label="${tip}" role="button" tabindex="0"
     onclick="plSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();plSelect(${s.id});}">
-    <div class="lw-chip-time">${lwBadge(s.typ, letter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
+    <div class="lw-chip-time">${lwBadge(s.typ, letter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
     ${thema ? `<div class="pl-thema">${escHtml(thema)}</div>` : ''}
     <div class="pl-zahl">${stand}${s.teacherUsername ? ' · ' + escHtml(formatTeacherShort(s.teacherUsername)) : ''}</div>
   </div>`;
@@ -4565,7 +4572,7 @@ function mwAktion(s) {
     if (s._conflict && s._conflict.veranstaltung) return { hinweis: `✕ In dieser Zeit bist du bei „${s._conflict.veranstaltung.titel}“.` };
     const eigen = s._conflict && s._conflict.slot;
     const was = eigen
-      ? `${subjectById(eigen.subjectId).name}-${eigen.typ === 'input' ? 'Fachbüro' : 'Talk'}${eigen.uhrzeit ? ' um ' + eigen.uhrzeit : ''}`
+      ? `${subjectById(eigen.subjectId).name}-${eigen.typ === 'input' ? 'Fachbüro' : talkName(eigen)}${eigen.uhrzeit ? ' um ' + eigen.uhrzeit : ''}`
       : 'einem deiner Termine';
     return { hinweis: `✕ Überschneidet sich mit deinem ${was}.` };
   }
@@ -4577,7 +4584,7 @@ function mwAktion(s) {
     // Ganz frei = man bringt sein eigenes Thema mit, das geht nur im Buchungsdialog.
     return (istFabue && s.slotThema)
       ? { text: 'Mitmachen', ruf: `calRequestJoin(${s.id})` }
-      : { text: istFabue ? (s.gruppenarbeit ? '👥 Gruppenarbeit buchen' : 'Fachbüro buchen') : 'Talk anmelden', ruf: `mwBuchen(${s.id})` };
+      : { text: istFabue ? (s.gruppenarbeit ? '👥 Gruppenarbeit buchen' : 'Fachbüro buchen') : talkName(s) + ' anmelden', ruf: `mwBuchen(${s.id})` };
   }
   if (istFabue && s.gruppenarbeit) return { hinweis: '👥 Gruppenarbeit – schon an eine Gruppe vergeben.' };
   if (istFabue) return { text: 'Mitmachen', ruf: `calRequestJoin(${s.id})` };
@@ -6762,7 +6769,7 @@ function renderCalendar() {
           ? `background:${subj.colorBg};color:${subj.color};border-color:${subj.color}66;`
           : 'background:#eef1f5;color:#64748b;border-color:#cbd5e1;',
       }[zustand];
-      return `<div class="cal-ev" style="${style}" title="${escHtml(subj.name + ' ' + (it.uhrzeit||'') + ' ' + (it.typ==='input'?'Fachbüro':'Talk') + ' · ' + st)}">${lwIcon(it.typ)}${escHtml(it.uhrzeit || (it.typ==='input'?'FaBü':'Talk'))}</div>`;
+      return `<div class="cal-ev" style="${style}" title="${escHtml(subj.name + ' ' + (it.uhrzeit||'') + ' ' + (it.typ==='input'?'Fachbüro':talkName(it)) + ' · ' + st)}">${lwIcon(it.typ)}${escHtml(it.uhrzeit || (it.typ==='input'?'FaBü':talkName(it)))}</div>`;
     }).join('');
     const more = rest.length > platz ? `<div class="cal-more">+${rest.length - platz} mehr</div>` : '';
     const cls = ['cal-cell'];
@@ -6832,7 +6839,7 @@ function renderCalDetail() {
         ? `<span class="pill" style="font-size:10px;">Keine weiteren Anmeldungen</span>`
         : nurAnfragen
           ? `<button class="btn-act btn-outline" onclick="calRequestJoin(${it.id})">Mitmachen</button>`
-          : `<button class="btn-act btn-blue" onclick="openCalBookModal(${it.id})">${it.typ==='input'?(it.gruppenarbeit?'👥 Gruppenarbeit buchen':'FaBü buchen'):'Talk anmelden'}</button>`;
+          : `<button class="btn-act btn-blue" onclick="openCalBookModal(${it.id})">${it.typ==='input'?(it.gruppenarbeit?'👥 Gruppenarbeit buchen':'FaBü buchen'):escHtml(talkName(it)) + ' anmelden'}</button>`;
     } else {
       // Bei einem FaBü, das die Lernbegleitung angelegt und zugewiesen hat, gibt es keine
       // vortragende Person - dann steht dort nur das Thema statt eines Platzhalters.
@@ -6955,12 +6962,14 @@ async function calRespondInvite(id, accept) {
 }
 
 // ── Talk: wer traegt vor, wer hoert zu ─────────────────────────────────────────
-// Grenzen je Talk aus den Fach-Einstellungen (Standard 1-2 Vortragende, 2-5 Zuhoerende).
-// Die buchende Person zaehlt bei den Vortragenden mit.
-function talkGrenzen(subj) {
+// Grenzen je Talk aus den Fach-Einstellungen (Standard 1-2 Vortragende, 2-5 Zuhoerende) - oder
+// die eigenen des Termins (slot), wenn er ein anderes Format ist (2026-12-03, wie talkGrenzen()
+// in server.js). Die buchende Person zaehlt bei den Vortragenden mit.
+function talkGrenzen(subj, slot) {
   const z = (v, d) => (v == null || isNaN(parseInt(v))) ? d : parseInt(v);
-  return { minV: z(subj && subj.minVortragende, 1), maxV: z(subj && subj.maxVortragende, 2),
-           minZ: z(subj && subj.minZuhoerende, 2), maxZ: z(subj && subj.maxZuhoerende, 5) };
+  const q = k => (slot && slot[k] != null) ? slot[k] : (subj && subj[k]);
+  return { minV: z(q('minVortragende'), 1), maxV: z(q('maxVortragende'), 2),
+           minZ: z(q('minZuhoerende'), 2), maxZ: z(q('maxZuhoerende'), 5) };
 }
 // Auswahl fuer "Talk anmelden" und "weitere einladen": oben, wer mit vortraegt (nur wenn das
 // Fach mehr als eine vortragende Person erlaubt), darunter, wer zuhoert. Dieselbe Person nie in
@@ -7042,7 +7051,8 @@ function talkAuswahlHtml(praefix, leute, g, schon) {
           onchange="talkMitUmschalten('${praefix}', this.checked, ${mitPlaetze}, ${zuPlaetze})"><span>🎤 Ich möchte nicht alleine vortragen</span></label>
     </div>
     <div id="${praefix}-mit-box" style="display:none;">${mitListe}</div>`;
-  const zuTeil = zuPlaetze > 0
+  // Ein anderes Format ganz ohne Zuhoerende (2026-12-03): dann gibt es nichts zu fragen.
+  const zuTeil = g.maxZ <= 0 ? '' : zuPlaetze > 0
     ? teil('zu', '👂 Wen lädst du zum Zuhören ein?', nachladen ? `noch höchstens ${zuPlaetze}` : `${g.minZ}–${g.maxZ}`)
     : `<div class="form-group" style="color:var(--md-on-surface-variant);font-size:13px;">👂 Zum Zuhören sind schon ${schon.zu} eingeladen – mehr passen nicht (höchstens ${g.maxZ}).</div>`;
   // Ein Suchfeld fuer beide Listen (wer vortraegt, wer zuhoert).
@@ -7088,7 +7098,7 @@ function talkAuswahlLesen(praefix, g, verfuegbar, schon) {
   const vortragende = 1 + mit.length;
   if (vortragende > g.maxV) return { fehler: `Höchstens ${g.maxV} Personen tragen gemeinsam vor.` };
   if (vortragende < g.minV) return { fehler: `In diesem Fach tragen mindestens ${g.minV} Personen gemeinsam vor – wähle, mit wem du vorträgst.` };
-  const noetig = Math.max(1, Math.min(g.minZ, verfuegbar - mit.length));
+  const noetig = g.minZ <= 0 ? 0 : Math.max(1, Math.min(g.minZ, verfuegbar - mit.length));
   if (zu.length < noetig) return { fehler: noetig === 1 ? 'Lade mindestens eine Person zum Zuhören ein.' : `Lade mindestens ${noetig} Personen zum Zuhören ein.` };
   if (zu.length > g.maxZ) return { fehler: `Höchstens ${g.maxZ} Personen zum Zuhören.` };
   return { mit, zu };
@@ -7114,7 +7124,7 @@ function openCalBookModal(slotId) {
   const bookSubj = subjectById(slot.subjectId);
   const gruppe = isInput && !!slot.gruppenarbeit;
   document.getElementById('calbook-title').textContent = gruppe ? `👥 Gruppenarbeit buchen · ${bookSubj.name}-Fachbüro`
-    : isInput ? `📘 ${bookSubj.name}-FaBü buchen` : `🎤 ${bookSubj.name}-Talk anmelden`;
+    : isInput ? `📘 ${bookSubj.name}-FaBü buchen` : `🎤 ${bookSubj.name}-${talkName(slot)} anmelden`;
   const teacherInfo = (isInput && slot.teacherUsername) ? ' · Lernbegleitung: ' + formatTeacherShort(slot.teacherUsername) : '';
   document.getElementById('calbook-info').textContent =
     `${new Date(slot.datum+'T00:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'})} · ${slot.uhrzeit||''}${slot.dauer?' · '+slot.dauer+' Min':''}${slot.ort?' · '+slot.ort:''}${teacherInfo}`
@@ -7133,7 +7143,7 @@ function openCalBookModal(slotId) {
       <input type="checkbox" value="${c.id}" class="calbook-cm-cb"> ${escHtml(c.username)}
     </label>`).join('') || '<span style="color:var(--md-on-surface-variant);font-size:13px;">Keine Mitschüler:innen gefunden.</span>';
   document.getElementById('calbook-talk-auswahl').innerHTML = isInput ? ''
-    : talkAuswahlHtml('calbook', calClassmates || [], talkGrenzen(bookSubj));
+    : talkAuswahlHtml('calbook', calClassmates || [], talkGrenzen(bookSubj, slot));
   document.getElementById('calbook-error').style.display = 'none';
   openModal('modal-cal-book');
 }
@@ -7147,7 +7157,7 @@ async function submitCalBook() {
   if (isInput) {
     inviteeIds = [...document.querySelectorAll('.calbook-cm-cb:checked')].map(cb => parseInt(cb.value));
   } else {
-    const w = talkAuswahlLesen('calbook', talkGrenzen(subjectById(_calBookSlot.subjectId)), (calClassmates || []).length);
+    const w = talkAuswahlLesen('calbook', talkGrenzen(subjectById(_calBookSlot.subjectId), _calBookSlot), (calClassmates || []).length);
     if (w.fehler) { errEl.textContent = w.fehler; errEl.style.display = 'block'; return; }
     inviteeIds = w.zu; coPresenterIds = w.mit;
   }
@@ -7823,7 +7833,7 @@ function tvZeile(t) {
   const leute = tvPersonen(t);
   const an = _tv.auswahl.has(t.id);
   const tag = new Date(t.datum + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-  const art = t.typ === 'talk' ? 'Talk' : (subj.nurZugewiesen ? subj.name : 'FaBü');
+  const art = t.typ === 'talk' ? talkName(t) : (subj.nurZugewiesen ? subj.name : 'FaBü');
   const belegung = !t.sessionId ? '<span class="pill pill-green">frei</span>'
     : `<span class="pill pill-blue" title="${escHtml(leute.join(', '))}">${t.typ === 'talk' && t.buchend
       ? 'gebucht: ' + escHtml(t.buchend) : leute.length + ' dabei'}</span>`;
@@ -8175,7 +8185,7 @@ function awChip(s) {
   return `<div class="lw-chip mw-${state} ${lwFreiKlasse(s)}${s.ausfall ? ' ist-ausfall' : ''}"${chipStyle} title="${tip}" aria-label="${tip}"
     data-aw="${s.id}" role="button" tabindex="0" onclick="awSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();awSelect(${s.id});}">
-    <div class="lw-chip-time" style="color:var(--md-on-surface);">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit)}</div>
+    <div class="lw-chip-time" style="color:var(--md-on-surface);">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
     ${line2 ? `<div class="lw-chip-meta">${line2}</div>` : ''}
     ${meta.length ? `<div class="lw-chip-meta lw-chip-sub">${meta.join(' · ')}</div>` : ''}
     ${personenHtml ? `<div class="aw-people">${personenHtml}</div>` : ''}
@@ -8456,6 +8466,8 @@ const NB_JSON = { 'Content-Type': 'application/json' };
 // Beteiligte einer Buchung - aus dem Kalender (presenterUsername) oder dem Talks-Reiter
 // (presenter_username); Absagen nicht.
 function nbPersonen(s) {
+  // Ein anderes Format, das nicht zaehlt (2026-12-03): niemand muss dafuer neu buchen.
+  if (s.zaehlt === false) return [];
   const pname = s.presenterUsername || s.presenter_username;
   const dabei = x => x.status === 'angenommen' || (x.attendedStatus || 'ausstehend') !== 'ausstehend';
   const leute = [];
@@ -9473,7 +9485,7 @@ function renderTalkingStudent() {
       ? `${talkingPokalStr(s.pokale || 0, TALK_MAX_VORTRAG)}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
       : s.presentedStatus === 'nicht_erledigt' ? '✗ nicht gehalten' : '⏳ ausstehend';
     return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}">
-      <div class="tsum-field-label">Datum:</div>
+      ${talkFormatFeld(s)}<div class="tsum-field-label">Datum:</div>
       <div class="tsum-field-value">${fmtTalkingDatum(s.datum)} · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')}</div>
       <div class="tsum-field-label">Topic:</div>
       <div class="tsum-field-value">${escHtml(s.thema)}</div>
@@ -9495,7 +9507,7 @@ function renderTalkingStudent() {
     const pending = i.status === 'eingeladen' && i.presentedStatus === 'ausstehend';
     const missed = i.attendedStatus === 'ausstehend' && new Date(i.datum) < new Date(new Date().toDateString());
     return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}">
-      <div class="tsum-field-label">Von:</div>
+      ${talkFormatFeld(i)}<div class="tsum-field-label">Von:</div>
       <div class="tsum-field-value">${[i.presenter_username, ...(i.coPresenterNames || [])].map(escHtml).join(' & ')}</div>
       <div class="tsum-field-label">Datum:</div>
       <div class="tsum-field-value">${fmtTalkingDatum(i.datum)} · ${escHtml(i.uhrzeit || '')} ${escHtml(i.ort || '')}</div>
@@ -9544,12 +9556,26 @@ function renderTalkingStudent() {
     </details>`;
   }).join('');
 
+  // Andere Formate, die nicht zaehlen (2026-12-03): eigener Abschnitt ohne Pflicht-Felder - dort
+  // kann man einladen, ausladen und antworten wie beim Talk, gezaehlt wird nichts davon.
+  const formate = talkingMine.formate || {};
+  const formatVortrag = formate.presenting || [];
+  const formatZuhoeren = talkingGroupByHalbjahrFull([], formate.invitations || []).flatMap(g => g.listening)
+    .sort((a, b) => new Date(b.datum) - new Date(a.datum));
+  const formatTabelle = (titel, schritte, zellen) => `
+      <div class="tsum-block-title">${titel}</div>
+      <div class="tsum-table"><div class="tsum-label">${schritte}</div>${zellen}</div>`;
+  const formatBlock = (formatVortrag.length || formatZuhoeren.length) ? `
+    <div class="tsum-hj-title" style="margin-top:16px;">Weitere Formate <span style="font-weight:500;font-size:13px;">· zählen nicht für die ${escHtml(subj.name)}-Talks</span></div>
+    ${formatVortrag.length ? formatTabelle('🎤 Ich trage vor:', 'Flammen stehen am Termin, zählen aber nicht.', formatVortrag.map(s => presentDetailCell(s, false)).join('')) : ''}
+    ${formatZuhoeren.length ? formatTabelle('👂 Ich höre zu:', 'Flammen stehen am Termin, zählen aber nicht.', formatZuhoeren.map(i => listenDetailCell(i, false)).join('')) : ''}` : '';
+
   // Offene Einladungen, mit jemandem zusammen vorzutragen - oben, weil sie eine Antwort brauchen.
   const mitOffen = talkingMine.mitVortragOffen || [];
   const mitBanner = mitOffen.length ? `<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:12px 14px;margin-bottom:14px;">
       <div style="font-weight:800;color:#6d28d9;margin-bottom:6px;">🎤 Gemeinsam vortragen – bitte antworten (${mitOffen.length})</div>
       ${mitOffen.map(o => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
-        <div><strong>${escHtml(o.gebuchtVon || '')}</strong> möchte mit dir vortragen: „${escHtml(o.thema || '')}“<br>
+        <div><strong>${escHtml(o.gebuchtVon || '')}</strong> möchte mit dir vortragen${o.bezeichnung ? ' (' + escHtml(o.bezeichnung) + ')' : ''}: „${escHtml(o.thema || '')}“<br>
           <span style="color:var(--md-on-surface-variant);font-size:12px;">${fmtTalkingDatum(o.datum)} · ${escHtml(o.uhrzeit || '')} ${escHtml(o.ort || '')}</span></div>
         <div style="display:flex;gap:6px;">
           <button class="btn-act btn-green" onclick="respondTalkingInvitation(${o.meineEinladungId}, true)">Annehmen</button>
@@ -9564,26 +9590,48 @@ function renderTalkingStudent() {
         style="${talkingOpenSlots.length ? `background:${subj.color};border-color:${subj.color};` : ''}"
         ${!talkingOpenSlots.length ? 'disabled title="Keine offenen Termine verfügbar"' : ''}>+ ${escHtml(subj.name)}-Talk anmelden</button>
     </div>
-    ${detailBlocks || `<div style="color:var(--md-on-surface-variant);font-size:13px;">Noch kein ${escHtml(subj.name)}-Talk.</div>`}
+    ${detailBlocks || `<div style="color:var(--md-on-surface-variant);font-size:13px;">Noch kein ${escHtml(subj.name)}-Talk.</div>`}${formatBlock}
   `;
+}
+// Im Talks-Reiter: bei einem anderen Format (2026-12-03) steht oben in der Zelle, welches.
+function talkFormatFeld(s) {
+  if (!s || !s.bezeichnung) return '';
+  return `<div class="tsum-field-label">Format:</div>
+      <div class="tsum-field-value">${escHtml(s.bezeichnung)}${s.zaehlt === false ? ' <span class="tsum-empty">· zählt nicht</span>' : ''}</div>
+      `;
 }
 
 function openBookSessionModal() {
   document.getElementById('tbook-title').textContent = subjectByKey(activeSubject).name + '-Talk anmelden';
+  // Ein anderes Format (2026-12-03) steht mit seiner Bezeichnung in der Liste.
   document.getElementById('tbook-slot').innerHTML = talkingOpenSlots.map(s =>
-    `<option value="${s.id}">${fmtTalkingDatum(s.datum)} · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')} (${escHtml(s.halbjahr)})</option>`
+    `<option value="${s.id}">${s.bezeichnung ? escHtml(s.bezeichnung) + ' · ' : ''}${fmtTalkingDatum(s.datum)} · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')} (${escHtml(s.halbjahr)})</option>`
   ).join('');
   document.getElementById('tbook-thema').value = '';
-  document.getElementById('tbook-classmates').innerHTML =
-    talkAuswahlHtml('tbook', talkingClassmates, talkGrenzen(subjectByKey(activeSubject)));
+  _tbookGrenzen = null;
+  tbookAuswahlNeu();
   openModal('modal-talking-book');
+}
+// Gewaehlter Termin im Talks-Reiter-Buchen (null, solange keiner gewaehlt ist).
+function tbookSlot() {
+  const id = parseInt(document.getElementById('tbook-slot').value);
+  return talkingOpenSlots.find(s => s.id === id) || null;
+}
+// Die Personen-Auswahl richtet sich nach dem Termin - ein anderes Format kann eigene Grenzen haben.
+// Neu gezeichnet wird nur, wenn sich die Grenzen aendern: sonst blieben die Haken stehen.
+let _tbookGrenzen = null;
+function tbookAuswahlNeu() {
+  const g = talkGrenzen(subjectByKey(activeSubject), tbookSlot());
+  if (_tbookGrenzen && JSON.stringify(g) === JSON.stringify(_tbookGrenzen)) return;
+  _tbookGrenzen = g;
+  document.getElementById('tbook-classmates').innerHTML = talkAuswahlHtml('tbook', talkingClassmates, g);
 }
 
 async function submitBookSession() {
   const slotId = parseInt(document.getElementById('tbook-slot').value);
   const thema = document.getElementById('tbook-thema').value.trim();
   if (!slotId || !thema) { alert('Bitte Termin und Thema angeben.'); return; }
-  const w = talkAuswahlLesen('tbook', talkGrenzen(subjectByKey(activeSubject)), talkingClassmates.length);
+  const w = talkAuswahlLesen('tbook', talkGrenzen(subjectByKey(activeSubject), tbookSlot()), talkingClassmates.length);
   if (w.fehler) { alert(w.fehler); return; }
   const r = await fetch('/api/talking-sessions', {
     method: 'POST', headers: {'Content-Type':'application/json'},
@@ -9595,10 +9643,13 @@ async function submitBookSession() {
   loadTalkingStudent();
 }
 
-let _inviteMoreSessionId = null, _inviteMoreSchon = { mit: 0, zu: 0 };
+let _inviteMoreSessionId = null, _inviteMoreSchon = { mit: 0, zu: 0 }, _inviteMoreSession = null;
 function openInviteMoreModal(sessionId) {
   _inviteMoreSessionId = sessionId;
-  const session = talkingMine.presenting.find(s => s.id === sessionId);
+  // Auch ein anderes Format, das nicht zaehlt (talkingMine.formate, 2026-12-03).
+  const session = talkingMine.presenting.find(s => s.id === sessionId)
+    || ((talkingMine.formate || {}).presenting || []).find(s => s.id === sessionId);
+  _inviteMoreSession = session || null;
   const invitees = session?.invitees || [];
   const weitere = session?.coPresenters || [];
   // Wie bei den Zuhoerenden: wer abgesagt hat, wird erst ausgeladen (✕), dann neu gefragt.
@@ -9608,13 +9659,13 @@ function openInviteMoreModal(sessionId) {
   // Fuer die Grenzen zaehlt, wer schon dabei ist - Absagen nicht.
   _inviteMoreSchon = { mit: weitere.length, zu: invitees.filter(iv => iv.status !== 'abgelehnt').length };
   document.getElementById('tinvite-classmates').innerHTML = remaining.length
-    ? talkAuswahlHtml('tinvite', remaining, talkGrenzen(subjectByKey(activeSubject)), _inviteMoreSchon)
+    ? talkAuswahlHtml('tinvite', remaining, talkGrenzen(subjectByKey(activeSubject), session), _inviteMoreSchon)
     : '<div class="form-group" style="color:var(--md-on-surface-variant);font-size:13px;">Bereits alle Mitschüler:innen eingeladen.</div>';
   openModal('modal-talking-invite');
 }
 
 async function submitInviteMore() {
-  const w = talkAuswahlLesen('tinvite', talkGrenzen(subjectByKey(activeSubject)), talkingClassmates.length, _inviteMoreSchon);
+  const w = talkAuswahlLesen('tinvite', talkGrenzen(subjectByKey(activeSubject), _inviteMoreSession), talkingClassmates.length, _inviteMoreSchon);
   if (w.fehler) { alert(w.fehler); return; }
   const r = await fetch(`/api/talking-sessions/${_inviteMoreSessionId}/invite`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
@@ -9684,7 +9735,7 @@ function renderTalkingAdmin() {
       <div class="stat-card" style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;">
           <div>
-            <strong>${fmtTalkingDatum(s.datum)}</strong> · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')} · <span class="pill pill-blue">${escHtml(s.halbjahr)}</span>${s.ausfall ? ' <span class="pill">🤒 fällt aus</span>' : ''}
+            <strong>${fmtTalkingDatum(s.datum)}</strong> · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')} · <span class="pill pill-blue">${escHtml(s.halbjahr)}</span>${talkFormatPille(s)}${s.ausfall ? ' <span class="pill">🤒 fällt aus</span>' : ''}
           </div>
           <div style="display:flex;gap:6px;">
             <button class="btn-icon" onclick="openTalkingSlotEditModal(${s.id})" title="Termin verschieben">✏️</button>
@@ -9693,7 +9744,7 @@ function renderTalkingAdmin() {
         </div>
         ${booked ? `
           <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span>${s.thema ? `„${escHtml(s.thema)}“` : 'Talk'}</span>
+            <span>${s.thema ? `„${escHtml(s.thema)}“` : escHtml(talkName(s))}</span>
             <button class="btn-icon" onclick="openTalkBeteiligte(${s.session_id}, 'talks')" title="Beteiligte bearbeiten / einladen" aria-label="Beteiligte bearbeiten / einladen">👥</button>
             <button class="btn-icon red" onclick="cancelTalkingSession(${s.session_id})" title="Buchung stornieren">🗑</button>
           </div>
@@ -9806,6 +9857,8 @@ function openTalkingSlotModal(vorbelegung) {
   document.getElementById('tslot-bis').value = '';
   document.getElementById('tslot-weekday').value = '1';
   planFristSetzen(['tslot-datum', 'tslot-von', 'tslot-bis'], 'tslot-frist');
+  document.getElementById('tslot-format-box').innerHTML = talkFormatHtml('tslot', null, subj);
+  talkFormatVorschlaegeLaden('tslot', subj.id);
   openModal('modal-talking-slot');
 }
 
@@ -9822,6 +9875,8 @@ async function submitTalkingSlot() {
   const ort = document.getElementById('tslot-ort').value.trim();
   if (!halbjahr) { alert('Bitte Halbjahr angeben.'); return; }
   const subjectId = _tslotFachId;
+  const fmt = talkFormatAusFeldern('tslot');
+  if (fmt.fehler) { alert(fmt.fehler); return; }
   const recurring = document.getElementById('tslot-recurring').checked;
   let body;
   if (recurring) {
@@ -9835,6 +9890,7 @@ async function submitTalkingSlot() {
     if (!datum) { alert('Bitte Datum angeben.'); return; }
     body = { halbjahr, uhrzeit, dauer, ort, subjectId, datum };
   }
+  if (fmt.format) body.format = fmt.format;
   const r = await fetch('/api/admin/talking-slots', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
   });
@@ -9853,6 +9909,7 @@ let _talkingEditSessionId = null;
 // 'admin' = Aufruf aus dem Talks-Admin-Tab, 'calendar' = Aufruf aus dem Kalender-Tagesdetail -
 // steuert, welche Ansicht nach dem Speichern neu geladen wird (siehe submitTalkingSlotEdit()).
 let _talkingEditSlotSource = 'admin';
+let _talkingEditIstTalk = false;
 function openTalkingSlotEditModal(id, source) {
   const s = talkingAdminSlots.find(sl => sl.id === id) || (calData.slots || []).find(sl => sl.id === id);
   if (!s) return;
@@ -9883,6 +9940,10 @@ function openTalkingSlotEditModal(id, source) {
   document.getElementById('tsedit-gruppe-zeile').style.display = gruppeMoeglich ? '' : 'none';
   document.getElementById('tsedit-gruppe').checked = gruppeMoeglich && !!s.gruppenarbeit;
   tseditGruppeUmschalten();
+  // Anderes Format statt "Talk" (2026-12-03) - nur an Talks.
+  _talkingEditIstTalk = s.typ !== 'input';
+  document.getElementById('tsedit-format-box').innerHTML = _talkingEditIstTalk ? talkFormatHtml('tsedit', s, subj) : '';
+  if (_talkingEditIstTalk) talkFormatVorschlaegeLaden('tsedit', s.subjectId);
   document.getElementById('tsedit-error').style.display = 'none';
   openModal('modal-talking-slot-edit');
 }
@@ -9912,6 +9973,12 @@ async function submitTalkingSlotEdit() {
     ? document.getElementById('tsedit-gruppe').checked : undefined;
   if (gruppe !== undefined) slotBody.gruppenarbeit = gruppe;
   if (!_talkingEditSessionId && !gruppe) slotBody.thema = thema;
+  // Format nur am Talk - null macht daraus wieder einen normalen Talk.
+  if (_talkingEditIstTalk) {
+    const fmt = talkFormatAusFeldern('tsedit');
+    if (fmt.fehler) { errEl.textContent = fmt.fehler; errEl.style.display = 'block'; return; }
+    slotBody.format = fmt.format;
+  }
   const r = await fetch(`/api/admin/talking-slots/${_talkingEditSlotId}/reschedule`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify(slotBody)
@@ -9934,6 +10001,96 @@ async function submitTalkingSlotEdit() {
   }
   closeModal('modal-talking-slot-edit');
   if (_talkingEditSlotSource === 'calendar') loadCalendar(); else loadTalkingAdmin();
+}
+
+// ── Anderes Format statt "Talk" (Nutzerwunsch 2026-12-03) ─────────────────────
+// Ein Talk-Termin kann anders heissen (z.B. "Checkout"): Bewertung und Rollen wie beim Talk, die
+// Zahl der Vortragenden und Zuhoerenden setzt die Lernbegleitung frei, und sie waehlt, ob er fuer
+// die Talk-Uebersicht des Fachs zaehlt (Vorgabe: nein). Dieselben Grenzen prueft talkFormatLesen()
+// in server.js. Der Block steht im Anlegen- (praefix 'tslot') und im Bearbeiten-Fenster ('tsedit').
+const FORMAT_NAME_MAX = 30, FORMAT_MAX_VORTRAGENDE = 10, FORMAT_MAX_ZUHOERENDE = 50;
+// s = Termin mit Format (Bearbeiten) oder null; vorbelegt sind sonst die Grenzen des Fachs.
+function talkFormatHtml(praefix, s, subj) {
+  const an = !!(s && s.bezeichnung);
+  const g = talkGrenzen(subj, an ? s : null);
+  const zahl = (id, wert, min, max, text) => `<input class="form-input" id="${praefix}-format-${id}" type="number" min="${min}" max="${max}" value="${wert}" aria-label="${text}">`;
+  return `<div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
+        <input type="checkbox" id="${praefix}-format" aria-controls="${praefix}-format-felder" onchange="talkFormatUmschalten('${praefix}')"${an ? ' checked' : ''}> ✨ Anderes Format statt „Talk“ (z.B. Checkout)
+      </label>
+    </div>
+    <div id="${praefix}-format-felder" style="display:${an ? 'block' : 'none'};">
+      <div class="form-group">
+        <label class="form-label" for="${praefix}-format-name">Bezeichnung</label>
+        <input class="form-input" id="${praefix}-format-name" list="${praefix}-format-liste" maxlength="${FORMAT_NAME_MAX}" autocomplete="off"
+          placeholder="z.B. Checkout" value="${an ? escHtml(s.bezeichnung) : ''}" oninput="talkFormatVorschlag('${praefix}')">
+        <datalist id="${praefix}-format-liste"></datalist>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
+          <input type="checkbox" id="${praefix}-format-zaehlt"${an && s.zaehlt !== false ? ' checked' : ''}> Zählt für die Talk-Übersicht des Fachs
+        </label>
+        <div class="nb-klein" style="margin-top:4px;">Ohne Haken stehen Bewertung und Flammen nur am Termin – nicht in Flammen, Pflicht und Halbjahr-Übersicht.</div>
+      </div>
+      <div class="ssettings-minmax">
+        <span class="form-label">🎤 Vortragende</span>
+        von ${zahl('minv', g.minV, 1, FORMAT_MAX_VORTRAGENDE, 'Vortragende mindestens')}
+        bis ${zahl('maxv', g.maxV, 1, FORMAT_MAX_VORTRAGENDE, 'Vortragende höchstens')}
+      </div>
+      <div class="ssettings-minmax">
+        <span class="form-label">👂 Zuhörende</span>
+        von ${zahl('minz', g.minZ, 0, FORMAT_MAX_ZUHOERENDE, 'Zuhörende mindestens')}
+        bis ${zahl('maxz', g.maxZ, 0, FORMAT_MAX_ZUHOERENDE, 'Zuhörende höchstens')}
+      </div>
+      <div class="nb-klein" style="margin:-4px 0 12px;">Gilt, wenn Schüler:innen buchen oder nachladen – die buchende Person zählt bei den Vortragenden mit.</div>
+    </div>`;
+}
+function talkFormatUmschalten(praefix) {
+  const an = document.getElementById(praefix + '-format').checked;
+  document.getElementById(praefix + '-format-felder').style.display = an ? 'block' : 'none';
+}
+// Vorschlaege fuer die Bezeichnung: die im Fach schon benutzten (zuletzt benutzte zuerst).
+let _formatVorschlaege = {};
+async function talkFormatVorschlaegeLaden(praefix, subjectId) {
+  _formatVorschlaege[praefix] = [];
+  try {
+    const r = await fetch('/api/admin/talk-formate?subjectId=' + encodeURIComponent(subjectId));
+    if (r.ok) _formatVorschlaege[praefix] = await r.json();
+  } catch (e) { /* ohne Vorschlaege geht es auch */ }
+  const liste = document.getElementById(praefix + '-format-liste');
+  if (liste) liste.innerHTML = (_formatVorschlaege[praefix] || []).map(v => `<option value="${escHtml(v.bezeichnung)}"></option>`).join('');
+}
+// Passt die Bezeichnung genau zu einem Vorschlag, kommen seine Einstellungen vom letzten Mal mit.
+function talkFormatVorschlag(praefix) {
+  const name = document.getElementById(praefix + '-format-name').value.trim().toLowerCase();
+  const v = (_formatVorschlaege[praefix] || []).find(x => String(x.bezeichnung).toLowerCase() === name);
+  if (!v) return;
+  document.getElementById(praefix + '-format-zaehlt').checked = v.zaehlt !== false;
+  [['minv', 'minVortragende'], ['maxv', 'maxVortragende'], ['minz', 'minZuhoerende'], ['maxz', 'maxZuhoerende']]
+    .forEach(([id, k]) => { if (v[k] != null) document.getElementById(`${praefix}-format-${id}`).value = String(v[k]); });
+}
+// { format: null } = normaler Talk, { format: {...} } = anderes Format, { fehler } - dieselben Regeln wie der Server.
+function talkFormatAusFeldern(praefix) {
+  const cb = document.getElementById(praefix + '-format');
+  if (!cb || !cb.checked) return { format: null };
+  const name = document.getElementById(praefix + '-format-name').value.trim().replace(/\s+/g, ' ');
+  if (!name) return { fehler: 'Bitte eine Bezeichnung für das Format angeben (z.B. Checkout).' };
+  if (name.length > FORMAT_NAME_MAX) return { fehler: `Die Bezeichnung ist zu lang (höchstens ${FORMAT_NAME_MAX} Zeichen).` };
+  const [minV, maxV, minZ, maxZ] = ['minv', 'maxv', 'minz', 'maxz']
+    .map(id => Number(String(document.getElementById(`${praefix}-format-${id}`).value).trim() || NaN));
+  if (![minV, maxV, minZ, maxZ].every(Number.isInteger))
+    return { fehler: 'Bitte für Vortragende und Zuhörende je „von“ und „bis“ als Zahl angeben.' };
+  if (minV < 1 || maxV > FORMAT_MAX_VORTRAGENDE || minV > maxV)
+    return { fehler: `Vortragende: mindestens 1, höchstens ${FORMAT_MAX_VORTRAGENDE}, und „von“ nicht über „bis“.` };
+  if (minZ < 0 || maxZ > FORMAT_MAX_ZUHOERENDE || minZ > maxZ)
+    return { fehler: `Zuhörende: 0 bis ${FORMAT_MAX_ZUHOERENDE}, und „von“ nicht über „bis“.` };
+  return { format: { bezeichnung: name, zaehlt: document.getElementById(praefix + '-format-zaehlt').checked,
+    minVortragende: minV, maxVortragende: maxV, minZuhoerende: minZ, maxZuhoerende: maxZ } };
+}
+// Pille in den Listen der Lernbegleitung: welches Format - und ob es zaehlt.
+function talkFormatPille(s) {
+  if (!s || s.typ === 'input' || !s.bezeichnung) return '';
+  return ` <span class="pill pill-purple" title="Anderes Format – ${s.zaehlt === false ? 'zählt nicht' : 'zählt'} für die Talk-Übersicht">${escHtml(s.bezeichnung)}${s.zaehlt === false ? ' · zählt nicht' : ''}</span>`;
 }
 
 async function deleteTalkingSlot(id) {
@@ -9961,12 +10118,12 @@ function talkBeteiligteDaten() {
   if (!_tbet) return null;
   if (_tbet.quelle === 'kalender') {
     const s = (calData.slots || []).find(x => x.session_id === _tbet.sessionId);
-    return s && { subj: subjectById(s.subjectId), datum: s.datum, uhrzeit: s.uhrzeit, thema: s.thema || s.slotThema || '',
+    return s && { subj: subjectById(s.subjectId), slot: s, datum: s.datum, uhrzeit: s.uhrzeit, thema: s.thema || s.slotThema || '',
       presenter: s.presenterUsername || '', coPresenters: s.coPresenters || [], invitees: s.invitees || [],
       roster: calClassmates || [] };
   }
   const s = (talkingAdminSlots || []).find(x => x.session_id === _tbet.sessionId);
-  return s && { subj: subjectByKey(activeSubject), datum: s.datum, uhrzeit: s.uhrzeit, thema: s.thema || '',
+  return s && { subj: subjectByKey(activeSubject), slot: s, datum: s.datum, uhrzeit: s.uhrzeit, thema: s.thema || '',
     presenter: s.presenter_username || '', coPresenters: s.coPresenters || [], invitees: s.invitees || [],
     roster: talkingAdminRoster || [] };
 }
@@ -9983,7 +10140,9 @@ function openTalkBeteiligte(sessionId, quelle) {
 function talkBeteiligteRender() {
   const d = talkBeteiligteDaten();
   if (!d) { closeModal('modal-talk-beteiligte'); return; }
-  const g = talkGrenzen(d.subj);
+  const g = talkGrenzen(d.subj, d.slot);
+  // Ein anderes Format hat eigene Grenzen (2026-12-03) - dann gelten sie fuer diesen Termin.
+  const grenzenVon = d.slot && d.slot.minVortragende != null ? 'an diesem Termin' : 'im Fach';
   document.getElementById('tbet-info').textContent =
     [fmtTalkingDatum(d.datum), d.uhrzeit, d.thema ? '„' + d.thema + '“' : ''].filter(Boolean).join(' · ');
   const zustand = x => x.attendedStatus === 'erledigt' ? '✓ bewertet' : x.attendedStatus === 'nicht_erledigt' ? '✗ gefehlt'
@@ -9996,7 +10155,7 @@ function talkBeteiligteRender() {
       <span>${escHtml(name)}</span>${text ? `<span style="color:var(--md-on-surface-variant);font-size:12px;">${escHtml(text)}</span>` : ''}${knopf || ''}</div>`;
   const dabeiZu = d.invitees.filter(iv => iv.status !== 'abgelehnt' && iv.status !== 'angefragt');
   const nV = (d.presenter ? 1 : 0) + d.coPresenters.length;
-  const kopf = (t, n, von, bis) => `<div class="form-label" style="margin-top:6px;">${t} (${n}) <span style="font-weight:500;">· im Fach ${von}–${bis}</span></div>`;
+  const kopf = (t, n, von, bis) => `<div class="form-label" style="margin-top:6px;">${t} (${n}) <span style="font-weight:500;">· ${grenzenVon} ${von}–${bis}</span></div>`;
   document.getElementById('tbet-liste').innerHTML = `
     <div class="form-group">
       ${kopf('🎤 Vortragende', nV, g.minV, g.maxV)}
@@ -10059,7 +10218,7 @@ function openTalkEinteilen(slotId, quelle) {
   const s = talkEinteilenSlot();
   if (!s) return;
   const subj = quelle === 'kalender' ? subjectById(s.subjectId) : subjectByKey(activeSubject);
-  document.getElementById('tein-titel').textContent = `🎤 ${subj.name}-Talk einteilen`;
+  document.getElementById('tein-titel').textContent = `🎤 ${subj.name}-${talkName(s)} einteilen`;
   document.getElementById('tein-info').textContent = [fmtTalkingDatum(s.datum), s.uhrzeit, s.ort].filter(Boolean).join(' · ');
   // Ein ausgeschriebenes Thema steht schon drin (aenderbar).
   document.getElementById('tein-thema').value = s.slotThema || '';
@@ -10275,7 +10434,7 @@ function talkZbTalkHtml(s, offen, herkunft) {
   const tag = new Date(s.datum).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
   const knopf = `<button type="button" class="tzb-talk${offen ? ' aktiv' : ''}" aria-expanded="${offen}" onclick="talkZbWaehlen(${s.session_id}, '${herkunft === 'bewertet' ? 'bewertet' : 'offen'}')">
       <span class="tzb-wann">${escHtml(tag)}${s.uhrzeit ? ' · ' + escHtml(s.uhrzeit) : ''}</span>
-      <span class="tzb-was">${s.thema ? `„${escHtml(s.thema)}“ · ` : ''}🎤 ${vortragende}</span>
+      <span class="tzb-was">${s.bezeichnung ? `<b>${escHtml(s.bezeichnung)}</b> · ` : ''}${s.thema ? `„${escHtml(s.thema)}“ · ` : ''}🎤 ${vortragende}</span>
       <span class="pill ${nOffen ? 'pill-yellow' : 'pill-green'}">${nOffen ? nOffen + ' offen' : '✓ alle bewertet'}</span>
     </button>`;
   if (!offen) return knopf;
@@ -10345,7 +10504,7 @@ async function talkZbEntschuldigt(typ, id) {
   stornoFragen({
     titel: `🤒 ${p.name} ist krank/entschuldigt`,
     info,
-    personen: [{ uid: p.uid, name: p.name, vortrag: p.vortrag, dabei: true, an: p.vortrag }],
+    personen: s.zaehlt === false ? [] : [{ uid: p.uid, name: p.name, vortrag: p.vortrag, dabei: true, an: p.vortrag }],
     ok: 'Austragen',
     senden: ids => fetch(url, { method, headers: NB_JSON, body: JSON.stringify({ nachbuchen: ids.length > 0 }) }),
     danach: () => talkingAdminAktualisieren(),

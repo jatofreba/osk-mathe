@@ -28,4 +28,12 @@ pruefe("A2 abgerufen wird dieselbe Liste wie bisher", abgerufen == ["/api/admin/
 client._get = lambda pfad: None
 pruefe("A3 ohne Antwort: leere Liste statt Absturz", client.mathe_talks() == [])
 
+# Anderes Format statt "Talk", das nicht zaehlt (Nutzerwunsch 2026-12-03): fehlt ebenso - es steht
+# auch in der Halbjahr-Uebersicht der App nicht. Eins, das zaehlt, bleibt (auch mit Bezeichnung).
+client._get = lambda pfad: [
+    {"id": 1, "zaehlt": True, "bezeichnung": None}, {"id": 2, "zaehlt": False, "bezeichnung": "Checkout"},
+    {"id": 3, "zaehlt": True, "bezeichnung": "Präsentation"}, {"id": 4}, {"id": 5, "zaehlt": None}]
+pruefe("B1 anderes Format, das nicht zaehlt, fehlt; zaehlendes und aeltere Server (ohne Feld) bleiben",
+       [t["id"] for t in client.mathe_talks()] == [1, 3, 4, 5], client.mathe_talks())
+
 print(f"\n{ok} Prüfungen bestanden.")

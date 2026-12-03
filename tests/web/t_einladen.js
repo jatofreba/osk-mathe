@@ -16,7 +16,7 @@ const HEUTE = new Date().toISOString().slice(0, 10);
 const versatz = n => { const d = new Date(HEUTE + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const code = schneide('function slotVorbei(s) {') + schneide('function invEingeteilt(iv) {')
            + schneide('function invStatusText(iv) {') + schneide('function awDarfVerwalten(s) {')
-           + schneide('function awRenderBar() {') + schneide('function lwArtKurz(s) {') + schneide('function lwTerminName(s, subj) {') + schneide('function lwArtLang(s) {');
+           + schneide('function awRenderBar() {') + schneide('function lwArtKurz(s) {') + schneide('function lwTerminName(s, subj) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {');
 
 function bau(me, z) {
   const bar = { innerHTML: '', style: {} };

@@ -30,7 +30,7 @@ const stubs = [
 
 function baue(rolle, items, tag) {
   const el = { innerHTML: '' };
-  const code = schneide('function calDateStr(d) {') + schneide('function lwArtKurz(s) {') + schneide('function lwTerminName(s, subj) {') + schneide('function lwArtLang(s) {') + schneide('function slotVorbei(s) {') + schneide('function calGehoertMir(it) {')
+  const code = schneide('function calDateStr(d) {') + schneide('function lwArtKurz(s) {') + schneide('function lwTerminName(s, subj) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function slotVorbei(s) {') + schneide('function calGehoertMir(it) {')
              + schneide('function invEingeteilt(iv) {') + schneide('function talkVortragendeText(praesentierend, weitere) {')
              + schneide('function mwSelbstAustragbar(s) {')
              + schneide('function renderCalDetail() {');

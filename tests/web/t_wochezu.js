@@ -45,7 +45,7 @@ const stubs = [
   "const lwFmtDay = d => d;",
 ].join('\n') + '\n';
 
-const basis = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {')
+const basis = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {')
             + schneide('function lwThemaOhneFrei(text) {') + schneide('function lwOrtAbweichend(s) {')
             + schneide('function slotVorbei(s) {') + schneide('function invEingeteilt(iv) {')
             + schneide('function invStatusText(iv) {') + schneide('function invStatusIcon(iv) {')

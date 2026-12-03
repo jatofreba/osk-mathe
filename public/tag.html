@@ -163,7 +163,8 @@ function standText(s) {
 function chip(s) {
   var color = s.subjectColor || '#94a3b8';
   var frei = buchbar(s) || plaetzeFrei(s);
-  var typ = s.typ === 'input' ? 'Fachbüro' : 'Talk';
+  // Anderes Format statt "Talk" (2026-12-03): seine Bezeichnung.
+  var typ = s.typ === 'input' ? 'Fachbüro' : esc(s.bezeichnung || 'Talk');
   var ort = s.ort ? ' · ' + esc(s.ort) : '';
   return '<div class="chip ' + (frei ? 'ist-frei' : 'ist-vergeben') + '" style="border-left-color:' + esc(color) + ';">' +
     '<div class="chip-time"><span style="color:' + esc(color) + ';">' + icon(s.typ) + '</span>' +

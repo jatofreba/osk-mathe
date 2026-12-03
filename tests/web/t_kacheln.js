@@ -13,7 +13,7 @@ const stubs = `
   const subjectById = id => FAECHER[id] || { name: '?', color: '#999', colorBg: '#eee' };
   const formatTeacherShort = u => u; const lwIcon = () => ''; const lwTimeRange = u => u || '';
 `;
-const code = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {') + schneide('function invEingeteilt(iv) {') + schneide('const AW_NAMEN_MAX')
+const code = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {') + schneide('function invEingeteilt(iv) {') + schneide('const AW_NAMEN_MAX')
            + schneide('function awPersonenHtml(leute) {') + schneide('function slotVorbei(s) {')
            + schneide('function lwBuchbar(s) {') + schneide('function lwPlaetzeFrei(s) {') + schneide('function lwFreiKlasse(s) {')
            + schneide('function lwStandText(s, sonst) {') + schneide('function lwThemaOhneFrei(text) {')

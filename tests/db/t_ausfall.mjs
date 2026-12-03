@@ -137,7 +137,7 @@ const mine = (await srv.rufe('get', '/api/talking-sessions/mine', { session: S('
 pruefe('Z3 dans eigene Talks: ausgefallene fehlen', (mine.presenting || []).length === 0, (mine.presenting || []).map(x => x.thema));
 const quelle = lies('server.js');
 pruefe('Z4 Rangliste filtert ausgefallene (Vortrag, Mit-Vortrag, Zuhoeren)',
-  quelle.includes("WHERE sl.typ = 'talk' AND sl.ausfall IS NULL\n        UNION ALL")
+  quelle.includes("WHERE sl.typ = 'talk' AND sl.ausfall IS NULL AND sl.zaehlt\n        UNION ALL")
   && quelle.includes("WHERE sl.typ = 'talk' AND ti.rolle = 'vortrag' AND sl.ausfall IS NULL")
   && quelle.includes("AND sl.typ = 'talk' AND ti.rolle <> 'vortrag'\n          AND sl.ausfall IS NULL"));
 await ausfall(pubAus, {});
