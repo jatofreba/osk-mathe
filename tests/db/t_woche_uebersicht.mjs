@@ -111,15 +111,22 @@ lauf('lwLegendeMerken(false)');
 // U) Umschalter
 h = await zeigeS(0);
 const knoepfe = h.match(/<span class="mw-ansicht"[\s\S]*?<\/span>/)[0];
-pruefe('U1 Vorgabe "Alle Angebote" (gedrueckt), Umschalter im Kopf', knoepfe.includes(`aria-pressed="false" onclick="wocheAnsichtSetzen('schueler','meine')">Meine Termine</button>`)
-  && knoepfe.includes(`aria-pressed="true" onclick="wocheAnsichtSetzen('schueler','alle')">Alle Angebote</button>`), knoepfe);
+// Seit 2026-12-03 ist "Meine Termine" die Vorgabe fuer Schueler:innen (zeigt auch alles Buchbare).
+pruefe('U1 Vorgabe "Meine Termine" (gedrueckt), Umschalter im Kopf - noch nichts gespeichert', knoepfe.includes(`aria-pressed="true" onclick="wocheAnsichtSetzen('schueler','meine')">Meine Termine</button>`)
+  && knoepfe.includes(`aria-pressed="false" onclick="wocheAnsichtSetzen('schueler','alle')">Alle Angebote</button>`) && !speicher.has('osk_woche_schueler'), knoepfe);
+lauf(`wocheAnsichtSetzen('schueler', 'alle')`); await ruhe();
+h = el('home-myweek').innerHTML;
+pruefe('U1b "Alle Angebote" gewaehlt: gemerkt', speicher.get('osk_woche_schueler') === 'alle'
+  && h.includes(`aria-pressed="true" onclick="wocheAnsichtSetzen('schueler','alle')">Alle Angebote</button>`));
 const kopfAlle = h.match(/<div class="mw-sub">[\s\S]*?<\/div>/)[0].replace(/\s+/g, ' ');
 pruefe('U2 bei "Alle" stehen auch freie und fremde Angebote da', ids(h, 'data-mw').includes(frei1) && ids(h, 'data-mw').includes(fremdTalk), ids(h, 'data-mw'));
 lauf(`wocheAnsichtSetzen('schueler', 'meine')`); await ruhe();
 h = el('home-myweek').innerHTML;
-// Seit 2026-12-03 auch alles, was ada noch buchen kann (Einzelheiten: t_woche_naechstes.mjs).
-pruefe('U3 "Meine Termine": wo ada dabei ist (gebucht, eingeladen) und was frei ist - nicht abgesagt, nicht vergeben; gemerkt',
-  JSON.stringify(ids(h, 'data-mw')) === JSON.stringify([eigen, eingeladen, frei1].sort((a, b) => a - b)) && speicher.get('osk_woche_schueler') === 'meine', ids(h, 'data-mw'));
+// Seit 2026-12-03 auch alles, was ada noch buchen kann (Einzelheiten: t_woche_naechstes.mjs), und
+// eingeklappt, was nur wegen einer Ueberschneidung nicht geht (Einzelheiten: t_woche_ruhiger.mjs).
+pruefe('U3 "Meine Termine": wo ada dabei ist (gebucht, eingeladen), was frei ist und eingeklappt das Nicht-Moegliche - nicht abgesagt, nicht vergeben; gemerkt',
+  JSON.stringify(ids(h, 'data-mw')) === JSON.stringify([eigen, eingeladen, frei1, ueber, ...vstSlots].sort((a, b) => a - b))
+  && (h.match(/class="mw-nm-kopf"/g) || []).length === 2 && speicher.get('osk_woche_schueler') === 'meine', ids(h, 'data-mw'));
 pruefe('U4 ... Veranstaltung bleibt, Zahlen oben unveraendert', h.includes('Forumstheater')
   && h.match(/<div class="mw-sub">[\s\S]*?<\/div>/)[0].replace(/\s+/g, ' ') === kopfAlle, [kopfAlle]);
 h = await zeigeS(1);
@@ -128,18 +135,24 @@ pruefe('U5 Woche ohne eigene Termine: das freie Angebot steht da, kein Hinweis (
 speicherKaputt = true;
 h = await zeigeS(0);
 speicherKaputt = false;
-pruefe('U6 ohne Speicher (privates Fenster): "Alle", Legende zu, kein Absturz', ids(h, 'data-mw').includes(frei1) && !h.includes('mw-legende-box" open'));
+pruefe('U6 ohne Speicher (privates Fenster): Vorgabe "Meine Termine", Legende zu, kein Absturz', ids(h, 'data-mw').includes(frei1)
+  && !ids(h, 'data-mw').includes(fremdTalk) && !h.includes('mw-legende-box" open'), ids(h, 'data-mw'));
 lauf(`wocheAnsichtSetzen('schueler', 'alle')`); await ruhe();
 
 // N) Nicht moeglich
 h = el('home-myweek').innerHTML;
-const nm = [...h.matchAll(/<div class="mw-nm">[\s\S]*?<div class="mw-nm-kinder" hidden>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/g)];
+// Eine Zeile "nicht möglich" reicht bis "</div></div>\n  </div>" (letzte Kachel, Kinder, Zeile) - ein Regex
+// bis zum ersten "</div></div></div>" endete seit der Kopf-Huelle der kompakten Kacheln (2026-12-03) zu frueh.
+const NM_ENDE = '</div></div>\n  </div>';
+const nmTeile = h.split('<div class="mw-nm">').slice(1).map(x => x.slice(0, x.indexOf(NM_ENDE) + NM_ENDE.length));
+const nm = nmTeile.map(x => [x, x.slice(x.indexOf('<div class="mw-nm-kinder" hidden>'))]);
 const nmKopf = [...h.matchAll(/<div class="mw-nm-kopf"[^>]*>([^<]*)<span class="mw-serie-pfeil">▸<\/span>/g)].map(m => m[1]);
 pruefe('N1 zwei Zeilen "nicht möglich" mit Grund (Veranstaltung / eigener Termin)', JSON.stringify(nmKopf) === JSON.stringify(
   ['✕ 1 Angebot nicht möglich · überschneidet sich mit deinem Termin', '✕ 3 Angebote nicht möglich · 📌 Forumstheater']), nmKopf);
 const kinderIds = nm.map(m => ids(m[1], 'data-mw'));
 pruefe('N2 ... aufklappbar mit den Angeboten darin, eingeklappt', JSON.stringify(kinderIds) === JSON.stringify([[ueber], vstSlots]), kinderIds);
-const ausserhalb = h.replace(/<div class="mw-nm">[\s\S]*?<div class="mw-nm-kinder" hidden>[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/g, '');
+let ausserhalb = h;
+nmTeile.forEach(x => { ausserhalb = ausserhalb.replace('<div class="mw-nm">' + x, ''); });
 pruefe('N3 ... und stehen nicht noch einmal als graue Kacheln da', !ausserhalb.includes('mw-conflict') && [ueber, ...vstSlots].every(id => !ausserhalb.includes(`data-mw="${id}"`)));
 const gemischt = lauf(`(() => { const a = _mwSlots.find(s => s.id === ${frei1}), b = _mwSlots.find(s => s.id === ${ueber});
   return mwNichtMoeglich([Object.assign({}, a, { _conflict: { veranstaltung: { titel: 'ILePs' } } }), Object.assign({}, b, { _conflict: { datum: 'x' } })]); })()`);

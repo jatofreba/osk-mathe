@@ -17,7 +17,7 @@ const code = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {'
            + schneide('function awPersonenHtml(leute) {') + schneide('function slotVorbei(s) {')
            + schneide('function lwBuchbar(s) {') + schneide('function lwPlaetzeFrei(s) {') + schneide('function lwFreiKlasse(s) {')
            + schneide('function lwStandText(s, sonst) {') + schneide('function lwThemaOhneFrei(text) {')
-           + schneide('function awChip(s) {');
+           + schneide('function lwOrtAbweichend(s) {') + schneide('function awLeute(s) {') + schneide('function awChip(s) {');
 const bau = (me, s) => new Function('FAECHER', 'me', stubs + code + '\nreturn awChip;')(FAECHER, me)(s);
 const LB = { role: 'admin', userId: 7, username: 'herf' };
 const slot = inv => ({ id: 5, subjectId: 1, typ: 'input', datum: '2026-09-18', uhrzeit: '08:45',

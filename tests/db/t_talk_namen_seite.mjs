@@ -29,6 +29,8 @@ for (const n of ['ada', 'bo', 'cleo', 'dan', 'eva']) P[n] = await neu(n);
 
 // ── Seite ────────────────────────────────────────────────────────────────────
 const seite = ladeSeite();
+// Ansicht "Alle Angebote": einen fremd vergebenen Talk zeigt "Meine Termine" (seit 2026-12-03 Vorgabe) nicht.
+seite.kontext.localStorage = { getItem: k => k === 'osk_woche_schueler' ? 'alle' : null, setItem: () => {} };
 let wer = { userId: P.dan, username: 'dan', role: 'student', klasse: 'M3M4' };
 let offen = 0;
 const serverFetch = srv.fetchFuer(() => ({ userId: wer.userId, role: wer.role, klasse: wer.klasse }));

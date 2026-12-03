@@ -44,9 +44,10 @@ pruefe('L6b der Hinweis zum Antippen spricht nicht mehr von Anfragen',
   html.includes('Termin antippen zeigt alle Namen – beim FaBü trägst du dort Leute ein und aus und vermerkst ab dem Termintag, wer unentschuldigt gefehlt hat.')
   && !html.includes('Termin antippen, um Anfragen und Teilnahmen einzutragen.'), '');
 
-// Jedes Zeichen, das awChip vergeben kann, muss in der Legende stehen
-const chipA = html.indexOf('function awChip(s) {');
-const chip = html.slice(chipA, html.indexOf('const personenHtml = awPersonenHtml(leute);', chipA));
+// Jedes Zeichen, das awChip vergeben kann, muss in der Legende stehen. Die Personen baut seit
+// 2026-12-03 awLeute (fuer die Kachel und die Zeilen einer gebuchten Reihe).
+const chipA = html.indexOf('function awLeute(s) {');
+const chip = html.slice(chipA, html.indexOf('\n  return leute;\n}', chipA));
 const zeichen = [...new Set((chip.match(/'(❓|⏳|📋|✗)'/g) || []).map(x => x.slice(1, -1)))];
 pruefe('L7 awChip vergibt genau ✗, ⏳ und 📋 (kein ❓ mehr)',
   chipA > 0 && JSON.stringify([...zeichen].sort()) === JSON.stringify(['⏳', '✗', '📋'].sort()), zeichen);

@@ -119,12 +119,14 @@ const kachel = (h, attr, id) => { const i = h.indexOf(`${attr}="${id}"`); return
 // ═════ Schueler:in ═════
 wer = { userId: P.ada, username: 'ada', role: 'student', klasse: 'M3M4' };
 const zeigeS = async n => { await lauf(`me = __werte.me; activeSubject = 'mathe'; _mwWoche = ${n}; loadMyWeek()`, { me: wer }); await ruhe(); return el('home-myweek').innerHTML; };
+// K) in der Ansicht "Alle" (Vorgabe ist seit 2026-12-03 "Meine Termine" - das prueft t_woche_ruhiger)
+speicher.set('osk_woche_schueler', 'alle');
 let h = await zeigeS(0);
 
 // K) kompakte Kacheln (Ansicht "Alle")
 const kFrei = kachel(h, 'data-mw', frei);
 pruefe('K1 freies Angebot: kompakt - Stand in der Zeitzeile, keine Zeile mit Ort/Lernbegleitung',
-  kFrei.includes('lw-chip mw-leise mw-free ist-frei') && /<div class="lw-chip-time"[^>]*>[\s\S]*08:45–09:30<span class="mw-leise-stand">· <span class="mw-chip-status lw-frei" style="color:;">frei<\/span><\/span><\/div>/.test(kFrei)
+  kFrei.includes('lw-chip mw-leise mw-free ist-frei') && /<div class="mw-leise-kopf"><div class="lw-chip-time"[^>]*><span class="mw-leise-zeit">[\s\S]*08:45–09:30<\/span><span class="mw-leise-stand"><span class="mw-chip-status lw-frei" style="color:;">frei<\/span><\/span><\/div><\/div>/.test(kFrei)
   && !kFrei.includes('lw-chip-meta lw-chip-sub') && !kFrei.includes('mw-leise-thema'), kFrei);
 pruefe('K2 ... Ort und Lernbegleitung stehen weiter im Tooltip', /title="Mathe · Fachbüro · 08:45 · R1 · Lernbegleitung: [^"]+ · frei"/.test(kFrei), kFrei.slice(0, 300));
 const kPyth = kachel(h, 'data-mw', pyth);
@@ -135,7 +137,7 @@ pruefe('K4 eigene und eingeladene Termine bleiben volle Kacheln (Stand, Thema, O
   && !kEinl.includes('mw-leise') && kEinl.includes('✉ Einladung offen'), [kEigen, kEinl]);
 const kopfSerie = h.slice(h.indexOf('mw-serie-kopf'), h.indexOf('<div class="mw-serie-kinder"', h.indexOf('mw-serie-kopf')));
 pruefe('K5 Serienkopf kompakt: "10:45–11:30 · 3 frei ▸", die Anzahl steht im Tooltip',
-  kopfSerie.startsWith('mw-serie-kopf mw-leise ist-frei') && /10:45–11:30<span class="mw-leise-stand">· <span class="mw-chip-status lw-frei">3 frei<\/span><span class="mw-serie-pfeil">▸<\/span><\/span><\/div>/.test(kopfSerie)
+  kopfSerie.startsWith('mw-serie-kopf mw-leise ist-frei') && /<div class="mw-leise-kopf"><div class="lw-chip-time"[^>]*><span class="mw-leise-zeit">[\s\S]*10:45–11:30<\/span><span class="mw-leise-stand"><span class="mw-chip-status lw-frei">3 frei<\/span><span class="mw-serie-pfeil">▸<\/span><\/span><\/div><\/div>/.test(kopfSerie)
   && !kopfSerie.includes('lw-chip-meta lw-chip-sub') && kopfSerie.includes('3 × 15 Min') && !/>[^<]*3 × 15 Min/.test(kopfSerie), kopfSerie);
 const nmKinder = h.slice(h.indexOf('<div class="mw-nm-kinder" hidden>'), h.indexOf('<div class="mw-nm-kinder" hidden>') + 1500);
 pruefe('K6 auch die nicht moeglichen Angebote sind kompakt', nmKinder.includes('lw-chip mw-leise mw-conflict'), nmKinder.slice(0, 300));
@@ -148,15 +150,18 @@ lauf(`_mwPicked = null; mwApplyPick();`);
 // M) "Meine Termine" = eigene + noch buchbare
 lauf(`wocheAnsichtSetzen('schueler', 'meine')`); await ruhe();
 h = el('home-myweek').innerHTML;
-const erwartet = sortiert([eigen, frei, pyth, mitmachen, gaFrei, eingeladen, ausfallEigen, eigenVorbei, eigenLaeuft, eigenMontag, einlVorbei, ...serie]);
-pruefe('M1 "Meine Termine": eigene (auch ausgefallene/vergangene), Einladungen und alles noch Buchbare (frei, Mitmachen, freie Gruppenarbeit)',
+const erwartet = sortiert([eigen, frei, pyth, mitmachen, gaFrei, eingeladen, ausfallEigen, eigenVorbei, eigenLaeuft, eigenMontag, einlVorbei, ueber, ...serie]);
+pruefe('M1 "Meine Termine": eigene (auch ausgefallene/vergangene), Einladungen, alles noch Buchbare (frei, Mitmachen, freie Gruppenarbeit) und eingeklappt das Nicht-Moegliche',
   JSON.stringify(ids(h, 'data-mw')) === JSON.stringify(erwartet), [ids(h, 'data-mw'), erwartet]);
-const raus = [ueber, vorbeiFrei, talkVergeben, gaVergeben, gaVergebenFr, geschlossen, abgesagt, ausfallFrei];
-pruefe('M2 ... nicht: Ueberschneidung, frei aber vorbei, vergebener Talk, vergebene Gruppenarbeit, geschlossen, abgesagt, fremd ausgefallen',
-  raus.every(id => !h.includes(`data-mw="${id}"`)) && !h.includes('mw-nm-kopf'), raus.filter(id => h.includes(`data-mw="${id}"`)));
+const raus = [vorbeiFrei, talkVergeben, gaVergeben, gaVergebenFr, geschlossen, abgesagt, ausfallFrei];
+pruefe('M2 ... nicht: frei aber vorbei, vergebener Talk, vergebene Gruppenarbeit, geschlossen, abgesagt, fremd ausgefallen',
+  raus.every(id => !h.includes(`data-mw="${id}"`)), raus.filter(id => h.includes(`data-mw="${id}"`)));
+const nmM = h.slice(h.indexOf('<div class="mw-nm">'), h.indexOf('<div class="mw-nm">') + 2500);
+pruefe('M2b die Ueberschneidung steht eingeklappt in "✕ 1 Angebot nicht möglich"', h.includes('<div class="mw-nm">')
+  && nmM.includes('✕ 1 Angebot nicht möglich · überschneidet sich mit deinem Termin') && nmM.includes(`data-mw="${ueber}"`), nmM.slice(0, 400));
 const freiLb = lauf(`mwFuerMich(Object.assign({}, _mwSlots.find(s => s.id === ${frei}), { subjectId: ${F.lernberatung} }))`);
 pruefe('M3 ein freier Termin, den die Lernbegleitung vergibt (Lernberatung), zaehlt nicht als buchbar', freiLb === false);
-pruefe('M4 Legende: was "Meine Termine" zeigt', h.includes('„Meine Termine“ zeigt, wo du dabei bist und was du noch buchen kannst – „Alle Angebote“ auch Vergebenes und was nicht geht.'));
+pruefe('M4 Legende: was "Meine Termine" zeigt', h.includes('„Meine Termine“ zeigt, wo du dabei bist und was du noch buchen kannst (was nicht geht, eingeklappt) – „Alle Angebote“ auch Vergebenes. An vergangenen Tagen stehen nur deine Termine.'));
 h = await zeigeS(2);
 pruefe('M5 Woche ohne eigene und ohne buchbare Termine: Hinweis', h.includes('Diese Woche hast du keine Termine, und frei ist auch nichts mehr – „Alle Angebote“ zeigt alles.')
   && !h.includes('lw-grid'));

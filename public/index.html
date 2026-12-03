@@ -489,7 +489,14 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 /* Kompakte Kacheln fuer Angebote, die nicht die eigenen sind (2026-12-03): Zeit und Stand in einer
    Zeile, ein Thema einzeilig darunter. Ort und Lernbegleitung stehen nach dem Antippen in der Leiste. */
 .lw-chip.mw-leise{padding:3px 7px;}
-.mw-leise-stand{font-weight:600;}
+/* Stand neben der Uhrzeit, wenn er passt - sonst darunter, OHNE Trennpunkt am Zeilenanfang (2026-12-03):
+   die Zeile ist um 8px nach links verschoben und wird an der Kante abgeschnitten. Der Punkt sitzt links
+   vor dem Stand - bricht der Stand um, liegt der Punkt ausserhalb und ist weg. */
+.mw-leise-kopf{overflow:hidden;}
+.mw-leise-kopf > .lw-chip-time{margin-left:-8px;}
+.mw-leise-zeit{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px;margin-left:8px;}
+.mw-leise-stand{font-weight:600;position:relative;margin-left:8px;}
+.mw-leise-stand::before{content:'·';position:absolute;left:-7px;}
 .mw-leise-thema{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;}
 /* "Als Nächstes" (Schueler:innen) und "Zu erledigen" (Lernbegleitung), 2026-12-03: eine ruhige
    Zeile unter dem Kopf der Woche. Einladungen gelb wie die Einladungs-Kacheln. */
@@ -527,6 +534,14 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 .aw-person-main{font-weight:700;color:var(--md-on-surface);}
 .aw-person-pending{font-style:italic;color:var(--md-on-surface);}
 .aw-person-fehlt{color:var(--md-error);}
+/* Gebuchte Reihe in der Admin-Woche (2026-12-03): eine Karte, eine antippbare Zeile je Termin. */
+.aw-reihe-zeilen{display:flex;flex-direction:column;margin-top:3px;}
+.aw-reihe-zeile{display:flex;align-items:baseline;gap:6px;padding:1px 4px;margin:0 -4px;border-radius:4px;
+  cursor:pointer;font-size:10px;line-height:1.45;color:var(--md-on-surface-variant);}
+.aw-reihe-zeile:hover{background:rgba(0,0,0,.05);}
+.aw-reihe-zeile.mw-picked{outline:2px solid var(--md-primary);outline-offset:-1px;}
+.aw-reihe-zeit{flex:none;font-weight:700;color:var(--md-on-surface);font-variant-numeric:tabular-nums;}
+.aw-reihe-leute{min-width:0;}
 /* Schnellanlegen in der Admin-Woche (2026-11-09): freie Stelle in einem Feld antippen.
    Das ＋ erscheint nur beim Drueberfahren mit der Maus und nicht ueber einer Kachel -
    sonst sieht das Raster aus wie vorher. */
@@ -2715,9 +2730,14 @@ function lwLegende(inhalt) {
 function lwLegendeMerken(offen) {
   try { localStorage.setItem('osk_legende_offen', offen ? '1' : '0'); } catch {}
 }
-// Umschalter "Meine Termine | Alle" - je Rolle und Geraet gemerkt, Vorgabe "alle" (wie bisher).
+// Umschalter "Meine Termine | Alle" - je Rolle und Geraet gemerkt (nur ein Klick speichert). Vorgabe:
+// Schueler:innen "meine" (seit 2026-12-03 - die Ansicht zeigt auch alles Buchbare), Lernbegleitungen "alle".
 function wocheAnsicht(rolle) {
-  try { return localStorage.getItem('osk_woche_' + rolle) === 'meine' ? 'meine' : 'alle'; } catch { return 'alle'; }
+  const vorgabe = rolle === 'schueler' ? 'meine' : 'alle';
+  try {
+    const w = localStorage.getItem('osk_woche_' + rolle);
+    return w === 'meine' || w === 'alle' ? w : vorgabe;
+  } catch { return vorgabe; }
 }
 function wocheAnsichtSetzen(rolle, wert) {
   try { localStorage.setItem('osk_woche_' + rolle, wert); } catch {}
@@ -2850,12 +2870,12 @@ function mwEigen(s) {
 }
 // "Meine Termine" (2026-12-03, Nutzerwunsch): die eigenen und alles, was man noch buchen kann oder
 // wo man mitmachen kann. Termine, die die Lernbegleitung vergibt (Lernberatung & Co.), bucht man
-// nicht selbst. Braucht _conflict aus loadMyWeek() - nicht Moegliches faellt so heraus.
+// nicht selbst. Was nur wegen einer Ueberschneidung nicht geht (_conflict aus loadMyWeek()), bleibt
+// dabei - es steht eingeklappt als "✕ n Angebote nicht möglich" da (mwZelleHtml).
 function mwFuerMich(s) {
   if (mwEigen(s)) return true;
-  const st = mwState(s);
-  if (st === 'free') return lwBuchbar(s) && !(subjectById(s.subjectId) || {}).nurZugewiesen;
-  return st === 'taken' && lwPlaetzeFrei(s);
+  if (!['free', 'taken', 'conflict'].includes(mwState(s))) return false;
+  return s.booked ? lwPlaetzeFrei(s) : lwBuchbar(s) && !(subjectById(s.subjectId) || {}).nurZugewiesen;
 }
 // Eigene Fachbuero-Teilnahme, die man selbst zuruecknehmen kann (2026-10-04: Mitmachen braucht
 // keine Zusage mehr): mitgemacht oder mitgebracht - nicht selbst gebucht, nicht von der
@@ -3411,7 +3431,12 @@ function mwChip(s) {
   // Stand in einer Zeile, ein Thema darunter - Ort und Lernbegleitung nach dem Antippen (und im
   // Tooltip). So fallen die eigenen Termine auf.
   const leise = !mwEigen(s);
-  const zeit = `<div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}${leise ? `<span class="mw-leise-stand">· ${status}</span>` : ''}</div>`;
+  const zeitStil = `color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};`;
+  const zeitInhalt = `${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}`;
+  // Kompakt: der Stand steht neben der Zeit, wenn er passt, sonst darunter (ohne Trennpunkt, s. CSS).
+  const zeit = leise
+    ? `<div class="mw-leise-kopf"><div class="lw-chip-time" style="${zeitStil}"><span class="mw-leise-zeit">${zeitInhalt}</span><span class="mw-leise-stand">${status}</span></div></div>`
+    : `<div class="lw-chip-time" style="${zeitStil}">${zeitInhalt}</div>`;
   if (leise) return `<div class="lw-chip mw-leise mw-${state}${freiKlasse}"${chipStyle} ${attr}>
     ${zeit}
     ${themaText ? `<div class="lw-chip-meta mw-leise-thema">„${escHtml(themaText)}“</div>` : ''}
@@ -3438,7 +3463,9 @@ function mwChip(s) {
 // 30 Minuten, die soll keine Serie ueberspannen.
 const LW_SERIE_LUECKE = 20;
 
-function lwSerien(liste, buendelbar) {
+// art (optional, 2026-12-03): Termine verschiedener Art bilden getrennte Reihen - die Admin-Woche
+// trennt so freie von gebuchten. Wechselt die Art, beginnt eine neue Reihe (nichts wird uebersprungen).
+function lwSerien(liste, buendelbar, art) {
   const schluessel = (s) => [
     s.subjectId ?? s.subjectName ?? '', s.typ, s.gruppenarbeit ? 'gruppe' : '', s.bezeichnung || '', s.teacherUsername || '', s.ort || '',
     ((s.booked ? s.thema : s.slotThema) || '').trim().toLowerCase(),
@@ -3453,6 +3480,7 @@ function lwSerien(liste, buendelbar) {
     const start = lwMin(s.uhrzeit);
     const ende = start === null ? null : start + (parseInt(s.dauer, 10) || 45);
     const k = schluessel(s);
+    const a = art ? art(s) : '';
     if (!darfBuendeln || start === null) {
       gruppen.push({ slots: [s], start });
       ketten.delete(k);          // eigener Termin mittendrin bricht die Reihe auf
@@ -3463,12 +3491,12 @@ function lwSerien(liste, buendelbar) {
     // gebuendelt werden darf (fremde Buchung in der Admin-Sicht, eigener Termin in
     // der Schueler:innen-Sicht), hat die Kette vorher schon aufgebrochen - die Luecke
     // kann also nicht ueber etwas hinweggehen, das daneben einzeln steht.
-    if (offen && start >= offen.ende && start - offen.ende <= LW_SERIE_LUECKE) {
+    if (offen && offen.art === a && start >= offen.ende && start - offen.ende <= LW_SERIE_LUECKE) {
       offen.slots.push(s);
       offen.ende = ende;
       return;
     }
-    const neu = { key: k, slots: [s], start, ende };
+    const neu = { key: k, art: a, slots: [s], start, ende };
     gruppen.push(neu);
     ketten.set(k, neu);
   });
@@ -3499,39 +3527,42 @@ function lwSerieChip(g, opt) {
   const thema = themaText ? ` · „${escHtml(themaText)}“` : '';
   const gleichLang = g.slots.every(x => (parseInt(x.dauer, 10) || 45) === dauer);
   const anzahl = gleichLang ? `${g.slots.length} × ${dauer} Min` : `${g.slots.length} Termine`;
+  // Schueler:innen-Woche: eine geschlossene Reihe (z.B. Check-Out-Termine, 2026-12-03) sagt es wie ihre Kacheln.
   const stand = frei ? `${frei} frei` : plaetze ? 'noch Plätze frei'
+    : opt.leise && g.slots.every(x => x.geschlossen) ? '🔒 keine Anmeldung mehr'
     : (g.slots.some(x => x.booked) ? 'alle vergeben' : 'nicht mehr buchbar');
   const meta = [escHtml(opt.ort ? opt.ort(s) : lwOrtAbweichend(s)),
-    s.teacherUsername ? escHtml(formatTeacherShort(s.teacherUsername)) : ''].filter(Boolean).join(' · ');
+    escHtml(opt.lehrkraft ? opt.lehrkraft(s) : s.teacherUsername ? formatTeacherShort(s.teacherUsername) : '')].filter(Boolean).join(' · ');
   const full = [subj.name, typLabel, zeit, anzahl, stand, s.ort,
     s.teacherUsername ? 'Lernbegleitung: ' + formatTeacherShort(s.teacherUsername) : '',
     themaText ? 'Thema: ' + themaText : '', 'antippen zeigt die einzelnen Termine']
     .filter(Boolean).join(' · ');
   const desc = `title="${escHtml(full)}" aria-label="${escHtml(full)}"`;
-  // Kompakt (Schueler:innen-Woche, 2026-12-03): Zeit und Stand in einer Zeile, ein Thema darunter.
+  const kopfZeit = `${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}`;
+  // Kompakt (Schueler:innen-Woche, 2026-12-03): der Stand neben der Zeit, wenn er passt (sonst darunter,
+  // ohne Trennpunkt - s. .mw-leise-kopf), ein Thema darunter.
   const inhalt = opt.leise
-    ? `${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}<span class="mw-leise-stand">· <span class="mw-chip-status lw-frei">${stand}</span><span class="mw-serie-pfeil">▸</span></span></div>
+    ? `<div class="mw-leise-kopf"><div class="lw-chip-time" style="color:var(--md-on-surface);"><span class="mw-leise-zeit">${kopfZeit}</span><span class="mw-leise-stand"><span class="mw-chip-status lw-frei">${stand}</span><span class="mw-serie-pfeil">▸</span></span></div></div>
       ${themaText ? `<div class="lw-chip-meta mw-leise-thema">„${escHtml(themaText)}“</div>` : ''}`
-    : `${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
+    : `<div class="lw-chip-time" style="color:var(--md-on-surface);">${kopfZeit}</div>
       <div class="lw-chip-meta"><span class="mw-chip-status">${anzahl} · <span class="lw-frei">${stand}</span></span>${thema}<span class="mw-serie-pfeil">▸</span></div>
       ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}`;
   return `<div class="mw-serie">
     <div class="lw-chip mw-serie-kopf${opt.leise ? ' mw-leise' : ''} ${frei || plaetze ? 'ist-frei' : 'ist-vergeben'}" style="border-left-color:${color};color:${color};" ${desc}
       role="button" tabindex="0" aria-expanded="false" onclick="mwSerieToggle(this)"
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSerieToggle(this);}">
-      <div class="lw-chip-time" style="color:var(--md-on-surface);">
-        ${lwBadge(s.typ, subjLetter, color)}
-        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${inhalt}
+      ${inhalt}
     </div>
     <div class="mw-serie-kinder" hidden>${g.slots.map(kindChip).join('')}</div>
   </div>`;
 }
 
-// Schueler:innen-Woche: alles buendelbar ausser dem, wonach man sucht. Angebote, die nicht gehen
+// Schueler:innen-Woche: alles buendelbar ausser dem, wonach man sucht - seit 2026-12-03 auch
+// Geschlossenes (z.B. vier Check-Out-Termine hintereinander). Angebote, die nicht gehen
 // (Ueberschneidung mit einem eigenen Termin oder einer Veranstaltung), stehen seit 2026-12-03 als
 // EINE Zeile am Ende der Zelle - antippen klappt sie auf, sehen kann man sie also weiter.
 function mwZelleHtml(liste) {
-  const buendelbar = (s) => ['free', 'taken'].includes(mwState(s));
+  const buendelbar = (s) => ['free', 'taken', 'zu'].includes(mwState(s));
   const nicht = (liste || []).filter(s => mwState(s) === 'conflict');
   return lwSerien((liste || []).filter(s => mwState(s) !== 'conflict'), buendelbar)
     .map(g => g.slots.length > 1 ? lwSerieChip(g, { kind: mwChip, leise: true }) : mwChip(g.slots[0])).join('')
@@ -3550,14 +3581,61 @@ function mwNichtMoeglich(liste) {
   </div>`;
 }
 
-// Admin-Woche: NUR freie Termine stapeln. Ein gebuchter Termin traegt die
-// Teilnehmenden und offenen Anfragen - genau das Tagesgeschaeft, das nicht hinter
-// einen Klick gehoert. Der Ort steht hier voll da, wie in den Einzelkacheln.
+// Admin-Woche: freie Termine stapeln (Kopfkachel, antippen klappt auf). Gebuchte Reihen - gleiche
+// Lernbegleitung, gleiches Thema, gleicher Raum, direkt hintereinander, z.B. Check-Out-Termine mit je
+// einer Person - stehen seit 2026-12-03 als EINE Karte mit einer Zeile je Termin (awReiheHtml): wer
+// dabei ist, bleibt ohne Klick sichtbar, das ist das Tagesgeschaeft. Frei und gebucht bilden
+// getrennte Reihen. Der Ort steht nur, wenn er vom Raum des Fachs abweicht (wie bei awChip).
 function awZelleHtml(liste) {
-  return lwSerien(liste, (s) => !s.booked && !s.ausfall)
-    .map(g => g.slots.length > 1
-      ? lwSerieChip(g, { kind: awChip, ort: (s) => s.ort || '' })
-      : awChip(g.slots[0])).join('');
+  return lwSerien(liste, (s) => !s.ausfall, (s) => s.booked ? 'gebucht' : 'frei')
+    .map(g => g.slots.length < 2 ? awChip(g.slots[0])
+      : g.slots[0].booked ? awReiheHtml(g)
+      : lwSerieChip(g, { kind: awChip, lehrkraft: awLehrkraft })).join('');
+}
+// Wer einen Termin anbietet, aus Sicht der Lernbegleitung: "von dir" oder das Kuerzel.
+function awLehrkraft(s) {
+  if (!s.teacherUsername) return '';
+  return me && s.teacherUsername === me.username ? 'von dir' : formatTeacherShort(s.teacherUsername);
+}
+// Gebuchte Reihe (2026-12-03, Nutzerwunsch): Kopf wie eine Kachel (Zeitraum, Stand, Thema, Ort/Kuerzel),
+// darunter je Termin eine Zeile "09:30  pina" - antippbar wie eine Kachel (data-aw, awSelect).
+function awReiheHtml(g) {
+  const s = g.slots[0];
+  const subj = subjectById(s.subjectId);
+  const color = subj.color || '#94a3b8';
+  const isMine = !!(s.teacherUsername && me && s.teacherUsername === me.username);
+  const plaetze = g.slots.some(lwPlaetzeFrei);
+  // Farbe wie bei awChip: fremd und voll = grau; eigene, mit Platz oder Gruppenarbeit in Fachfarbe.
+  const neutral = !isMine && !plaetze && !s.gruppenarbeit;
+  const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${color};"`;
+  const subjLetter = (subj.name || '?').trim().charAt(0).toUpperCase();
+  const badge = lwBadge(s.typ, subjLetter, neutral ? 'var(--md-outline-variant)' : color);
+  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : color};">${lwIcon(s.typ)}</span>`;
+  const zeit = `${lwFmtMin(g.start)}–${lwFmtMin(g.ende)}`;
+  const themaText = s.thema || '';
+  const status = [
+    isMine ? `<span class="mw-chip-status" style="color:${color};">von dir</span>` : '',
+    plaetze ? '<span class="mw-chip-status lw-frei">noch Plätze frei</span>' : '',
+    themaText ? `„${escHtml(themaText)}“` : '',
+  ].filter(Boolean).join(' · ');
+  const meta = [escHtml(lwOrtAbweichend(s)),
+    s.teacherUsername && !isMine ? escHtml(formatTeacherShort(s.teacherUsername)) : ''].filter(Boolean).join(' · ');
+  const tip = escHtml([subj.name, lwArtLang(s), zeit, `${g.slots.length} Termine`, s.ort,
+    s.teacherUsername ? 'Lernbegleitung: ' + formatTeacherShort(s.teacherUsername) : '',
+    themaText ? 'Thema: ' + themaText : ''].filter(Boolean).join(' · '));
+  const zeilen = g.slots.map(x => {
+    const leute = awLeute(x);
+    const zTip = escHtml([lwTimeRange(x.uhrzeit, x.dauer), ...leute.map(p => `${p.name}: ${p.titel}`),
+      lwPlaetzeFrei(x) ? 'noch Plätze frei' : ''].filter(Boolean).join(' · '));
+    return `<div class="aw-reihe-zeile" data-aw="${x.id}" role="button" tabindex="0" title="${zTip}" aria-label="${zTip}"
+      onclick="awSelect(${x.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();awSelect(${x.id});}"><span class="aw-reihe-zeit">${escHtml(x.uhrzeit || '')}</span><span class="aw-reihe-leute">${awPersonenHtml(leute) || '–'}</span></div>`;
+  }).join('');
+  return `<div class="lw-chip aw-reihe mw-${isMine ? 'mine' : 'taken'} ${plaetze ? 'ist-frei' : 'ist-vergeben'}"${chipStyle} role="group" title="${tip}" aria-label="${tip}">
+    <div class="lw-chip-time" style="color:var(--md-on-surface);">${badge}${icon}${zeit}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
+    ${status ? `<div class="lw-chip-meta">${status}</div>` : ''}
+    ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
+    <div class="aw-reihe-zeilen">${zeilen}</div>
+  </div>`;
 }
 
 // Loginseite: dort gibt es keine persoenliche Sicht, also darf alles gestapelt werden.
@@ -4872,7 +4950,11 @@ async function loadMyWeek() {
   // 2026-12-03 alles, was man noch buchen kann (mwFuerMich). Veranstaltungen und LZK bleiben, die
   // Zahlen oben zaehlen weiter alles.
   const ansicht = wocheAnsicht('schueler');
-  const imRaster = ansicht === 'meine' ? visible.filter(mwFuerMich) : visible;
+  // An vergangenen Tagen stehen nur noch die eigenen Termine (2026-12-03) - fremde Angebote von
+  // gestern helfen niemandem weiter.
+  const heuteIso = calDateStr(new Date());
+  const kommend = visible.filter(s => s.datum >= heuteIso || mwEigen(s));
+  const imRaster = ansicht === 'meine' ? kommend.filter(mwFuerMich) : kommend;
   _mwAlle = data.slots || [];
 
   const cells = LW_BLOCKS.map(() => LW_DAY_NAMES.map(() => []));
@@ -4911,7 +4993,6 @@ async function loadMyWeek() {
 
   // Eigene Termine, die ausfallen (Lernbegleitung krank, 2026-11-19): oben ein Hinweis bis zum
   // Termin - auch fuer spaetere Wochen, sonst faellt es erst beim Blaettern auf.
-  const heuteIso = calDateStr(new Date());
   const ausfaelle = (data.slots || []).filter(s => s.ausfall && s.datum >= heuteIso
       && (s.mineAsPresenter || (s.mineAsListener && s.myInvitationStatus !== 'abgelehnt')))
     .sort((a, b) => (a.datum + (a.uhrzeit || '')).localeCompare(b.datum + (b.uhrzeit || '')));
@@ -4953,8 +5034,10 @@ async function loadMyWeek() {
     ${mwNaechstesHtml(data.slots, data.lzk)}
     ${ausfallHinweis}
     ${nachbuchenHinweis}
-    ${(ansicht === 'meine' && weekSlots.length && !imRaster.length)
-      ? '<div class="lw-empty">Diese Woche hast du keine Termine, und frei ist auch nichts mehr – „Alle Angebote“ zeigt alles.</div>' : ''}
+    ${(weekSlots.length && !imRaster.length)
+      ? (ansicht === 'meine' && kommend.length
+        ? '<div class="lw-empty">Diese Woche hast du keine Termine, und frei ist auch nichts mehr – „Alle Angebote“ zeigt alles.</div>'
+        : '<div class="lw-empty">In dieser Woche steht für dich nichts mehr an.</div>') : ''}
     ${(imRaster.length || weekLzk.length || vr.woche.length)
       ? `<div class="lw-grid-wrap"><div class="lw-grid">${headRow}${lzkZeile}${blockRows}</div></div>`
       : weekSlots.length ? '' : '<div class="lw-empty">In dieser Woche sind noch keine Termine angelegt.</div>'}
@@ -4969,8 +5052,8 @@ async function loadMyWeek() {
       ${vr.woche.length ? '<span>📌 Veranstaltung – in der Zeit bist du verhindert</span>' : ''}
       ${weekLzk.length ? '<span>📝 LZK – ganztägig, antippen öffnet den Tag im Kalender</span>' : ''}
       <span>Termin antippen, dann erscheint unten, was damit geht.</span>
-      <span>Kacheln wie „6 × 15 Min" fassen aufeinanderfolgende Termine zusammen – antippen zeigt sie einzeln.</span>
-      <span>„Meine Termine“ zeigt, wo du dabei bist und was du noch buchen kannst – „Alle Angebote“ auch Vergebenes und was nicht geht.</span>
+      <span>Kacheln mit ▸ fassen aufeinanderfolgende Termine zusammen – antippen zeigt sie einzeln.</span>
+      <span>„Meine Termine“ zeigt, wo du dabei bist und was du noch buchen kannst (was nicht geht, eingeklappt) – „Alle Angebote“ auch Vergebenes. An vergangenen Tagen stehen nur deine Termine.</span>
       <span>Kleine Kacheln = Angebote; Ort und Lernbegleitung stehen nach dem Antippen unten.</span>`)}
     <div class="mw-bar" id="mw-actionbar"></div>
     ${extrasHtml}
@@ -8187,13 +8270,8 @@ function awPersonenHtml(leute) {
     : zahl;
 }
 
-function awChip(s) {
-  const subj = subjectById(s.subjectId);
-  const color = subj.color || '#94a3b8';
-  const typLabel = lwArtLang(s);
-  const isMine = s.teacherUsername && me && s.teacherUsername === me.username;
-  const state = !s.booked ? 'free' : (isMine ? 'mine' : 'taken');
-
+// Wer an einem Termin dabei ist - fuer die Kachel UND die Zeilen einer gebuchten Reihe (2026-12-03).
+function awLeute(s) {
   // Teilnehmende: buchende Person zuerst (bei Fachbüro die anfragende, bei Talk die
   // vortragende), danach die Eingeladenen.
   //
@@ -8246,6 +8324,17 @@ function awChip(s) {
           : fachbuero ? 'macht mit' : 'zugesagt',
     });
   });
+  return leute;
+}
+
+function awChip(s) {
+  const subj = subjectById(s.subjectId);
+  const color = subj.color || '#94a3b8';
+  const typLabel = lwArtLang(s);
+  const isMine = s.teacherUsername && me && s.teacherUsername === me.username;
+  const state = !s.booked ? 'free' : (isMine ? 'mine' : 'taken');
+
+  const leute = awLeute(s);
   const personenHtml = awPersonenHtml(leute);
 
   // Fremd gebuchtes Fachbuero, bei dem man noch mitmachen anfragen kann, ist nicht "erledigt
@@ -8256,9 +8345,11 @@ function awChip(s) {
   // keiner Lernbegleitung, die Farbe sagt, in welchem Raum sie ist.
   const neutral = !!s.ausfall || (state === 'taken' && !plaetze && !s.gruppenarbeit);
   const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${color};"`;
+  // Ort nur, wenn er vom Raum des Fachs abweicht; das Kuerzel nur an fremden Terminen - am eigenen
+  // steht "von dir" (2026-12-03, Nutzerwunsch: eine Zeile weniger je Kachel).
   const meta = [
-    s.ort ? escHtml(s.ort) : '',
-    s.teacherUsername ? escHtml(formatTeacherShort(s.teacherUsername)) : '',
+    escHtml(lwOrtAbweichend(s)),
+    s.teacherUsername && !isMine ? escHtml(formatTeacherShort(s.teacherUsername)) : '',
   ].filter(Boolean);
 
   // Am gebuchten Termin gilt das Thema der Buchung, am freien das ausgeschriebene
@@ -9122,7 +9213,11 @@ function renderAdminWeek() {
   // "Meine Termine": nur die eigenen (auch angelegte Gruppenarbeiten); die Zahlen oben zaehlen
   // weiter alles, und ob ein Feld frei ist, rechnet awFeldZustand() ohnehin mit allen Terminen.
   const ansicht = wocheAnsicht('admin');
-  const imRaster = ansicht === 'meine' ? weekSlots.filter(s => s.teacherId === me.userId) : weekSlots;
+  // Vergangene Tage (2026-12-03): fremde Termine, die niemand gebucht hat, fallen weg - da ist nichts
+  // mehr zu tun. Eigene bleiben (auch ungebuchte), Gebuchtes bleibt wegen der Namen.
+  const heuteIso = calDateStr(new Date());
+  const imRaster = (ansicht === 'meine' ? weekSlots.filter(s => s.teacherId === me.userId) : weekSlots)
+    .filter(s => s.booked || s.datum >= heuteIso || s.teacherId === me.userId);
 
   const cells = LW_BLOCKS.map(() => LW_DAY_NAMES.map(() => []));
   const extras = [];
@@ -9207,7 +9302,8 @@ function renderAdminWeek() {
            <span>⏳ Talk: wartet auf die Antwort der Schüler:in (von einer Mitschüler:in eingeladen)</span>
            <span>👥 = Anzahl statt Namen, wenn es viele sind</span>
            <span>Termin antippen zeigt alle Namen – beim FaBü trägst du dort Leute ein und aus und vermerkst ab dem Termintag, wer unentschuldigt gefehlt hat.</span>
-           <span>Kacheln wie „3 × 15 Min" fassen freie Termine zusammen – gebuchte stehen immer einzeln.</span>
+           <span>Kacheln wie „3 × 15 Min" fassen freie Termine zusammen – gebuchte Reihen (gleiches Thema, direkt hintereinander) stehen als Liste, eine Zeile je Termin.</span>
+           <span>Der Ort steht nur da, wenn es nicht der übliche Raum des Fachs ist. An vergangenen Tagen fehlen fremde Termine, die niemand gebucht hat.</span>
            <span>＋ freie Stelle in einem Feld antippen: Termin dort anlegen – Tag, Uhrzeit und noch freie Zeit sind schon eingetragen.</span>
            ${vr.woche.length ? '<span>📌 Veranstaltung – ganze Gruppe: dort wird nichts angelegt; sonst sind nur die Genannten verhindert. Antippen bearbeitet sie.</span>' : ''}
            <span>„Meine Termine“ zeigt nur deine – „Alle Termine“ auch die der anderen Lernbegleitungen.</span>`)
