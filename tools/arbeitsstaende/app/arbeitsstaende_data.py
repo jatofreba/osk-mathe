@@ -2660,12 +2660,14 @@ TALK_ROLLEN_FRIST = ("gehalten", "mitvortrag")
 
 def naechster_talk(student, heute: Optional[date] = None):
     """Der naechste eigene Talk (Vortrag oder Mit-Vortrag) ab heute, noch nicht bewertet -
-    oder None. Ausgefallene und online geloeschte (online_fehlt) zaehlen nicht, ebenso
-    wenig ein anderes Format, das nicht als Talk zaehlt (2026-12-03)."""
+    oder None. Ausgefallene und online geloeschte (online_fehlt) zaehlen nicht.
+
+    Ein anderes Format (z.B. Checkout) ist ebenso eine Frist - auch wenn es nicht als Talk
+    zaehlt: man bereitet den Vortrag genauso vor (Nutzerwunsch 2026-12-03)."""
     heute = heute or date.today()
     offen = [t for t in getattr(student, "talks", None) or []
              if t.rolle in TALK_ROLLEN_FRIST and t.datum and t.datum >= heute
-             and t.status == "ausstehend" and not t.online_fehlt and talk_zaehlt(t)]
+             and t.status == "ausstehend" and not t.online_fehlt]
     return min(offen, key=lambda t: (t.datum, t.uhrzeit or ""), default=None)
 
 
@@ -3025,7 +3027,7 @@ class Arbeitsstaende:
         talk = naechster_talk(student, heute)
         if talk:
             thema = (talk.thema or "").strip()
-            name = talk.format or "Talk"   # ein zaehlendes anderes Format heisst wie online
+            name = talk.format or "Talk"   # ein anderes Format heisst wie online ("Checkout: ...")
             kandidaten.append((0, talk.datum, talk.datum, f"{name}: {thema}" if thema else name))
         if not kandidaten and isinstance(lzk_termin, str) and lzk_termin:
             return lzk_termin, baustein or "LZK"

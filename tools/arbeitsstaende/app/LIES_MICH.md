@@ -419,8 +419,9 @@ Talk, der online verschwunden ist, wird grau markiert, aber nicht gelöscht.
 anderes Format angelegt (z.B. „Checkout“), steht es hier mit seiner Bezeichnung
 („Checkout: Thema“) und wird genauso bewertet und hochgeladen. Zählt es nicht für
 die Talk-Übersicht des Fachs, ist es mit „(zählt nicht)“ markiert: Es steht nicht in
-den Talk-Zahlen, ist keine „nächste Deadline“ und erscheint in der
-HJ-Zusammenfassung in einem eigenen Abschnitt „Weitere Formate“.
+den Talk-Zahlen und erscheint in der HJ-Zusammenfassung in einem eigenen Abschnitt
+„Weitere Formate“. Als **nächste Deadline** zählt ein eigener Vortrag dort trotzdem
+(Anlass „Checkout: Thema“).
 
 Die Talks stehen nur in der Arbeitsdatei (.json), nicht im Excel-Export.
 

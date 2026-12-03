@@ -2,7 +2,8 @@
 
 Nutzerwunsch 2026-12-03: auch Formate, die NICHT fuer die Talk-Uebersicht des Fachs zaehlen,
 nimmt das Tool auf - in der HJ-Zusammenfassung getrennt als "Weitere Formate". Die Talk-Zahlen
-und die "naechste Deadline" bleiben wie bisher (nur, was zaehlt); bewertet wird wie beim Talk.
+bleiben wie bisher (nur, was zaehlt); bewertet wird wie beim Talk. Ein eigener Vortrag in so
+einem Format ist trotzdem eine "naechste Deadline" (Nutzerwunsch, ebenfalls 2026-12-03).
 Bestehende Arbeitsdateien und Zusammenfassungen ohne solche Formate bleiben unveraendert."""
 import importlib.util
 import json
@@ -152,7 +153,7 @@ pruefe("D8 Halbjahr-Auswahl kennt das Halbjahr auch nur durch ein Format",
            d.MatheTalk(halbjahr="2526_2", format="Checkout", zaehlt=False)])))
 
 # ===========================================================================
-# E) Naechste Deadline: wie bisher nur, was als Talk zaehlt
+# E) Naechste Deadline: auch ein Format, das nicht als Talk zaehlt (Vortrag wie beim Talk)
 # ===========================================================================
 HEUTE = date(2026, 11, 30)
 az = d.Arbeitsstaende()
@@ -164,11 +165,28 @@ def frist(*talks):
 
 bald = HEUTE + timedelta(days=3)
 spaeter = HEUTE + timedelta(days=10)
-pruefe("E1 nicht zaehlendes Format ist keine Deadline",
-       frist(d.MatheTalk(rolle="gehalten", datum=bald, thema="X", format="Checkout", zaehlt=False)) == ("", ""))
-pruefe("E2 ... und verdraengt den naechsten Talk nicht",
+pruefe("E1 Vortrag in einem nicht zaehlenden Format ist eine Deadline, mit dessen Namen",
+       frist(d.MatheTalk(rolle="gehalten", datum=bald, thema="Rückblick", format="Checkout", zaehlt=False))
+       == (bald, "Checkout: Rückblick"))
+pruefe("E2 der fruehere Termin gewinnt - Checkout vor Talk und Talk vor Checkout",
        frist(d.MatheTalk(rolle="gehalten", datum=bald, format="Checkout", zaehlt=False),
-             d.MatheTalk(rolle="gehalten", datum=spaeter, thema="Prisma")) == (spaeter, "Talk: Prisma"))
+             d.MatheTalk(rolle="gehalten", datum=spaeter, thema="Prisma")) == (bald, "Checkout")
+       and frist(d.MatheTalk(rolle="mitvortrag", datum=spaeter, format="Checkout", zaehlt=False),
+                 d.MatheTalk(rolle="gehalten", datum=bald, thema="Prisma")) == (bald, "Talk: Prisma"))
+pruefe("E2b Mit-Vortrag zaehlt, Zuhoeren nicht - wie beim Talk",
+       frist(d.MatheTalk(rolle="mitvortrag", datum=bald, format="Checkout", zaehlt=False)) == (bald, "Checkout")
+       and frist(d.MatheTalk(rolle="zugehoert", datum=bald, format="Checkout", zaehlt=False)) == ("", ""))
+pruefe("E2c bewertet, vorbei oder online geloescht: keine Deadline mehr",
+       frist(d.MatheTalk(rolle="gehalten", datum=bald, format="Checkout", zaehlt=False, status="erledigt")) == ("", "")
+       and frist(d.MatheTalk(rolle="gehalten", datum=HEUTE - timedelta(days=1), format="Checkout", zaehlt=False))
+       == ("", "")
+       and frist(d.MatheTalk(rolle="gehalten", datum=bald, format="Checkout", zaehlt=False, online_fehlt=True))
+       == ("", ""))
+pruefe("E2d 'Frist vereinbaren!' tritt dahinter zurueck (wie beim Talk)",
+       az.deadline_info(d.Student(vorname="M", nachname="M", bausteine=[
+           d.Baustein(name="Kreise", status="In Bearbeitung")], talks=[
+           d.MatheTalk(rolle="gehalten", datum=spaeter, format="Checkout", zaehlt=False)]), HEUTE)
+       == (spaeter, "Checkout"))
 pruefe("E3 zaehlendes Format heisst in der Deadline wie online",
        frist(d.MatheTalk(rolle="gehalten", datum=bald, thema="Prisma", format="Präsentation"))
        == (bald, "Präsentation: Prisma"))
