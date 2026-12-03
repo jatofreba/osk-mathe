@@ -195,8 +195,8 @@ await lauf(`openInputSlotModal(__werte.d)`, { d: T[1] }); await ruhe();
 el('islot-gruppe').checked = true; lauf('islotGruppeUmschalten()');
 el('islot-gruppe').checked = false; lauf('islotGruppeUmschalten()');
 pruefe('P2 Haken wieder weg: die Auswahl ist wieder da', el('islot-teacher-zeile').style.display === '');
-pruefe('P3 Haken-Text sagt: nur der Raum, ohne Lernbegleitung, zaehlt nicht',
-  lies('public/index.html').includes('<input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe\n      </label>\n      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme.</div>'));
+pruefe('P3 Haken-Text sagt: nur der Raum, ohne Lernbegleitung, an kein Fach gebunden, zaehlt nicht',
+  lies('public/index.html').includes('<input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe\n      </label>\n      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung, an kein Fach gebunden – oben wählst du das Fachbüro, in dem sie ist. Zählt nicht als Fachbüro-Teilnahme.</div>'));
 
 // Schnellanlegen (Woche U): Feld 0 am Mo fuer Mathe voll (Kollegin), Feld 2 mit zwei Gruppenarbeiten,
 // Feld 3 ganz mit Gruppenarbeiten; Di Feld 0 Veranstaltung fuer alle, Di Feld 1 eine kurze
@@ -217,8 +217,8 @@ pruefe('P6 Raum ganz vergeben: frei fuers Fach, kein Raum', JSON.stringify(feld(
 const ev = () => ({ type: 'click', clientX: 300, clientY: 200, target: { closest: () => null }, preventDefault() {} });
 const menue = (d, b) => { lauf(`awFeldKlick(__werte.e, __werte.d, __werte.b)`, { e: ev(), d, b }); return el('aw-schnell').innerHTML; };
 let m = menue(U[0], 0);
-pruefe('P7 Menue im vollen Feld: Hinweis + "Gruppenarbeit (nur Raum)" ueber das ganze Feld, kein FaBü/Talk',
-  m.includes('In diesem Feld ist für Mathe keine Zeit mehr frei.') && m.includes('onclick="awSchnellGruppe()">＋ 👥 Mathe-Gruppenarbeit (nur Raum) · 08:45–09:30</button>')
+pruefe('P7 Menue im vollen Feld: Hinweis + "Gruppenarbeit im Mathe-Fachbüro" ueber das ganze Feld, kein FaBü/Talk',
+  m.includes('In diesem Feld ist für Mathe keine Zeit mehr frei.') && m.includes('onclick="awSchnellGruppe()">＋ 👥 Gruppenarbeit im Mathe-Fachbüro · 08:45–09:30</button>')
   && !m.includes('awSchnellAnlegen('), m);
 lauf('awSchnellGruppe()'); await ruhe();
 pruefe('P8 ... oeffnet das Fenster: Haken an, Von/Bis des Felds, 15 Min, ohne Lernbegleitung, Hinweis 3 Termine',
@@ -232,7 +232,7 @@ pruefe('P9 ... und legt drei Gruppenarbeiten an (das volle Feld bleibt fuer Math
   && feld(U[0], 0).art === 'voll' && JSON.stringify(feld(U[0], 0).raum) === '[]', feld(U[0], 0));
 m = menue(U[0], 2);
 pruefe('P10 Menue mit freier Zeit: FaBü/Talk wie bisher und der freie Raum dahinter',
-  m.includes(`onclick="awSchnellAnlegen('input')">＋ Mathe-FaBü · 10:45–`) && m.includes('＋ 👥 Mathe-Gruppenarbeit (nur Raum) · 11:15–11:30</button>'), m);
+  m.includes(`onclick="awSchnellAnlegen('input')">＋ Mathe-FaBü · 10:45–`) && m.includes('＋ 👥 Gruppenarbeit im Mathe-Fachbüro · 11:15–11:30</button>'), m);
 m = menue(U[0], 3);
 const mVst = menue(U[1], 0);
 const teil = feld(U[1], 1), mTeil = menue(U[1], 1);

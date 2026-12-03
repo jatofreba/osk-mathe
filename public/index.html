@@ -459,6 +459,33 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 .lw-chip.mw-conflict{border-left-color:var(--md-outline-variant);opacity:.55;}
 .lw-chip.mw-conflict .mw-chip-status{color:var(--md-on-surface-variant);}
 .mw-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:11px;color:var(--md-on-surface-variant);}
+/* Legende eingeklappt (2026-12-03): eine Zeile "ⓘ Zeichen erklärt", aufklappbar, je Geraet gemerkt. */
+.mw-legende-box{margin-top:10px;}
+.mw-legende-box>summary{cursor:pointer;font-size:11.5px;font-weight:600;color:var(--md-on-surface-variant);
+  width:max-content;padding:2px 0;list-style:none;}
+.mw-legende-box>summary::-webkit-details-marker{display:none;}
+.mw-legende-box>summary::after{content:' ▸';}
+.mw-legende-box[open]>summary::after{content:' ▾';}
+.mw-legende-box .mw-legend{margin-top:6px;}
+/* Heute (2026-12-03): Tageskopf mit Marke, die Spalte mit leisem Rahmen; vergangene Tage der
+   laufenden Woche blasser. Bewusst ohne neue Farbe. */
+.lw-heute-marke{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;
+  background:var(--md-on-surface);color:var(--md-surface);font-size:9.5px;font-weight:700;letter-spacing:.3px;}
+.lw-dayhead.lw-tag-heute{color:var(--md-on-surface);}
+.lw-cell.lw-tag-heute{box-shadow:inset 0 0 0 2px rgba(28,27,31,.22);}
+.lw-dayhead.lw-tag-vorbei,.lw-cell.lw-tag-vorbei{opacity:.55;}
+/* Umschalter "Meine Termine | Alle" (2026-12-03). */
+.mw-ansicht{display:inline-flex;border:1px solid var(--md-outline-variant);border-radius:999px;overflow:hidden;}
+.mw-ansicht-knopf{border:none;background:var(--md-surface);color:var(--md-on-surface-variant);
+  padding:6px 13px;font-size:11.5px;font-weight:600;cursor:pointer;}
+.mw-ansicht-knopf+.mw-ansicht-knopf{border-left:1px solid var(--md-outline-variant);}
+.mw-ansicht-knopf[aria-pressed="true"]{background:var(--md-on-surface);color:var(--md-surface);}
+/* Nicht moegliche Angebote einer Zelle als eine Zeile (2026-12-03) - antippen klappt sie auf. */
+.mw-nm{display:flex;flex-direction:column;gap:3px;}
+.mw-nm-kopf{font-size:10.5px;color:var(--md-on-surface-variant);padding:4px 7px;border-radius:5px;
+  border:1px dashed var(--md-outline-variant);background:var(--md-surface);cursor:pointer;}
+.mw-nm-kinder{display:flex;flex-direction:column;gap:3px;}
+.mw-nm-kinder[hidden]{display:none;}
 /* Nicht die laufende Woche: der Kasten sieht anders aus, damit niemand aus
    Versehen in der falschen Woche bucht. Das Datum allein wird ueberlesen. */
 .mw-panel.mw-andere-woche{border:2px solid #c084fc;background:#faf5ff;}
@@ -2031,7 +2058,7 @@ textarea.form-input{
       weder als freies Angebot noch auf der öffentlichen Wochenübersicht auf.
     </div>
     <div class="form-group">
-      <label class="form-label" for="islot-subject">Fach</label>
+      <label class="form-label" for="islot-subject" id="islot-subject-lbl">Fach</label>
       <select class="form-input" id="islot-subject" onchange="applyInputSlotSubjectDefaults()"></select>
     </div>
     <div class="form-group" id="islot-teacher-zeile">
@@ -2062,7 +2089,7 @@ textarea.form-input{
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
         <input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe
       </label>
-      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme.</div>
+      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung, an kein Fach gebunden – oben wählst du das Fachbüro, in dem sie ist. Zählt nicht als Fachbüro-Teilnahme.</div>
     </div>
     <div class="form-group" style="display:flex;gap:10px;">
       <div style="flex:1;"><label class="form-label" for="islot-uhrzeit" id="islot-uhrzeit-lbl">Uhrzeit</label><input class="form-input" id="islot-uhrzeit" type="time" oninput="islotGruppeHinweis()"></div>
@@ -2642,6 +2669,45 @@ const LW_BLOCKS = [
   { label: 'Mittagsband',    von: '12:30', bis: '13:15', gruppe: 3 },
 ];
 
+// ── "Meine Woche" uebersichtlicher (Nutzerwunsch 2026-12-03) ──────────────────
+// Heute traegt im Tageskopf eine Marke und die Spalte einen leisen Rahmen; vergangene Tage der
+// laufenden Woche stehen blasser da (in einer frueheren Woche nicht - dort ist alles vorbei und
+// soll lesbar bleiben, z.B. zum Nachtragen).
+function lwTagKlasse(iso, laufendeWoche) {
+  const heute = calDateStr(new Date());
+  return iso === heute ? ' lw-tag-heute' : (laufendeWoche && iso < heute) ? ' lw-tag-vorbei' : '';
+}
+function lwTagKopf(name, d, iso, laufendeWoche) {
+  const heute = iso === calDateStr(new Date());
+  return `<div class="lw-dayhead${lwTagKlasse(iso, laufendeWoche)}">${name}
+      <span>${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.</span>${heute ? '<span class="lw-heute-marke">Heute</span>' : ''}
+    </div>`;
+}
+// Die Legende steht eingeklappt unter dem Raster; offen/zu merkt sich das Geraet.
+function lwLegende(inhalt) {
+  let offen = false;
+  try { offen = localStorage.getItem('osk_legende_offen') === '1'; } catch {}
+  return `<details class="mw-legende-box"${offen ? ' open' : ''} ontoggle="lwLegendeMerken(this.open)">`
+    + `<summary>ⓘ Zeichen erklärt</summary><div class="mw-legend">${inhalt}</div></details>`;
+}
+function lwLegendeMerken(offen) {
+  try { localStorage.setItem('osk_legende_offen', offen ? '1' : '0'); } catch {}
+}
+// Umschalter "Meine Termine | Alle" - je Rolle und Geraet gemerkt, Vorgabe "alle" (wie bisher).
+function wocheAnsicht(rolle) {
+  try { return localStorage.getItem('osk_woche_' + rolle) === 'meine' ? 'meine' : 'alle'; } catch { return 'alle'; }
+}
+function wocheAnsichtSetzen(rolle, wert) {
+  try { localStorage.setItem('osk_woche_' + rolle, wert); } catch {}
+  if (rolle === 'admin') renderAdminWeek(); else loadMyWeek();
+}
+function wocheUmschalter(rolle, meineText, alleText) {
+  const a = wocheAnsicht(rolle);
+  const knopf = (wert, text) => `<button type="button" class="mw-ansicht-knopf" aria-pressed="${a === wert}"`
+    + ` onclick="wocheAnsichtSetzen('${rolle}','${wert}')">${text}</button>`;
+  return `<span class="mw-ansicht" role="group" aria-label="Ansicht">${knopf('meine', meineText)}${knopf('alle', alleText)}</span>`;
+}
+
 // Trenner und Farbton einer Rasterzeile - fuer alle drei Wochenraster dieselbe Regel.
 function lwZeilenStil(bi) {
   const b = LW_BLOCKS[bi];
@@ -2715,6 +2781,12 @@ function lwTypText(typ, gruppe) {
   // Gruppenarbeit (2026-12-02): ein Fachbuero fuer genau eine Gruppe - steht an der Kachel.
   if (typ === 'input' && gruppe) return '<span class="lw-typ">👥 Gruppe</span>';
   return (LW_TALK_TEXT && typ === 'talk') ? '<span class="lw-typ">Talk</span>' : '';
+}
+// Name eines Termins mit Fach fuer Kopfzeilen ("Mathe-FaBü", "Mathe-Talk"). Eine Gruppenarbeit
+// ist nicht fachgebunden - nur der Raum ist ein Fachbuero (2026-12-03), dessen Farbe sie traegt.
+function lwTerminName(s, subj) {
+  if (s.typ === 'input' && s.gruppenarbeit) return `Gruppenarbeit · ${subj.name}-Fachbüro`;
+  return subj.name + '-' + lwArtKurz(s);
 }
 // Art eines Termins in Worten - kurz fuer Kopfzeilen, lang fuer Tooltips.
 function lwArtKurz(s) {
@@ -3399,11 +3471,27 @@ function lwSerieChip(g, opt) {
   </div>`;
 }
 
-// Schueler:innen-Woche: alles buendelbar ausser dem, wonach man sucht.
+// Schueler:innen-Woche: alles buendelbar ausser dem, wonach man sucht. Angebote, die nicht gehen
+// (Ueberschneidung mit einem eigenen Termin oder einer Veranstaltung), stehen seit 2026-12-03 als
+// EINE Zeile am Ende der Zelle - antippen klappt sie auf, sehen kann man sie also weiter.
 function mwZelleHtml(liste) {
   const buendelbar = (s) => ['free', 'taken'].includes(mwState(s));
-  return lwSerien(liste, buendelbar)
-    .map(g => g.slots.length > 1 ? lwSerieChip(g, { kind: mwChip }) : mwChip(g.slots[0])).join('');
+  const nicht = (liste || []).filter(s => mwState(s) === 'conflict');
+  return lwSerien((liste || []).filter(s => mwState(s) !== 'conflict'), buendelbar)
+    .map(g => g.slots.length > 1 ? lwSerieChip(g, { kind: mwChip }) : mwChip(g.slots[0])).join('')
+    + (nicht.length ? mwNichtMoeglich(nicht) : '');
+}
+function mwNichtMoeglich(liste) {
+  // Ein gemeinsamer Grund steht dabei (Veranstaltung oder eigener Termin), sonst keiner.
+  const gruende = [...new Set(liste.map(s => (s._conflict && s._conflict.veranstaltung)
+    ? '📌 ' + s._conflict.veranstaltung.titel : 'überschneidet sich mit deinem Termin'))];
+  const n = liste.length;
+  const text = `✕ ${n} ${n === 1 ? 'Angebot' : 'Angebote'} nicht möglich${gruende.length === 1 ? ' · ' + gruende[0] : ''}`;
+  return `<div class="mw-nm">
+    <div class="mw-nm-kopf" role="button" tabindex="0" aria-expanded="false" onclick="mwSerieToggle(this)"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSerieToggle(this);}">${escHtml(text)}<span class="mw-serie-pfeil">▸</span></div>
+    <div class="mw-nm-kinder" hidden>${liste.map(mwChip).join('')}</div>
+  </div>`;
 }
 
 // Admin-Woche: NUR freie Termine stapeln. Ein gebuchter Termin traegt die
@@ -4288,7 +4376,7 @@ function plDetailHtml() {
   const subj = subjectById(s.subjectId);
   const leute = plPersonen(s);
   const kopf = [lwFmtDay(s.datum), lwTimeRange(s.uhrzeit, s.dauer),
-    subj.name + '-' + lwArtKurz(s)].filter(Boolean).join(' · ');
+    lwTerminName(s, subj)].filter(Boolean).join(' · ');
   const meta = [s.thema || s.slotThema || '', s.ort,
     s.teacherUsername ? 'Lernbegleitung: ' + formatTeacherShort(s.teacherUsername) : ''
   ].filter(Boolean).join(' · ');
@@ -4504,7 +4592,7 @@ function mwRenderBar() {
   const subj = subjectById(s.subjectId);
   const themaText = (s.booked ? s.thema : s.slotThema) || '';
   const kopf = [lwFmtDay(s.datum), lwTimeRange(s.uhrzeit, s.dauer),
-    subj.name + '-' + lwArtKurz(s), s.ort].filter(Boolean).join(' · ');
+    lwTerminName(s, subj), s.ort].filter(Boolean).join(' · ');
   const a = mwAktion(s);
   // Am gebuchten Talk steht, wer ihn haelt (Wunsch einer Kollegin, 2026-11-18): so weiss man,
   // wen man fragen kann, ob man noch zuhoeren darf. Wer noch nicht zugesagt hat, traegt ⏳.
@@ -4669,10 +4757,16 @@ async function loadMyWeek() {
   const visible = weekSlots;
   // Fuer die Aktionsleiste: sie arbeitet mit der Termin-ID aus der angetippten Kachel.
   _mwSlots = visible;
+  // "Meine Termine": nur wo man selbst steht (gebucht, eingeladen, angefragt - auch ausgefallen);
+  // Veranstaltungen und LZK bleiben. Die Zahlen oben zaehlen weiter alles.
+  const ansicht = wocheAnsicht('schueler');
+  const imRaster = ansicht === 'meine'
+    ? visible.filter(s => s.mineAsPresenter || (s.mineAsListener && s.myInvitationStatus !== 'abgelehnt'))
+    : visible;
 
   const cells = LW_BLOCKS.map(() => LW_DAY_NAMES.map(() => []));
   const extras = [];
-  visible.forEach(s => {
+  imRaster.forEach(s => {
     const dayIdx = dayStrs.indexOf(s.datum);
     const start = lwMin(s.uhrzeit);
     const blockIdx = start === null ? -1 : LW_BLOCKS.findIndex(b => start >= lwMin(b.von) && start < lwMin(b.bis));
@@ -4683,24 +4777,20 @@ async function loadMyWeek() {
 
   const mineCount = visible.filter(s => ['mine','invited'].includes(mwState(s))).length;
   const freeCount = visible.filter(s => mwState(s) === 'free' && !slotVorbei(s)).length;
-  const conflictCount = visible.filter(s => mwState(s) === 'conflict').length;
+  const conflictCount = imRaster.filter(s => mwState(s) === 'conflict').length;
 
-  const headRow = '<div></div>' + LW_DAY_NAMES.map((name, i) =>
-    `<div class="lw-dayhead">${name}
-      <span>${String(dayDates[i].getDate()).padStart(2,'0')}.${String(dayDates[i].getMonth()+1).padStart(2,'0')}.</span>
-    </div>`
-  ).join('');
+  const headRow = '<div></div>' + LW_DAY_NAMES.map((name, i) => lwTagKopf(name, dayDates[i], dayStrs[i], _mwWoche === 0)).join('');
 
   const blockRows = LW_BLOCKS.map((b, bi) => {
     const { trenner, zebra } = lwZeilenStil(bi);
     return `${trenner}<div class="lw-blockhead${zebra}">${b.label}<span>${b.von}–${b.bis}</span></div>` +
-      LW_DAY_NAMES.map((_, di) => `<div class="lw-cell${zebra}${vstBand(vr.block[bi][di], false)}">${vr.block[bi][di].map(v => vstChip(v, false)).join('')}${mwZelleHtml(cells[bi][di])}</div>`).join('');
+      LW_DAY_NAMES.map((_, di) => `<div class="lw-cell${zebra}${lwTagKlasse(dayStrs[di], _mwWoche === 0)}${vstBand(vr.block[bi][di], false)}">${vr.block[bi][di].map(v => vstChip(v, false)).join('')}${mwZelleHtml(cells[bi][di])}</div>`).join('');
   }).join('');
 
   // LZK sind ganztaegig: eine eigene Zeile ueber den Zeitbloecken, nur wenn es welche gibt.
   const lzkZeile = weekLzk.length
     ? `<div class="lw-blockhead">📝 LZK<span>ganztägig</span></div>`
-      + dayStrs.map(d => `<div class="lw-cell">${weekLzk.filter(l => l.datumIso === d).map(mwLzkChip).join('')}</div>`).join('')
+      + dayStrs.map(d => `<div class="lw-cell${lwTagKlasse(d, _mwWoche === 0)}">${weekLzk.filter(l => l.datumIso === d).map(mwLzkChip).join('')}</div>`).join('')
     : '';
 
   const extrasHtml = extras.length ? `<div class="lw-extra">
@@ -4736,6 +4826,7 @@ async function loadMyWeek() {
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${wocheUmschalter('schueler', 'Meine Termine', 'Alle Angebote')}
         <span class="mw-nav">
           <button type="button" class="mw-nav-btn" onclick="mwWocheWechseln(-1)"
             ${_mwWoche === 0 ? 'disabled title="Weiter zurück geht es nicht – Vergangenes steht im Kalender"' : 'title="Eine Woche zurück"'}
@@ -4750,22 +4841,24 @@ async function loadMyWeek() {
     </div>
     ${ausfallHinweis}
     ${nachbuchenHinweis}
-    ${(weekSlots.length || weekLzk.length || vr.woche.length)
+    ${(ansicht === 'meine' && weekSlots.length && !imRaster.length)
+      ? '<div class="lw-empty">Diese Woche hast du noch keine Termine – „Alle Angebote“ zeigt, was frei ist.</div>' : ''}
+    ${(imRaster.length || weekLzk.length || vr.woche.length)
       ? `<div class="lw-grid-wrap"><div class="lw-grid">${headRow}${lzkZeile}${blockRows}</div></div>`
-      : '<div class="lw-empty">In dieser Woche sind noch keine Termine angelegt.</div>'}
-    <div class="mw-legend">
-      <span>Buchstabe/Farbe = Fach</span>
+      : weekSlots.length ? '' : '<div class="lw-empty">In dieser Woche sind noch keine Termine angelegt.</div>'}
+    ${lwLegende(`
+      <span>Buchstabe/Farbe = Fach${weekSlots.some(s => s.gruppenarbeit) ? ' – bei 👥 Gruppenarbeit das Fachbüro, in dem sie ist' : ''}</span>
       <span>${lwBadge('talk', 'M', 'var(--md-on-surface-variant)')} ${lwIcon('talk')} Talk – runder Fach-Buchstabe</span>
       <span>${lwBadge('input', 'M', 'var(--md-on-surface-variant)')} ${lwIcon('input')} FaBü – eckiger</span>
       <span><b>✓ von dir gebucht</b></span>
       <span><span class="lw-legende-feld ist-frei"></span> frei = noch buchbar · noch Plätze frei = Fachbüro, du kannst mitmachen</span>
       <span><span class="lw-legende-feld ist-vergeben"></span> vergeben</span>
-      ${conflictCount ? '<span>ausgegraut = überschneidet sich mit einem deiner Termine oder einer Veranstaltung</span>' : ''}
+      ${conflictCount ? '<span>✕ nicht möglich = überschneidet sich mit einem deiner Termine oder einer Veranstaltung – antippen zeigt die Angebote</span>' : ''}
       ${vr.woche.length ? '<span>📌 Veranstaltung – in der Zeit bist du verhindert</span>' : ''}
       ${weekLzk.length ? '<span>📝 LZK – ganztägig, antippen öffnet den Tag im Kalender</span>' : ''}
       <span>Termin antippen, dann erscheint unten, was damit geht.</span>
       <span>Kacheln wie „6 × 15 Min" fassen aufeinanderfolgende Termine zusammen – antippen zeigt sie einzeln.</span>
-    </div>
+      <span>„Meine Termine“ zeigt nur, wo du dabei bist – „Alle Angebote“ auch, was frei ist.</span>`)}
     <div class="mw-bar" id="mw-actionbar"></div>
     ${extrasHtml}
   </div>`;
@@ -6712,7 +6805,7 @@ function renderCalDetail() {
     // Englisch-Fachbüro aus wie ein Mathe-Termin.
     const icon = `<span style="color:${subj.color};">${lwIcon(it.typ)}</span>`;
     const typLabel = subj.nurZugewiesen ? subj.name
-      : subj.name + '-' + lwArtKurz(it);
+      : lwTerminName(it, subj);
     const teacherLabel = (it.typ === 'input' && it.teacherUsername) ? ' · Lernbegleitung: ' + escHtml(formatTeacherShort(it.teacherUsername)) : '';
     const meta = `${escHtml(it.uhrzeit || '–')}${it.dauer ? ' · ' + it.dauer + ' Min' : ''}${it.ort ? ' · ' + escHtml(it.ort) : ''}${teacherLabel}`;
     // Faellt aus (Lernbegleitung krank, 2026-11-19): durchgestrichen, ohne Buchen und Einladen.
@@ -7020,7 +7113,7 @@ function openCalBookModal(slotId) {
   const isInput = slot.typ === 'input';
   const bookSubj = subjectById(slot.subjectId);
   const gruppe = isInput && !!slot.gruppenarbeit;
-  document.getElementById('calbook-title').textContent = gruppe ? `👥 ${bookSubj.name}-Gruppenarbeit buchen`
+  document.getElementById('calbook-title').textContent = gruppe ? `👥 Gruppenarbeit buchen · ${bookSubj.name}-Fachbüro`
     : isInput ? `📘 ${bookSubj.name}-FaBü buchen` : `🎤 ${bookSubj.name}-Talk anmelden`;
   const teacherInfo = (isInput && slot.teacherUsername) ? ' · Lernbegleitung: ' + formatTeacherShort(slot.teacherUsername) : '';
   document.getElementById('calbook-info').textContent =
@@ -7107,6 +7200,8 @@ function islotGruppeUmschalten() {
   document.getElementById('islot-ende-feld').style.display = an ? '' : 'none';
   document.getElementById('islot-thema-gruppe').style.display = an ? 'none' : '';
   document.getElementById('islot-teacher-zeile').style.display = an ? 'none' : '';
+  // Eine Gruppenarbeit ist nicht fachgebunden (2026-12-03) - gewaehlt wird das Fachbuero (der Raum).
+  document.getElementById('islot-subject-lbl').textContent = an ? 'Fachbüro (Raum)' : 'Fach';
   document.getElementById('islot-uhrzeit-lbl').textContent = an ? 'Von' : 'Uhrzeit';
   document.getElementById('islot-dauer-lbl').textContent = an ? 'Dauer je Gruppe (Minuten)' : 'Dauer (Minuten)';
   const sel = document.getElementById('islot-subject');
@@ -8041,7 +8136,9 @@ function awChip(s) {
   // grau", sondern gruen wie ein freier Termin (2026-10-04).
   const plaetze = lwPlaetzeFrei(s);
   // Faellt der Termin aus (Lernbegleitung krank), ist er grau - egal, ob gebucht.
-  const neutral = !!s.ausfall || (state === 'taken' && !plaetze);
+  // Eine gebuchte Gruppenarbeit behaelt die Farbe ihres Fachbueros (2026-12-03) - sie gehoert
+  // keiner Lernbegleitung, die Farbe sagt, in welchem Raum sie ist.
+  const neutral = !!s.ausfall || (state === 'taken' && !plaetze && !s.gruppenarbeit);
   const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${color};"`;
   const meta = [
     s.ort ? escHtml(s.ort) : '',
@@ -8118,7 +8215,7 @@ function awRenderBar() {
   if (!s) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
   const subj = subjectById(s.subjectId);
   const kopf = [lwFmtDay(s.datum), lwTimeRange(s.uhrzeit, s.dauer),
-    subj.name + '-' + lwArtKurz(s), s.ort].filter(Boolean).join(' · ');
+    lwTerminName(s, subj), s.ort].filter(Boolean).join(' · ');
   const thema = s.thema || s.slotThema || '';
   const darf = awDarfVerwalten(s);
   // Teilnahme eintragen ergibt erst ab dem Termintag Sinn.
@@ -8306,7 +8403,7 @@ async function awVortrag(sessionId, status) {
 let _ausfall = null;   // { slotId, an: true = faellt aus / false = findet doch statt, andere: Anzahl }
 function ausfallTermintext(s) {
   const subj = subjectById(s.subjectId);
-  const art = subj.nurZugewiesen ? subj.name : subj.name + '-' + lwArtKurz(s);
+  const art = subj.nurZugewiesen ? subj.name : lwTerminName(s, subj);
   return `${art} ${lwFmtDay(s.datum)}${s.uhrzeit ? ' ' + s.uhrzeit : ''}`;
 }
 function openAusfall(slotId) {
@@ -8808,7 +8905,7 @@ function awSchnellZeigen(datum, bi, x, y) {
   if ((z.art === 'frei' || z.art === 'voll') && z.raum.length) {
     const [rv, rb] = z.raum[0];
     _awSchnellRaum = { datum, uhrzeit: lwFmtMin(rv), bis: lwFmtMin(rb), subjectId: fach.id };
-    inhalt += `<button type="button" class="aw-schnell-knopf" onclick="awSchnellGruppe()">＋ 👥 ${escHtml(fach.name)}-Gruppenarbeit (nur Raum) · ${lwFmtMin(rv)}–${lwFmtMin(rb)}</button>`;
+    inhalt += `<button type="button" class="aw-schnell-knopf" onclick="awSchnellGruppe()">＋ 👥 Gruppenarbeit im ${escHtml(fach.name)}-Fachbüro · ${lwFmtMin(rv)}–${lwFmtMin(rb)}</button>`;
   }
   menue.innerHTML = kopf + inhalt;
   menue.hidden = false;
@@ -8866,10 +8963,14 @@ function renderAdminWeek() {
   });
   const dayStrs = dayDates.map(lwDateStr);
   const weekSlots = (calData.slots || []).filter(s => dayStrs.indexOf(s.datum) !== -1);
+  // "Meine Termine": nur die eigenen (auch angelegte Gruppenarbeiten); die Zahlen oben zaehlen
+  // weiter alles, und ob ein Feld frei ist, rechnet awFeldZustand() ohnehin mit allen Terminen.
+  const ansicht = wocheAnsicht('admin');
+  const imRaster = ansicht === 'meine' ? weekSlots.filter(s => s.teacherId === me.userId) : weekSlots;
 
   const cells = LW_BLOCKS.map(() => LW_DAY_NAMES.map(() => []));
   const extras = [];
-  weekSlots.forEach(s => {
+  imRaster.forEach(s => {
     const dayIdx = dayStrs.indexOf(s.datum);
     const start = lwMin(s.uhrzeit);
     const blockIdx = start === null ? -1 : LW_BLOCKS.findIndex(b => start >= lwMin(b.von) && start < lwMin(b.bis));
@@ -8887,11 +8988,7 @@ function renderAdminWeek() {
     sum + (s.presenterUsername ? 1 : 0) + (s.coPresenters || []).length
       + (s.invitees || []).filter(iv => iv.status !== 'abgelehnt' && iv.status !== 'angefragt').length, 0);
 
-  const headRow = '<div></div>' + LW_DAY_NAMES.map((name, i) =>
-    `<div class="lw-dayhead">${name}
-      <span>${String(dayDates[i].getDate()).padStart(2,'0')}.${String(dayDates[i].getMonth()+1).padStart(2,'0')}.</span>
-    </div>`
-  ).join('');
+  const headRow = '<div></div>' + LW_DAY_NAMES.map((name, i) => lwTagKopf(name, dayDates[i], dayStrs[i], _awWoche === 0)).join('');
 
   const vr = vstRaster(calData.veranstaltungen, dayStrs);
   const blockRows = LW_BLOCKS.map((b, bi) => {
@@ -8905,7 +9002,7 @@ function renderAdminWeek() {
         const klasse = feld.art === 'vorbei' ? '' : feld.art === 'frei' ? ' aw-feld aw-feld-frei' : ' aw-feld';
         const attr = feld.art === 'vorbei' ? ''
           : `${feld.art === 'frei' ? ' title="Hier einen Termin anlegen"' : ''} onclick="${ruf}" oncontextmenu="${ruf}"`;
-        return `<div class="lw-cell${zebra}${klasse}${vstBand(vr.block[bi][di], true)}"${attr}>${vr.block[bi][di].map(v => vstChip(v, true)).join('')}${awZelleHtml(cells[bi][di])}</div>`;
+        return `<div class="lw-cell${zebra}${lwTagKlasse(dayStrs[di], _awWoche === 0)}${klasse}${vstBand(vr.block[bi][di], true)}"${attr}>${vr.block[bi][di].map(v => vstChip(v, true)).join('')}${awZelleHtml(cells[bi][di])}</div>`;
       }).join('');
   }).join('');
 
@@ -8924,6 +9021,7 @@ function renderAdminWeek() {
         <div class="mw-sub">${fmt(dayDates[0])}–${fmt(dayDates[4])} · ${booked} gebucht${free ? ` · ${free} frei` : ''} · ${teilnahmen} Teilnahme${teilnahmen === 1 ? '' : 'n'}${andereWoche ? ' – in dieser Woche' : ''}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${wocheUmschalter('admin', 'Meine Termine', 'Alle Termine')}
         <span class="mw-nav">
           <button type="button" class="mw-nav-btn" onclick="awWocheWechseln(-1)"
             title="Eine Woche zurück" aria-label="Eine Woche zurück">‹</button>
@@ -8935,10 +9033,12 @@ function renderAdminWeek() {
         <button class="mw-book-btn" onclick="openInputSlotModal()">+ FaBü-Termin</button>
       </div>
     </div>
+    ${(ansicht === 'meine' && weekSlots.length && !imRaster.length)
+      ? '<div class="mw-ansicht-hinweis lw-empty">Diese Woche hast du keine eigenen Termine – „Alle Termine“ zeigt die der anderen.</div>' : ''}
     <div class="lw-grid-wrap"><div class="lw-grid">${headRow}${blockRows}</div></div>
     ${(weekSlots.length || vr.woche.length)
-      ? `<div class="mw-legend">
-           <span>Buchstabe/Farbe = Fach</span>
+      ? lwLegende(`
+           <span>Buchstabe/Farbe = Fach${weekSlots.some(s => s.gruppenarbeit) ? ' – bei 👥 Gruppenarbeit das Fachbüro, in dem sie ist' : ''}</span>
            <span>${lwBadge('talk', 'M', 'var(--md-on-surface-variant)')} ${lwIcon('talk')} Talk – runder Fach-Buchstabe</span>
            <span>${lwBadge('input', 'M', 'var(--md-on-surface-variant)')} ${lwIcon('input')} FaBü – eckiger</span>
            <span><span class="lw-legende-feld ist-frei"></span> frei = noch buchbar · noch Plätze frei = Fachbüro, mitmachen geht</span>
@@ -8953,7 +9053,7 @@ function renderAdminWeek() {
            <span>Kacheln wie „3 × 15 Min" fassen freie Termine zusammen – gebuchte stehen immer einzeln.</span>
            <span>＋ freie Stelle in einem Feld antippen: Termin dort anlegen – Tag, Uhrzeit und noch freie Zeit sind schon eingetragen.</span>
            ${vr.woche.length ? '<span>📌 Veranstaltung – ganze Gruppe: dort wird nichts angelegt; sonst sind nur die Genannten verhindert. Antippen bearbeitet sie.</span>' : ''}
-         </div>`
+           <span>„Meine Termine“ zeigt nur deine – „Alle Termine“ auch die der anderen Lernbegleitungen.</span>`)
       : '<div class="lw-empty">Diese Woche sind keine Termine angelegt – freie Stelle in einem Feld antippen legt einen an.</div>'}
     <div class="mw-bar" id="aw-actionbar"></div>
     ${extrasHtml}

@@ -22,9 +22,10 @@ pruefe('F4 auch im Tagesdetail traegt der Kopf die Fachfarbe',
   detail.includes('color:${subj.color};">${lwIcon(it.typ)}'), detail.slice(-300));
 
 // Legende
-// Genau die Legende der ADMIN-Wochenansicht schneiden - es gibt zwei mw-legend-Bloecke.
+// Genau die Legende der ADMIN-Wochenansicht schneiden - es gibt zwei (seit 2026-12-03 beide in
+// lwLegende(...), eingeklappt).
 const legEnde = html.indexOf('Termin antippen zeigt alle Namen');
-const legende = html.slice(html.lastIndexOf('<div class="mw-legend">', legEnde), legEnde);
+const legende = html.slice(html.lastIndexOf('lwLegende(`', legEnde), legEnde);
 // Seit 2026-10-04 gibt es beim Fachbuero nichts mehr zu bestaetigen und keine Mitmach-Anfragen.
 pruefe('L1 ❓ ist raus - Anfragen, die auf DICH warten, gibt es nicht mehr',
   legEnde > 0 && !legende.includes('❓') && !legende.includes('wartet auf DEINE Antwort'), legende);

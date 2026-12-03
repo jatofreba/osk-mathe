@@ -161,7 +161,7 @@ await lauf(`_awWoche = 1; loadCalendar()`); await ruhe();
 const aw = el('cal-adminweek').innerHTML;
 pruefe('P9 Admin-Woche: die Kacheln tragen "👥 Gruppe"', aw.includes('<span class="lw-typ">👥 Gruppe</span>'), aw.slice(0, 600));
 lauf(`document.getElementById('cal-adminweek').innerHTML = '<div id="aw-actionbar"></div>'; _awPicked = ${g1}; awRenderBar();`);
-pruefe('P10 Leiste: "Mathe-Gruppenarbeit" im Kopf', el('aw-actionbar').innerHTML.includes('Mathe-Gruppenarbeit'), el('aw-actionbar').innerHTML.slice(0, 300));
+pruefe('P10 Leiste: "Gruppenarbeit · Mathe-Fachbüro" im Kopf (nicht fachgebunden, nur der Raum)', el('aw-actionbar').innerHTML.includes('Gruppenarbeit · Mathe-Fachbüro'), el('aw-actionbar').innerHTML.slice(0, 300));
 pruefe('P11 Wunschliste bietet keine Gruppenarbeit an', !lauf(`wunschFreieTermine({ subjectId: ${F.mathe} }).some(s => s.gruppenarbeit)`)
   && lauf(`wunschFreieTermine({ subjectId: ${F.mathe} }).length`) > 0);
 
@@ -188,7 +188,7 @@ pruefe('S3 freie Gruppenarbeit: "👥 Gruppenarbeit buchen"', lauf(`mwAktion(_mw
 pruefe('S4 normales Fachbuero zum Vergleich: Mitmachen (dan ist schon dabei - also eins ohne ihn)',
   lauf(`lwPlaetzeFrei(Object.assign({}, _mwSlots.find(s => s.id === ${g1}), { gruppenarbeit: false }))`) === true);
 await lauf(`calData = { slots: _mwSlots }; openCalBookModal(${g2})`);
-pruefe('S5 Buchungsfenster: Titel, Hinweis, "Deine Gruppe"', el('calbook-title').textContent === '👥 Mathe-Gruppenarbeit buchen'
+pruefe('S5 Buchungsfenster: Titel, Hinweis, "Deine Gruppe"', el('calbook-title').textContent === '👥 Gruppenarbeit buchen · Mathe-Fachbüro'
   && el('calbook-info').textContent.endsWith(' · Nur der Raum für eure Gruppe, ohne Lernbegleitung – danach kommt niemand mehr dazu.')
   && el('calbook-cm-label').textContent === 'Deine Gruppe (Mitschüler:innen auswählen)' && el('calbook-cm-gruppe').style.display === '', el('calbook-info').textContent);
 lauf(`openCalBookModal(${normal})`);
