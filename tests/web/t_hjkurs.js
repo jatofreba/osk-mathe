@@ -12,7 +12,10 @@ const FAECHER = [
   { key: 'englisch', name: 'Englisch', color: '#ca8a04', nurZugewiesen: false },
   { key: 'beratung', name: 'Lernberatung', color: '#7c3aed', nurZugewiesen: true },
 ];
-const code = schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey) {');
+// Seit 2026-12-03 waehlt "Anzeigen", welche Rubriken stehen: die echten Helfer (hjAnzeige ...)
+// gehoeren mit in den Schnitt.
+const helfer = html.slice(html.indexOf('const HJ_ANZEIGE_VORGABE'), html.indexOf('\n}\n', html.indexOf('function hjAnwahlHtml(')) + 2);
+const code = 'const hjNurEigene = () => false;\n' + helfer + schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey) {');
 const bau = (student, subjectKey) => new Function('hjSelected', 'orderedSubjects', 'subjectByKey', `
   const escHtml = t => String(t == null ? '' : t);
   const hjFmtDate = d => d || ''; const hjLtTitle = k => k || '';

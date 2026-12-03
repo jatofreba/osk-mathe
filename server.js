@@ -823,8 +823,9 @@ async function talkGrenzen(q, slotId) {
 // Ein Talk-Termin kann anders heissen (z.B. "Checkout"). Bewertung und Rollen bleiben wie beim
 // Talk; die Lernbegleitung waehlt, ob er fuer die Talk-Uebersicht des Fachs zaehlt (Vorgabe nein),
 // und setzt die Zahl der Vortragenden und Zuhoerenden frei. Ein Format, das nicht zaehlt, steht
-// weder in Flammen/Pflicht/Rangliste noch in der Halbjahr-Uebersicht (also auch nicht im Tool)
-// und loest kein "Bitte neu buchen" aus - sichtbar bleibt es in Woche, Kalender und bei der Bewertung.
+// weder in Flammen/Pflicht/Rangliste noch in den Talk-Zahlen der Halbjahr-Uebersicht (also auch
+// nicht im Tool) und loest kein "Bitte neu buchen" aus - sichtbar bleibt es in Woche, Kalender, bei
+// der Bewertung und (seit 2026-12-03, einblendbar) getrennt in der Halbjahr-Uebersicht (formate).
 const FORMAT_NAME_MAX = 30;
 const FORMAT_MAX_VORTRAGENDE = 10;
 const FORMAT_MAX_ZUHOERENDE = 50;
@@ -4656,6 +4657,7 @@ async function halbjahrOverview(klasse, onlyUid) {
                 FROM users u WHERE u.role='student' AND u.klasse=$1${aktivFilter}${onlyUid ? ' AND u.id=$2' : ''} ORDER BY u.username`, params),
     pool.query(`
       SELECT ts.presenter_id AS uid, sl.typ, sl.halbjahr, sl.subject_id AS "subjectId", to_char(sl.datum,'YYYY-MM-DD') AS datum, ts.presented_status AS status, ts.thema, ts.pokale,
+             sl.zaehlt, sl.bezeichnung,
              (SELECT string_agg(cu.username, ', ' ORDER BY ci.id) FROM talking_invitations ci JOIN users cu ON cu.id = ci.listener_id
                WHERE ci.session_id = ts.id AND ci.rolle = 'vortrag'
                  AND (ci.status = 'angenommen' OR ci.attended_status <> 'ausstehend')) AS mit
@@ -4664,11 +4666,12 @@ async function halbjahrOverview(klasse, onlyUid) {
       -- Ausgefallene Termine (Lernbegleitung krank) zaehlen nicht (2026-11-19), eine Gruppenarbeit
       -- (nur der Raum, ohne Lernbegleitung) ist keine Fachbuero-Teilnahme (2026-12-03) - auch nicht
       -- im Tool, das seine FB-Besuchsliste hieraus baut. Ein anderes Format statt "Talk", das nicht
-      -- zaehlt (2026-12-03), steht hier gar nicht (Wahl des Users).
-      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit AND sl.zaehlt
+      -- zaehlt (2026-12-03), kommt mit (zaehlt = false), landet aber nur in "formate" (siehe unten).
+      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit
     `, params),
     pool.query(`
       SELECT ti.listener_id AS uid, sl.typ, sl.halbjahr, sl.subject_id AS "subjectId", to_char(sl.datum,'YYYY-MM-DD') AS datum, ti.attended_status AS status, ti.status AS einladung, ts.thema, pu.username AS presenter, ti.pokale, ti.rolle,
+             sl.zaehlt, sl.bezeichnung,
              (SELECT string_agg(cu.username, ', ' ORDER BY ci.id) FROM talking_invitations ci JOIN users cu ON cu.id = ci.listener_id
                WHERE ci.session_id = ts.id AND ci.rolle = 'vortrag' AND ci.listener_id <> ti.listener_id
                  AND (ci.status = 'angenommen' OR ci.attended_status <> 'ausstehend')) AS mit_andere
@@ -4680,7 +4683,7 @@ async function halbjahrOverview(klasse, onlyUid) {
       -- vortragende Person (presenter_id IS NULL). Mit INNER JOIN fielen genau
       -- diese Teilnahmen lautlos aus der Auswertung.
       LEFT JOIN users pu ON pu.id = ts.presenter_id
-      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit AND sl.zaehlt
+      WHERE u.klasse = $1${uidFilter} AND sl.ausfall IS NULL AND NOT sl.gruppenarbeit
     `, params),
     pool.query(`
       SELECT l.user_id AS uid, l.lerntheke, l.typ, l.status, l.pokale, to_char(l.datum,'YYYY-MM-DD') AS datum,
@@ -4782,11 +4785,41 @@ async function halbjahrOverview(klasse, onlyUid) {
   // sie bewertet hat. Offene Einladungen und Absagen sind keine Anmeldung.
   const talkEinladungDabei = r => r.einladung === 'angenommen' || (r.status && r.status !== 'ausstehend');
 
+  // Andere Formate, die nicht als Talk zaehlen (z.B. "Checkout", Wunsch einer Kollegin 2026-12-03):
+  // getrennt von allem anderen in formate[uid][hj][Fach] - wie talkDetails, mit der Bezeichnung.
+  // Bewusst NICHT in byHalbjahr: dort zaehlt nichts davon (Zaehler, lastActivity), und das Tool
+  // legt je Halbjahr in byHalbjahr eine Zeile an - ein Halbjahr nur mit Checkouts waere eine Nullzeile.
+  const formate = {};
+  const formatEintragen = (r, role, extra) => {
+    const hj = slotHj(r); if (!hj) return;
+    halbjahre.add(hj);
+    const subj = subjectById[r.subjectId];
+    const fach = subj ? subj.key : 'unbekannt';
+    const proPerson = formate[r.uid] || (formate[r.uid] = {});
+    const proHj = proPerson[hj] || (proPerson[hj] = {});
+    const liste = proHj[fach] || (proHj[fach] = []);
+    const status = TALKING_STATUS_VALUES.includes(r.status) ? r.status : 'ausstehend';
+    liste.push({ bezeichnung: r.bezeichnung || 'Format', datum: r.datum, role, thema: r.thema,
+                 pokale: status === 'erledigt' ? (r.pokale || 0) : 0, status, ...extra });
+  };
+  // Ein Termin, der nicht zaehlt, ist immer ein anderes Format - ein Fachbuero kennt das nicht
+  // (und stand vorher wegen "AND sl.zaehlt" gar nicht in der Auswertung; so bleibt es).
+  const nichtZaehlend = r => r.zaehlt === false;
+
   presented.rows.forEach(r => {
+    if (nichtZaehlend(r)) return r.typ === 'input' ? undefined : formatEintragen(r, 'gehalten', r.mit ? { mit: r.mit } : {});
     if (r.typ === 'input') return fabueEintragen(r, 'selbst gebucht', {});
     talkEintragen(r, 'gehalten', r.mit ? { mit: r.mit } : {});
   });
   attended.rows.forEach(r => {
+    if (nichtZaehlend(r)) {
+      if (r.typ === 'input' || !talkEinladungDabei(r)) return;
+      if (r.rolle === 'vortrag') {
+        const mit = [r.presenter, r.mit_andere].filter(Boolean).join(', ');
+        return formatEintragen(r, 'gehalten', mit ? { mit } : {});
+      }
+      return formatEintragen(r, 'zugehört', { presenter: r.presenter });
+    }
     // Mit-Vortrag: ein gehaltener Talk der Person, kein Zuhoeren.
     if (r.typ !== 'input' && r.rolle === 'vortrag') {
       if (!talkEinladungDabei(r)) return;
@@ -4827,6 +4860,8 @@ async function halbjahrOverview(klasse, onlyUid) {
       s.inputDetails.sort((x, y) => y.datum.localeCompare(x.datum));
     });
   }));
+  Object.values(formate).forEach(hjMap => Object.values(hjMap).forEach(proFach =>
+    Object.values(proFach).forEach(l => l.sort((x, y) => y.datum.localeCompare(x.datum)))));
 
   return {
     halbjahre: [...halbjahre].sort().reverse(),
@@ -4840,6 +4875,7 @@ async function halbjahrOverview(klasse, onlyUid) {
       lastHalbjahr: s.passiv_seit ? halbjahrForDate(s.passiv_seit) : null,
       subjectKurs: s.subject_kurs || {},
       byHalbjahr: byUser[s.id] || {},
+      formate: formate[s.id] || {},
     })),
   };
 }
@@ -4854,7 +4890,7 @@ app.get('/api/my-halbjahr', requireLogin, async (req, res) => {
     const data = await halbjahrOverview(req.session.klasse, req.session.userId);
     const meRow = data.students[0] || { byHalbjahr: {}, subjectKurs: {} };
     res.json({ halbjahre: data.halbjahre, byHalbjahr: meRow.byHalbjahr,
-               subjectKurs: meRow.subjectKurs || {} });
+               subjectKurs: meRow.subjectKurs || {}, formate: meRow.formate || {} });
   } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 

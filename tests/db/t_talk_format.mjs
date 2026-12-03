@@ -4,8 +4,9 @@
 //    Talk-Uebersicht des Fachs zaehlt (Vorgabe nein), und setzt die Zahl der Vortragenden und
 //    Zuhoerenden frei (auch 0 Zuhoerende) - Pruefung auf dem Server wie auf der Seite,
 //  - Bewertung und Rollen wie beim Talk (Flammen stehen am Termin),
-//  - zaehlt es nicht: weder Flammen/Pflicht (/mine, Rangliste) noch Halbjahr-Uebersicht/Mein Halbjahr
-//    (also auch nicht im Tool) noch "Bitte neu buchen" - im Talks-Reiter steht es getrennt,
+//  - zaehlt es nicht: weder Flammen/Pflicht (/mine, Rangliste) noch die Talk-Zahlen der Halbjahr-
+//    Uebersicht/Mein Halbjahr (also auch nicht im Tool; getrennt unter "formate", siehe
+//    t_hj_formate.mjs) noch "Bitte neu buchen" - im Talks-Reiter steht es getrennt,
 //  - zaehlt es: wie ein Talk, nur mit eigener Bezeichnung,
 //  - die Bezeichnung steht ueberall, wo sonst "Talk" steht (Kachel, Kalender, Buchen, Listen),
 //  - Vorschlaege: die im Fach schon benutzten Bezeichnungen samt ihrer letzten Einstellungen,
@@ -186,7 +187,7 @@ const hjVon = async name => {
   return ((u.byHalbjahr[HJ] || {}).bySubject || {}).mathe || {};
 };
 const hA = await hjVon('ada'), hB = await hjVon('bo'), hC = await hjVon('cleo');
-pruefe('C8 Halbjahr-Uebersicht (auch fuers Tool): der Checkout steht gar nicht drin, die "Präsentation" zaehlt',
+pruefe('C8 Halbjahr-Uebersicht (auch fuers Tool): der Checkout steht nicht in byHalbjahr (Zahlen, talkDetails), die "Präsentation" zaehlt',
   hA.talksPresented === 1 && hA.talkDetails.length === 1 && hA.talkDetails[0].thema === 'Brüche'
   && hB.talksPresented === 1 && hB.talkDetails.map(x => x.thema).join() === 'Plakat'
   && hC.talksListened === 1 && hC.talkDetails.length === 1, [hA, hB, hC]);
@@ -290,10 +291,12 @@ const gesendet = pfad => netz.filter(n => n.url === pfad && n.body).pop().body;
 
 await lauf('openTalkingSlotModal()'); await ruhe();
 const box = el('tslot-format-box').innerHTML;
-pruefe('P1 Anlegen: Haken "Anderes Format" aus, Felder versteckt, Grenzen des Fachs vorbelegt, Vorschlaege geladen',
+// Ein neues Format startet mit nur der buchenden Person (Wunsch 2026-12-03, Checkouts) - nicht
+// mehr mit den Grenzen des Fachs (hier 1-2 / 2-5).
+pruefe('P1 Anlegen: Haken "Anderes Format" aus, Felder versteckt, vorbelegt nur die buchende Person (1-1 / 0-0), Vorschlaege geladen',
   !el('tslot-format').checked && el('tslot-format-felder').style.display === 'none'
   && box.includes('✨ Anderes Format statt „Talk“ (z.B. Checkout)') && box.includes('Zählt für die Talk-Übersicht des Fachs')
-  && ['minv', 'maxv', 'minz', 'maxz'].map(k => wert('tslot-format-' + k)).join() === '1,2,2,5' && !el('tslot-format-zaehlt').checked
+  && ['minv', 'maxv', 'minz', 'maxz'].map(k => wert('tslot-format-' + k)).join() === '1,1,0,0' && !el('tslot-format-zaehlt').checked
   && el('tslot-format-liste').innerHTML === '<option value="Präsentation"></option><option value="Checkout"></option><option value="Check out"></option>',
   [box, el('tslot-format-liste').innerHTML]);
 el('tslot-datum').value = U[0]; el('tslot-uhrzeit').value = '08:45';

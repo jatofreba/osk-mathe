@@ -313,7 +313,10 @@ function dialog(me, calData, calClassmates) {
   // 10) Halbjahr: LZK je Fach
   // =======================================================================
   {
-    const detail = schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey) {');
+    // Seit 2026-12-03 waehlt "Anzeigen", welche Rubriken stehen: die echten Helfer gehoeren mit
+    // in den Schnitt (ohne Speicher gilt die Vorgabe - LZK an).
+    const helfer = html.slice(html.indexOf('const HJ_ANZEIGE_VORGABE'), html.indexOf('\n}\n', html.indexOf('function hjAnwahlHtml(')) + 2);
+    const detail = 'const hjNurEigene = () => false;\n' + helfer + schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey) {');
     const hj = '2627_1';
     const person = { id: 3, username: 'merle', byHalbjahr: { [hj]: {
       lzk: [{ lerntheke: 'kreise-und-zylinder', typ: 'Basis', status: 'bestanden', pokale: 2, datum: HEUTE, subjectId: 1, thema: '' },
@@ -329,8 +332,11 @@ function dialog(me, calData, calClassmates) {
     pruefe('H3 die Lernberatung hat keine LZK-Rubrik', !fn(person, 'lernberatung').includes('🔥 LZK'), '');
     const tabelle = html.slice(html.indexOf('const lzkDesFachs = (b, subj)'), html.indexOf("const headCols ="));
     pruefe('H4 die Tabelle zaehlt LZK je Fach', tabelle.includes('const fachLzk = lzkBestanden(b, subj);'), '');
+    // Seit 2026-12-03 haengt die Spalte an "Anzeigen" (anzeige.lzk); die Lernberatung hat ihren
+    // eigenen Kopf (nur Name + Teilgenommen).
     pruefe('H4b und zeigt die Spalte in jedem Fach ausser der Lernberatung',
-      html.includes("const headCols = (subj.nurZugewiesen ? '' : th('lzk', '🔥 LZK'))"), '');
+      html.includes("      + (anzeige.lzk ? th('lzk', '🔥 LZK') : '')")
+      && html.includes("          ? th('name', 'Name') + th('fabue', '✓ Teilgenommen')"), '');
   }
 
   // =======================================================================

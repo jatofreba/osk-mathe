@@ -21,6 +21,7 @@ const bau = (studenten, zaehlt = true) => {
     ${schneide('function fachKurs(')}
     ${schneide('function calDateStr(')}
     ${schneide('function hjDetailHtml(s, subjectKey) {')}
+    ${html.slice(html.indexOf('const HJ_ANZEIGE_VORGABE'), html.indexOf('\n}\n', html.indexOf('function hjAnwahlHtml(')) + 2)}
     return { renderHalbjahr, hjDetailHtml };`);
   return { api: f({ students: studenten }, el, zaehlt), el };
 };
