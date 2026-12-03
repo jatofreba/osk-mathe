@@ -24,7 +24,7 @@ from arbeitsstaende_data import (
     LZK_ERGEBNIS_TEXT, LZK_ERGEBNIS_SYMBOL,
     MatheTalk, TALK_ROLLEN_TEXT, TALK_STATUS_WERTE, TALK_STATUS_TEXT, TALK_EMOJIS, talk_ergebnis,
     lt_mathe_talks, lt_talks_uebernehmen, lt_talks_hochladen_liste, talk_hochgeladen,
-    talk_wartet, talks_je_halbjahr, talks_zusammenfassung,
+    talk_wartet, talks_je_halbjahr, talks_zusammenfassung, talk_titel, talk_zaehlt,
     hj_zusammenfassung, hj_zusammenfassung_text, hj_auswahl, hj_note_von, hj_note_setzen,
     verknuepfte_lzk_ids, lzk_zuordnungen, lzk_ziel_text, lzk_baustein_optionen, lzk_platz_optionen,
     lzk_platz_vorschlag, lzk_typ_platz, LzkFragen,
@@ -917,7 +917,7 @@ class TalkDialog(tk.Toplevel):
 
     def __init__(self, parent, talk: MatheTalk, person: str):
         super().__init__(parent)
-        self.title("Mathe-Talk bewerten")
+        self.title(f"{talk.format or 'Mathe-Talk'} bewerten")
         self.resizable(False, False)
         self.result = None
         self.transient(parent)
@@ -926,6 +926,10 @@ class TalkDialog(tk.Toplevel):
 
         info = (f"{person} · {TALK_ROLLEN_TEXT.get(talk.rolle, talk.rolle)}\n"
                 f"{fmt_datum(talk.datum)} {talk.uhrzeit}".strip())
+        if talk.format:
+            # Anderes Format statt "Talk" (2026-12-03): Bewertung wie beim Talk.
+            info = (f"{talk.format}" + ("" if talk_zaehlt(talk) else " · zählt nicht als Mathe-Talk")
+                    + "\n" + info)
         if talk.mit:
             info += f"\n{'bei' if talk.rolle == 'zugehoert' else 'mit'} {talk.mit}"
         ttk.Label(self, text=info, justify="left").grid(row=0, column=0, columnspan=2,
@@ -1044,7 +1048,7 @@ class TalkHochladenDialog(tk.Toplevel):
             return talk_bewertung_text(t)
 
         for i, (student, t, was, hier, online) in enumerate(auftraege):
-            talk = f"{fmt_datum(t.datum)} {t.thema} ({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)})"
+            talk = f"{fmt_datum(t.datum)} {talk_titel(t)} ({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)})"
             if was == "bewertung":
                 werte = (talk, "Bewertung", bew(online), bew(hier))
             else:
@@ -2938,7 +2942,8 @@ class App(tk.Tk):
                 elif talk_wartet(t):
                     tags.append("wartet")
                 self.talk_tabelle.insert(
-                    knoten, "end", iid=f"t:{pos}", text=t.thema or "Talk",
+                    knoten, "end", iid=f"t:{pos}",
+                    text=talk_titel(t) + ("" if talk_zaehlt(t) else " (zählt nicht)"),
                     values=(f"{fmt_datum(t.datum)} {t.uhrzeit}".strip(),
                             TALK_ROLLEN_TEXT.get(t.rolle, t.rolle), t.mit,
                             talk_bewertung_text(t) + (" · online nicht mehr da" if t.online_fehlt else ""),

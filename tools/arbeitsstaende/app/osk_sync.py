@@ -263,11 +263,13 @@ class AppClient:
         Zuhoerenden (dieselbe Liste wie in der Talk-Verwaltung der App).
 
         Ausgefallene Termine (Lernbegleitung krank, seit 2026-11-19) fehlen: sie zaehlen
-        in der App nirgends - das Tool behandelt sie deshalb wie online geloeschte. Ebenso
-        ein anderes Format statt "Talk", das nicht zaehlt (zaehlt false, seit 2026-12-03);
-        aeltere Server schicken das Feld nicht - dann zaehlt der Termin."""
+        in der App nirgends - das Tool behandelt sie deshalb wie online geloeschte.
+
+        Ein anderes Format statt "Talk" (bezeichnung, seit 2026-12-03) kommt mit, auch wenn
+        es nicht zaehlt (zaehlt false): das Tool fuehrt es in der HJ-Zusammenfassung getrennt
+        auf (Nutzerwunsch 2026-12-03, siehe lt_mathe_talks)."""
         return [t for t in (self._get("/api/admin/talking-slots?typ=talk&subject=mathe") or [])
-                if not t.get("ausfall") and t.get("zaehlt", True) is not False]
+                if not t.get("ausfall")]
 
     def talk_bewerten(self, rolle: str, online_id, status: str, flammen: int, emoji: str) -> None:
         """Bewertung eines Talks setzen. Das Emoji schreibt der Endpunkt nur, wenn es

@@ -1718,6 +1718,10 @@ class MatheTalk:
     uhrzeit: str = ""
     halbjahr: str = ""
     thema: str = ""
+    # Anderes Format statt "Talk" (2026-12-03): seine Bezeichnung (leer = Talk) und ob es
+    # fuer die Talk-Uebersicht des Fachs zaehlt. Beides kommt bei jedem Abruf vom Server.
+    format: str = ""
+    zaehlt: bool = True
     # Wer sonst vortraegt ("gehalten"/"mitvortrag") bzw. bei wem man
     # zugehoert hat ("zugehoert").
     mit: str = ""
@@ -1751,6 +1755,8 @@ def talk_als_dict(t: MatheTalk) -> dict:
         "thema": t.thema, "mit": t.mit, "status": t.status,
         "flammen": t.flammen or None, "emoji": t.emoji, "bemerkung": t.bemerkung,
         "online": t.online, "online_fehlt": t.online_fehlt or None,
+        # Ein gewoehnlicher Talk schreibt beides nicht - die Datei bleibt wie bisher.
+        "format": t.format, "zaehlt": None if t.zaehlt else False,
     })
 
 
@@ -1761,6 +1767,8 @@ def talk_aus_dict(d: dict) -> MatheTalk:
                   datum=_to_date(d.get("datum")), uhrzeit=d.get("uhrzeit") or "",
                   halbjahr=d.get("halbjahr") or "", thema=d.get("thema") or "",
                   mit=d.get("mit") or "", status=status,
+                  format=(d.get("format") or "").strip() if isinstance(d.get("format"), str) else "",
+                  zaehlt=d.get("zaehlt") is not False,
                   emoji=d.get("emoji") if d.get("emoji") in TALK_EMOJIS else "",
                   bemerkung=d.get("bemerkung") or "",
                   online=d.get("online") if isinstance(d.get("online"), dict) else None,
@@ -1777,7 +1785,11 @@ def _dabei(eintrag: dict) -> bool:
 
 def lt_mathe_talks(slots: list) -> dict:
     """Server-Antwort (/api/admin/talking-slots, Mathe-Talks) -> je Benutzername
-    die Liste seiner Talks (dicts in MatheTalk-Form, dazu "online")."""
+    die Liste seiner Talks (dicts in MatheTalk-Form, dazu "online").
+
+    Ein anderes Format statt "Talk" (2026-12-03) kommt mit seiner Bezeichnung und dem
+    Merkmal `zaehlt` - auch wenn es nicht zaehlt (Nutzerwunsch: in der HJ-Zusammenfassung
+    trotzdem aufnehmen). Aeltere Server schicken beides nicht: dann ein Talk, der zaehlt."""
     je_person = {}
 
     def dazu(name, **werte):
@@ -1798,7 +1810,9 @@ def lt_mathe_talks(slots: list) -> dict:
                          uhrzeit=slot.get("uhrzeit") or "",
                          halbjahr=(slot.get("halbjahr") or "").strip()
                          or (halbjahr_fuer_datum(datum) if datum else ""),
-                         thema=slot.get("thema") or "")
+                         thema=slot.get("thema") or "",
+                         format=(slot.get("bezeichnung") or "").strip(),
+                         zaehlt=slot.get("zaehlt") is not False)
         vortrag = slot.get("presenter_username") or ""
         mit_vortrag = [c for c in slot.get("coPresenters") or [] if _dabei(c)]
         mit_namen = [c.get("username") or "" for c in mit_vortrag]
@@ -1827,8 +1841,23 @@ def lt_mathe_talks(slots: list) -> dict:
     return je_person
 
 
+def talk_titel(t) -> str:
+    """Wie ein Talk in Listen heisst: sein Thema - bei einem anderen Format (2026-12-03) mit
+    dessen Bezeichnung davor ("Checkout: Thema")."""
+    thema = (t.thema or "").strip()
+    if t.format:
+        return f"{t.format}: {thema}" if thema else t.format
+    return thema or "Talk"
+
+
+def talk_zaehlt(t) -> bool:
+    """Zaehlt der Termin fuer die Talk-Uebersicht des Fachs? Nein nur bei einem anderen
+    Format, das die Lernbegleitung so angelegt hat (2026-12-03)."""
+    return t.zaehlt is not False
+
+
 def _talk_text(student, t) -> str:
-    return (f"{student.voller_name}: {_fmt_kurz(t.datum)} „{t.thema or 'Talk'}“ "
+    return (f"{student.voller_name}: {_fmt_kurz(t.datum)} „{talk_titel(t)}“ "
             f"({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)})")
 
 
@@ -1855,6 +1884,7 @@ def lt_talks_uebernehmen(student, eintraege: list) -> dict:
                 rolle=e["rolle"], online_id=e["online_id"], session_id=e["session_id"],
                 datum=e["datum"], uhrzeit=e["uhrzeit"], halbjahr=e["halbjahr"],
                 thema=e["thema"], mit=e["mit"], status=srv["status"],
+                format=e.get("format", ""), zaehlt=e.get("zaehlt", True),
                 flammen=srv["flammen"], emoji=srv["emoji"], online=dict(srv))
             student.talks.append(t)
             vorhanden[schluessel] = t
@@ -1862,6 +1892,7 @@ def lt_talks_uebernehmen(student, eintraege: list) -> dict:
             continue
         t.session_id, t.datum, t.uhrzeit = e["session_id"], e["datum"], e["uhrzeit"]
         t.halbjahr, t.mit, t.online_fehlt = e["halbjahr"], e["mit"], False
+        t.format, t.zaehlt = e.get("format", ""), e.get("zaehlt", True)
         # Dieselbe Einladung kann online die Rolle wechseln (erst Zuhoeren, dann
         # zum Mit-Vortrag eingeladen) -- und mit ihr die Flammen-Obergrenze.
         t.rolle = e["rolle"]
@@ -1950,6 +1981,17 @@ def talks_je_halbjahr(student) -> dict:
 
 
 def talks_zusammenfassung(talks: list) -> str:
+    """Summenzeile einer Talk-Liste. Gezaehlt werden nur Talks, die fuer das Fach zaehlen;
+    andere Formate, die nicht zaehlen (2026-12-03), stehen dahinter."""
+    zaehlen = [t for t in talks if talk_zaehlt(t)]
+    text = _talk_zahlen(zaehlen)
+    weitere = len(talks) - len(zaehlen)
+    if weitere:
+        text += f" · dazu {weitere}x anderes Format (zählt nicht)"
+    return text
+
+
+def _talk_zahlen(talks: list) -> str:
     geh = sum(1 for t in talks if t.rolle in ("gehalten", "mitvortrag"))
     zu = sum(1 for t in talks if t.rolle == "zugehoert")
     flammen = sum(t.flammen or 0 for t in talks if t.status == "erledigt")
@@ -2004,7 +2046,8 @@ def hj_zusammenfassung(student, hj: str) -> dict:
     Bausteine: die mit diesem Halbjahr (ohne die Talk-Textzeile -- die Talks
     stehen einzeln). LZK: nach dem Datum dem Halbjahr zugeordnet, undatierte
     nach dem Halbjahr ihres Bausteins. FB-Besuche und Talks nach Datum bzw.
-    Halbjahr.
+    Halbjahr. Andere Formate, die nicht als Talk zaehlen (2026-12-03), stehen getrennt
+    unter "formate" (Nutzerwunsch: trotzdem aufnehmen).
     """
     bausteine = [b for b in student.bausteine
                  if b.halbjahr == hj and not (b.name or "").startswith(LT_TALK_NAME)]
@@ -2030,8 +2073,10 @@ def hj_zusammenfassung(student, hj: str) -> dict:
         "bausteine": bausteine,
         "lzk": lzk,
         "fb_besuche": sorted(t for t in student.fb_besuche if halbjahr_fuer_datum(t) == hj),
-        "talks": sorted((t for t in student.talks if t.halbjahr == hj),
+        "talks": sorted((t for t in student.talks if t.halbjahr == hj and talk_zaehlt(t)),
                         key=lambda t: (t.datum or date.min, t.uhrzeit)),
+        "formate": sorted((t for t in student.talks if t.halbjahr == hj and not talk_zaehlt(t)),
+                          key=lambda t: (t.datum or date.min, t.uhrzeit)),
         "hj_note": hj_note_von(student, hj),
     }
 
@@ -2085,13 +2130,21 @@ def hj_zusammenfassung_text(student, z: dict) -> str:
 
     talks = z["talks"]
     zeilen.append(f"MATHE-TALKS: {talks_zusammenfassung(talks) if talks else 'keine'}")
-    for t in talks:
-        teil = f"• {_fmt_kurz(t.datum)} {t.thema or 'Talk'} ({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)})"
-        bew = TALK_STATUS_TEXT.get(t.status, t.status)
-        if t.status == "erledigt" and t.flammen:
-            bew += " " + "🔥" * t.flammen
-        zeilen.append(f"{teil}: {bew}")
+    zeilen += [_hj_talk_zeile(t) for t in talks]
+    formate = z.get("formate") or []
+    if formate:
+        # Nur wenn es welche gibt - sonst bleibt der Text wie bisher.
+        zeilen += ["", f"WEITERE FORMATE (zählen nicht als Mathe-Talk): {_talk_zahlen(formate)}"]
+        zeilen += [_hj_talk_zeile(t) for t in formate]
     return "\n".join(zeilen)
+
+
+def _hj_talk_zeile(t) -> str:
+    teil = f"• {_fmt_kurz(t.datum)} {talk_titel(t)} ({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)})"
+    bew = TALK_STATUS_TEXT.get(t.status, t.status)
+    if t.status == "erledigt" and t.flammen:
+        bew += " " + "🔥" * t.flammen
+    return f"{teil}: {bew}"
 
 
 def hj_auswahl(student) -> List[str]:
@@ -2607,11 +2660,12 @@ TALK_ROLLEN_FRIST = ("gehalten", "mitvortrag")
 
 def naechster_talk(student, heute: Optional[date] = None):
     """Der naechste eigene Talk (Vortrag oder Mit-Vortrag) ab heute, noch nicht bewertet -
-    oder None. Ausgefallene und online geloeschte (online_fehlt) zaehlen nicht."""
+    oder None. Ausgefallene und online geloeschte (online_fehlt) zaehlen nicht, ebenso
+    wenig ein anderes Format, das nicht als Talk zaehlt (2026-12-03)."""
     heute = heute or date.today()
     offen = [t for t in getattr(student, "talks", None) or []
              if t.rolle in TALK_ROLLEN_FRIST and t.datum and t.datum >= heute
-             and t.status == "ausstehend" and not t.online_fehlt]
+             and t.status == "ausstehend" and not t.online_fehlt and talk_zaehlt(t)]
     return min(offen, key=lambda t: (t.datum, t.uhrzeit or ""), default=None)
 
 
@@ -2971,7 +3025,8 @@ class Arbeitsstaende:
         talk = naechster_talk(student, heute)
         if talk:
             thema = (talk.thema or "").strip()
-            kandidaten.append((0, talk.datum, talk.datum, f"Talk: {thema}" if thema else "Talk"))
+            name = talk.format or "Talk"   # ein zaehlendes anderes Format heisst wie online
+            kandidaten.append((0, talk.datum, talk.datum, f"{name}: {thema}" if thema else name))
         if not kandidaten and isinstance(lzk_termin, str) and lzk_termin:
             return lzk_termin, baustein or "LZK"
         if not kandidaten:

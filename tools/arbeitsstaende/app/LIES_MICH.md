@@ -415,6 +415,13 @@ geändert und noch nicht hochgeladen ist, bleibt stehen. Haben sich beide Seiten
 verschieden geändert, bleibt der Stand hier und der Bericht nennt den Talk. Ein
 Talk, der online verschwunden ist, wird grau markiert, aber nicht gelöscht.
 
+**Andere Formate** (seit 2026-12-03): Hat die Lernbegleitung online statt „Talk“ ein
+anderes Format angelegt (z.B. „Checkout“), steht es hier mit seiner Bezeichnung
+(„Checkout: Thema“) und wird genauso bewertet und hochgeladen. Zählt es nicht für
+die Talk-Übersicht des Fachs, ist es mit „(zählt nicht)“ markiert: Es steht nicht in
+den Talk-Zahlen, ist keine „nächste Deadline“ und erscheint in der
+HJ-Zusammenfassung in einem eigenen Abschnitt „Weitere Formate“.
+
 Die Talks stehen nur in der Arbeitsdatei (.json), nicht im Excel-Export.
 
 ## Passwort und Offline-Arbeiten
