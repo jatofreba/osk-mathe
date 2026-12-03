@@ -51,7 +51,7 @@ const basis = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {
             + schneide('function invStatusText(iv) {') + schneide('function invStatusIcon(iv) {')
             + schneide('function lwBuchbar(s) {') + schneide('function lwPlaetzeFrei(s) {')
             + schneide('function lwFreiKlasse(s) {') + schneide('function lwStandText(s, sonst) {')
-            + schneide('function mwSelbstAustragbar(s) {')
+            + schneide('function mwSelbstAustragbar(s) {') + schneide('function mwEigen(s) {')
             + schneide('function mwState(s) {');
 
 const mach = (name, extra) =>

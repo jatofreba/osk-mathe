@@ -172,8 +172,10 @@ const woche = el('home-myweek').innerHTML;
 const serien = [...woche.matchAll(/<div class="mw-serie">[\s\S]*?<div class="mw-serie-kinder"/g)].map(m => m[0]);
 // Gebuendelt wird je Block des Rasters (wie bei allen Serien): Mo 11:00-11:30 und 11:30-12:15.
 const moA = serien.find(x => x.includes('11:00–11:30')), moB = serien.find(x => x.includes('11:30–12:15'));
+// Seit 2026-12-03 ist der Serienkopf fuer Schueler:innen kompakt: "2 frei" sichtbar, "2 × 15 Min" im Tooltip.
 pruefe('S1 Woche: freie Gruppenarbeiten gebuendelt ("2 × 15 Min", "3 × 15 Min", "👥 Gruppe") - die vergebene (10:45) nicht',
-  !!moA && !!moB && moA.includes('2 × 15 Min · <span class="lw-frei">2 frei') && moB.includes('3 × 15 Min · <span class="lw-frei">3 frei')
+  !!moA && !!moB && moA.includes('<span class="mw-chip-status lw-frei">2 frei</span>') && moA.includes('· 2 × 15 Min ·')
+  && moB.includes('<span class="mw-chip-status lw-frei">3 frei</span>') && moB.includes('· 3 × 15 Min ·')
   && [moA, moB].every(x => x.includes('<span class="lw-typ">👥 Gruppe</span>')) && !serien.some(x => x.includes('10:45–')), serien.map(x => x.slice(0, 200)));
 pruefe('S1b Gruppenarbeit und normales Fachbuero direkt hintereinander: zwei Buendel, nie eins',
   lauf(`lwSerien([{ subjectId: 1, typ: 'input', uhrzeit: '10:00', dauer: 15, gruppenarbeit: true },

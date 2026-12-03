@@ -117,13 +117,14 @@ const kopfAlle = h.match(/<div class="mw-sub">[\s\S]*?<\/div>/)[0].replace(/\s+/
 pruefe('U2 bei "Alle" stehen auch freie und fremde Angebote da', ids(h, 'data-mw').includes(frei1) && ids(h, 'data-mw').includes(fremdTalk), ids(h, 'data-mw'));
 lauf(`wocheAnsichtSetzen('schueler', 'meine')`); await ruhe();
 h = el('home-myweek').innerHTML;
-pruefe('U3 "Meine Termine": nur wo ada dabei ist (gebucht, eingeladen) - nicht abgesagt, nicht frei; gemerkt',
-  JSON.stringify(ids(h, 'data-mw')) === JSON.stringify([eigen, eingeladen].sort((a, b) => a - b)) && speicher.get('osk_woche_schueler') === 'meine', ids(h, 'data-mw'));
+// Seit 2026-12-03 auch alles, was ada noch buchen kann (Einzelheiten: t_woche_naechstes.mjs).
+pruefe('U3 "Meine Termine": wo ada dabei ist (gebucht, eingeladen) und was frei ist - nicht abgesagt, nicht vergeben; gemerkt',
+  JSON.stringify(ids(h, 'data-mw')) === JSON.stringify([eigen, eingeladen, frei1].sort((a, b) => a - b)) && speicher.get('osk_woche_schueler') === 'meine', ids(h, 'data-mw'));
 pruefe('U4 ... Veranstaltung bleibt, Zahlen oben unveraendert', h.includes('Forumstheater')
   && h.match(/<div class="mw-sub">[\s\S]*?<\/div>/)[0].replace(/\s+/g, ' ') === kopfAlle, [kopfAlle]);
 h = await zeigeS(1);
-pruefe('U5 Woche ohne eigene Termine: Hinweis statt leerem Raster', h.includes('Diese Woche hast du noch keine Termine – „Alle Angebote“ zeigt, was frei ist.')
-  && !h.includes('lw-grid') && !h.includes('In dieser Woche sind noch keine Termine angelegt.'));
+pruefe('U5 Woche ohne eigene Termine: das freie Angebot steht da, kein Hinweis (der leere Fall: t_woche_naechstes M5)',
+  h.includes('lw-grid') && ids(h, 'data-mw').length === 1 && !h.includes('Diese Woche hast du keine Termine') && !h.includes('In dieser Woche sind noch keine Termine angelegt.'));
 speicherKaputt = true;
 h = await zeigeS(0);
 speicherKaputt = false;

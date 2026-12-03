@@ -3358,6 +3358,16 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
     if (gaNeu && v0 && (v0.typ !== 'input' || v0.nurZugewiesen))
       return res.status(400).json({ error: 'Gruppenarbeit gibt es nur beim Fachbüro.' });
     const gruppenarbeit = gaNeu === null ? !!(v0 && v0.gruppenarbeit) : gaNeu;
+    // Fachbuero (Raum) einer Gruppenarbeit umstellen (2026-12-03): sie ist an kein Fach gebunden.
+    // Nur mitgeschickt aendert es sich; Ziel ist ein Fachbuero, das man bucht.
+    let fachNeu = null;
+    if (req.body.subjectId != null) {
+      if (!gruppenarbeit || !v0 || v0.typ !== 'input')
+        return res.status(400).json({ error: 'Das Fachbüro lässt sich nur bei einer Gruppenarbeit umstellen.' });
+      const f = await pool.query('SELECT id FROM subjects WHERE id=$1 AND NOT nur_zugewiesen', [parseInt(req.body.subjectId) || 0]);
+      if (!f.rows.length) return res.status(400).json({ error: 'Dieses Fachbüro gibt es nicht.' });
+      fachNeu = f.rows[0].id;
+    }
     // Anderes Format (2026-12-03): nur wenn mitgeschickt (null = wieder Talk) und nur an Talks.
     // Flammen und Bewertungen bleiben gespeichert - ob sie zaehlen, entscheidet `zaehlt` beim Lesen.
     const fmt = talkFormatLesen(req.body.format);
@@ -3401,12 +3411,13 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
               min_vortragende = CASE WHEN $11::boolean THEN $14::int ELSE min_vortragende END,
               max_vortragende = CASE WHEN $11::boolean THEN $15::int ELSE max_vortragende END,
               min_zuhoerende = CASE WHEN $11::boolean THEN $16::int ELSE min_zuhoerende END,
-              max_zuhoerende = CASE WHEN $11::boolean THEN $17::int ELSE max_zuhoerende END
+              max_zuhoerende = CASE WHEN $11::boolean THEN $17::int ELSE max_zuhoerende END,
+              subject_id = COALESCE($18::int, subject_id)
        WHERE id=$6 AND klasse=$7 RETURNING id`,
       [datum, uhrzeit || '', ort || '', halbjahr || '', slotDauer, req.params.id, req.session.klasse,
        thema !== undefined, (thema || '').trim(), gruppenarbeit,
        !!format, format ? format.bezeichnung : null, format ? format.zaehlt : true,
-       format ? format.minV : null, format ? format.maxV : null, format ? format.minZ : null, format ? format.maxZ : null]
+       format ? format.minV : null, format ? format.maxV : null, format ? format.minZ : null, format ? format.maxZ : null, fachNeu]
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     // Ein nachträglich geändertes Fachbüro-Thema muss auch in einer schon angelegten Session

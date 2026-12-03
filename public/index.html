@@ -486,6 +486,22 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
   border:1px dashed var(--md-outline-variant);background:var(--md-surface);cursor:pointer;}
 .mw-nm-kinder{display:flex;flex-direction:column;gap:3px;}
 .mw-nm-kinder[hidden]{display:none;}
+/* Kompakte Kacheln fuer Angebote, die nicht die eigenen sind (2026-12-03): Zeit und Stand in einer
+   Zeile, ein Thema einzeilig darunter. Ort und Lernbegleitung stehen nach dem Antippen in der Leiste. */
+.lw-chip.mw-leise{padding:3px 7px;}
+.mw-leise-stand{font-weight:600;}
+.mw-leise-thema{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;}
+/* "Als Nächstes" (Schueler:innen) und "Zu erledigen" (Lernbegleitung), 2026-12-03: eine ruhige
+   Zeile unter dem Kopf der Woche. Einladungen gelb wie die Einladungs-Kacheln. */
+.mw-naechstes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 12px;font-size:12.5px;}
+.mw-naechstes-label{font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--md-on-surface-variant);}
+.mw-naechstes-termin{border:1px solid var(--md-outline-variant);border-left:4px solid var(--md-outline-variant);background:var(--md-surface);
+  color:var(--md-on-surface);border-radius:8px;padding:5px 12px;font:inherit;font-weight:600;cursor:pointer;text-align:left;}
+.mw-naechstes-termin:hover,.aw-todo-knopf:hover{background:var(--md-surface-container-low);}
+.mw-naechstes-leer{color:var(--md-on-surface-variant);}
+.mw-naechstes-einl{border:1px solid #ca8a04;background:#fef9c3;color:#854d0e;border-radius:999px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+.aw-todo-knopf{border:1px solid var(--md-outline-variant);background:var(--md-surface);color:var(--md-on-surface);border-radius:999px;
+  padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
 /* Nicht die laufende Woche: der Kasten sieht anders aus, damit niemand aus
    Versehen in der falschen Woche bucht. Das Datum allein wird ueberlesen. */
 .mw-panel.mw-andere-woche{border:2px solid #c084fc;background:#faf5ff;}
@@ -1895,6 +1911,10 @@ textarea.form-input{
         <input type="checkbox" id="tsedit-gruppe" onchange="tseditGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, eine Gruppe
       </label>
       <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme. Wer schon eingetragen ist, bleibt dabei.</div>
+      <div id="tsedit-fachbuero-feld" style="display:none;margin-top:8px;">
+        <label class="form-label" for="tsedit-fachbuero">Fachbüro (Raum)</label>
+        <select class="form-input" id="tsedit-fachbuero" onchange="tseditFachbueroGewaehlt()"></select>
+      </div>
     </div>
     <div id="tsedit-format-box"></div>
     <div class="form-group" id="tsedit-thema-group">
@@ -2824,6 +2844,19 @@ function lwPlaetzeFrei(s) {
   if (s.ausfall || s.typ !== 'input' || !s.booked || s.geschlossen || s.gruppenarbeit || slotVorbei(s)) return false;
   return !(subjectById(s.subjectId) || {}).nurZugewiesen;
 }
+// Eigener Termin: man haelt ihn oder ist eingeladen/angemeldet (nicht abgesagt).
+function mwEigen(s) {
+  return !!(s.mineAsPresenter || (s.mineAsListener && s.myInvitationStatus !== 'abgelehnt'));
+}
+// "Meine Termine" (2026-12-03, Nutzerwunsch): die eigenen und alles, was man noch buchen kann oder
+// wo man mitmachen kann. Termine, die die Lernbegleitung vergibt (Lernberatung & Co.), bucht man
+// nicht selbst. Braucht _conflict aus loadMyWeek() - nicht Moegliches faellt so heraus.
+function mwFuerMich(s) {
+  if (mwEigen(s)) return true;
+  const st = mwState(s);
+  if (st === 'free') return lwBuchbar(s) && !(subjectById(s.subjectId) || {}).nurZugewiesen;
+  return st === 'taken' && lwPlaetzeFrei(s);
+}
 // Eigene Fachbuero-Teilnahme, die man selbst zuruecknehmen kann (2026-10-04: Mitmachen braucht
 // keine Zusage mehr): mitgemacht oder mitgebracht - nicht selbst gebucht, nicht von der
 // Lernbegleitung eingeteilt -, und der Termin ist noch nicht vorbei.
@@ -3370,11 +3403,22 @@ function mwChip(s) {
   // Ein fremd gebuchtes Fachbuero, bei dem man mitmachen kann, ist gruen.
   const freiKlasse = (state === 'free' || state === 'taken') ? ' ' + lwFreiKlasse(s)
     : ['zu', 'conflict', 'ausfall'].includes(state) ? ' ist-vergeben' + (state === 'ausfall' ? ' ist-ausfall' : '') : '';
-  return `<div class="lw-chip mw-${state}${freiKlasse}"${chipStyle} ${desc}
+  const attr = `${desc}
     data-mw="${s.id}" role="button" tabindex="0" onclick="mwSelect(${s.id})"
-    onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSelect(${s.id});}">
-    <div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
-    <div class="lw-chip-meta"><span class="mw-chip-status${state === 'free' || state === 'taken' ? ' lw-frei' : ''}" style="color:${state === 'mine' ? color : ''};">${label}</span>${thema}</div>
+    onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSelect(${s.id});}"`;
+  const status = `<span class="mw-chip-status${state === 'free' || state === 'taken' ? ' lw-frei' : ''}" style="color:${state === 'mine' ? color : ''};">${label}</span>`;
+  // Angebote, die nicht die eigenen sind, stehen seit 2026-12-03 kompakt da (Nutzerwunsch): Zeit und
+  // Stand in einer Zeile, ein Thema darunter - Ort und Lernbegleitung nach dem Antippen (und im
+  // Tooltip). So fallen die eigenen Termine auf.
+  const leise = !mwEigen(s);
+  const zeit = `<div class="lw-chip-time" style="color:${neutral ? 'var(--md-on-surface-variant)' : 'var(--md-on-surface)'};">${badge}${icon}${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}${leise ? `<span class="mw-leise-stand">· ${status}</span>` : ''}</div>`;
+  if (leise) return `<div class="lw-chip mw-leise mw-${state}${freiKlasse}"${chipStyle} ${attr}>
+    ${zeit}
+    ${themaText ? `<div class="lw-chip-meta mw-leise-thema">„${escHtml(themaText)}“</div>` : ''}
+  </div>`;
+  return `<div class="lw-chip mw-${state}${freiKlasse}"${chipStyle} ${attr}>
+    ${zeit}
+    <div class="lw-chip-meta">${status}${thema}</div>
     ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
   </div>`;
 }
@@ -3464,15 +3508,20 @@ function lwSerieChip(g, opt) {
     themaText ? 'Thema: ' + themaText : '', 'antippen zeigt die einzelnen Termine']
     .filter(Boolean).join(' · ');
   const desc = `title="${escHtml(full)}" aria-label="${escHtml(full)}"`;
+  // Kompakt (Schueler:innen-Woche, 2026-12-03): Zeit und Stand in einer Zeile, ein Thema darunter.
+  const inhalt = opt.leise
+    ? `${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}<span class="mw-leise-stand">· <span class="mw-chip-status lw-frei">${stand}</span><span class="mw-serie-pfeil">▸</span></span></div>
+      ${themaText ? `<div class="lw-chip-meta mw-leise-thema">„${escHtml(themaText)}“</div>` : ''}`
+    : `${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
+      <div class="lw-chip-meta"><span class="mw-chip-status">${anzahl} · <span class="lw-frei">${stand}</span></span>${thema}<span class="mw-serie-pfeil">▸</span></div>
+      ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}`;
   return `<div class="mw-serie">
-    <div class="lw-chip mw-serie-kopf ${frei || plaetze ? 'ist-frei' : 'ist-vergeben'}" style="border-left-color:${color};color:${color};" ${desc}
+    <div class="lw-chip mw-serie-kopf${opt.leise ? ' mw-leise' : ''} ${frei || plaetze ? 'ist-frei' : 'ist-vergeben'}" style="border-left-color:${color};color:${color};" ${desc}
       role="button" tabindex="0" aria-expanded="false" onclick="mwSerieToggle(this)"
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSerieToggle(this);}">
       <div class="lw-chip-time" style="color:var(--md-on-surface);">
         ${lwBadge(s.typ, subjLetter, color)}
-        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
-      <div class="lw-chip-meta"><span class="mw-chip-status">${anzahl} · <span class="lw-frei">${stand}</span></span>${thema}<span class="mw-serie-pfeil">▸</span></div>
-      ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}
+        <span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${inhalt}
     </div>
     <div class="mw-serie-kinder" hidden>${g.slots.map(kindChip).join('')}</div>
   </div>`;
@@ -3485,7 +3534,7 @@ function mwZelleHtml(liste) {
   const buendelbar = (s) => ['free', 'taken'].includes(mwState(s));
   const nicht = (liste || []).filter(s => mwState(s) === 'conflict');
   return lwSerien((liste || []).filter(s => mwState(s) !== 'conflict'), buendelbar)
-    .map(g => g.slots.length > 1 ? lwSerieChip(g, { kind: mwChip }) : mwChip(g.slots[0])).join('')
+    .map(g => g.slots.length > 1 ? lwSerieChip(g, { kind: mwChip, leise: true }) : mwChip(g.slots[0])).join('')
     + (nicht.length ? mwNichtMoeglich(nicht) : '');
 }
 function mwNichtMoeglich(liste) {
@@ -4523,6 +4572,7 @@ document.addEventListener('fullscreenchange', () => {
 // (Thema eintippen, Einladung beantworten), fuehrt weiterhin in den Kalender.
 let _mwSlots = [];
 let _mwPicked = null;
+let _mwAlle = [];      // alle Termine aus /api/calendar - fuer "Als Nächstes" ueber die Woche hinaus
 
 function mwApplyPick() {
   document.querySelectorAll('#home-myweek [data-mw]').forEach(el => {
@@ -4702,6 +4752,60 @@ function awWocheHeute() {
   renderAdminWeek();
 }
 
+// "Als Nächstes" (2026-12-03): der naechste eigene Termin oder die naechste eigene LZK, egal in welcher
+// Woche. Ein Termin zaehlt, bis er zu Ende ist; ausgefallene nicht.
+function mwNaechstes(slots, lzk, jetzt) {
+  const heute = calDateStr(jetzt);
+  const minJetzt = jetzt.getHours() * 60 + jetzt.getMinutes();
+  const kommt = s => s.datum > heute || (s.datum === heute
+    && (lwMin(s.uhrzeit) ?? 0) + (parseInt(s.dauer, 10) || 45) > minJetzt);
+  const termine = (slots || []).filter(s => mwState(s) === 'mine' && kommt(s))
+    .map(s => ({ art: 'slot', datum: s.datum, zeit: s.uhrzeit || '', s }));
+  const lzks = (lzk || []).filter(l => !l.anfrage && l.status === 'ausstehend' && l.datumIso && l.datumIso >= heute)
+    .map(l => ({ art: 'lzk', datum: l.datumIso, zeit: '', l }));
+  return [...termine, ...lzks].sort((a, b) => (a.datum + a.zeit).localeCompare(b.datum + b.zeit))[0] || null;
+}
+function mwTagWort(iso, jetzt) {
+  const morgen = new Date(jetzt); morgen.setDate(morgen.getDate() + 1);
+  if (iso === calDateStr(jetzt)) return 'Heute';
+  if (iso === calDateStr(morgen)) return 'Morgen';
+  return lwFmtDay(iso);
+}
+// Offene Einladungen (noch nicht beantwortet) zu Terminen, die noch kommen.
+function mwOffeneEinladungen(slots) {
+  return (slots || []).filter(s => s.mineAsListener && s.myInvitationStatus === 'eingeladen' && !s.ausfall && !slotVorbei(s));
+}
+function mwNaechstesHtml(slots, lzk) {
+  const jetzt = new Date();
+  const n = mwNaechstes(slots, lzk, jetzt);
+  const einl = mwOffeneEinladungen(slots);
+  if (!n && !einl.length) return '';
+  let termin = '<span class="mw-naechstes-leer">noch nichts gebucht</span>';
+  if (n && n.art === 'slot') {
+    const s = n.s, subj = subjectById(s.subjectId);
+    const thema = (s.booked ? s.thema : s.slotThema) || '';
+    const text = [mwTagWort(s.datum, jetzt) + (s.uhrzeit ? ' ' + s.uhrzeit : ''),
+      lwTerminName(s, subj) + (thema ? ` „${thema}“` : ''), s.ort].filter(Boolean).join(' · ');
+    termin = `<button type="button" class="mw-naechstes-termin" style="border-left-color:${subj.color || '#94a3b8'};" onclick="mwZeigeTermin(${s.id})">${escHtml(text)}</button>`;
+  } else if (n) {
+    const l = n.l, subj = subjectById(l.subjectId);
+    termin = `<button type="button" class="mw-naechstes-termin" style="border-left-color:${subj.color || '#94a3b8'};" onclick="mwLzkZumKalender('${l.datumIso}')">${escHtml(mwTagWort(l.datumIso, jetzt) + ' · 📝 ' + subj.name + '-LZK · ' + lzkTitel(l))}</button>`;
+  }
+  const knopf = einl.length ? `<button type="button" class="mw-naechstes-einl" onclick="showView('calendar')">✉ ${einl.length} ${einl.length === 1 ? 'Einladung' : 'Einladungen'} offen</button>` : '';
+  return `<div class="mw-naechstes"><span class="mw-naechstes-label">Als Nächstes</span>${termin}${knopf}</div>`;
+}
+// Springt in die Woche des Termins und waehlt ihn aus - die Leiste darunter sagt, was damit geht.
+async function mwZeigeTermin(id) {
+  const s = _mwAlle.find(x => x.id === id);
+  if (!s) return;
+  const d = new Date(s.datum + 'T00:00:00');
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  _mwWoche = Math.max(0, Math.round((d - lwMonday()) / (7 * 864e5)));
+  _mwPicked = id;
+  await loadMyWeek();
+  barInsBlickfeld('mw-actionbar');
+}
+
 async function loadMyWeek() {
   const el = document.getElementById('home-myweek');
   if (!el) return;
@@ -4764,12 +4868,12 @@ async function loadMyWeek() {
   const visible = weekSlots;
   // Fuer die Aktionsleiste: sie arbeitet mit der Termin-ID aus der angetippten Kachel.
   _mwSlots = visible;
-  // "Meine Termine": nur wo man selbst steht (gebucht, eingeladen, angefragt - auch ausgefallen);
-  // Veranstaltungen und LZK bleiben. Die Zahlen oben zaehlen weiter alles.
+  // "Meine Termine": wo man selbst steht (gebucht, eingeladen, angefragt - auch ausgefallen) und seit
+  // 2026-12-03 alles, was man noch buchen kann (mwFuerMich). Veranstaltungen und LZK bleiben, die
+  // Zahlen oben zaehlen weiter alles.
   const ansicht = wocheAnsicht('schueler');
-  const imRaster = ansicht === 'meine'
-    ? visible.filter(s => s.mineAsPresenter || (s.mineAsListener && s.myInvitationStatus !== 'abgelehnt'))
-    : visible;
+  const imRaster = ansicht === 'meine' ? visible.filter(mwFuerMich) : visible;
+  _mwAlle = data.slots || [];
 
   const cells = LW_BLOCKS.map(() => LW_DAY_NAMES.map(() => []));
   const extras = [];
@@ -4846,10 +4950,11 @@ async function loadMyWeek() {
         <button class="mw-serie-knopf" type="button" onclick="openLzkEintragModal()">📝 LZK anfragen</button>
       </div>
     </div>
+    ${mwNaechstesHtml(data.slots, data.lzk)}
     ${ausfallHinweis}
     ${nachbuchenHinweis}
     ${(ansicht === 'meine' && weekSlots.length && !imRaster.length)
-      ? '<div class="lw-empty">Diese Woche hast du noch keine Termine – „Alle Angebote“ zeigt, was frei ist.</div>' : ''}
+      ? '<div class="lw-empty">Diese Woche hast du keine Termine, und frei ist auch nichts mehr – „Alle Angebote“ zeigt alles.</div>' : ''}
     ${(imRaster.length || weekLzk.length || vr.woche.length)
       ? `<div class="lw-grid-wrap"><div class="lw-grid">${headRow}${lzkZeile}${blockRows}</div></div>`
       : weekSlots.length ? '' : '<div class="lw-empty">In dieser Woche sind noch keine Termine angelegt.</div>'}
@@ -4865,7 +4970,8 @@ async function loadMyWeek() {
       ${weekLzk.length ? '<span>📝 LZK – ganztägig, antippen öffnet den Tag im Kalender</span>' : ''}
       <span>Termin antippen, dann erscheint unten, was damit geht.</span>
       <span>Kacheln wie „6 × 15 Min" fassen aufeinanderfolgende Termine zusammen – antippen zeigt sie einzeln.</span>
-      <span>„Meine Termine“ zeigt nur, wo du dabei bist – „Alle Angebote“ auch, was frei ist.</span>`)}
+      <span>„Meine Termine“ zeigt, wo du dabei bist und was du noch buchen kannst – „Alle Angebote“ auch Vergebenes und was nicht geht.</span>
+      <span>Kleine Kacheln = Angebote; Ort und Lernbegleitung stehen nach dem Antippen unten.</span>`)}
     <div class="mw-bar" id="mw-actionbar"></div>
     ${extrasHtml}
   </div>`;
@@ -8963,6 +9069,44 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') awSchnellZu(); });
 window.addEventListener('scroll', () => awSchnellZu(), true);
 
+// "Zu erledigen" (2026-12-03) ueber der Admin-Woche: was auf die Lernbegleitung wartet - gezaehlt wie
+// in den Listen, zu denen die Knoepfe springen: "Noch zu bewerten" im Talks-Reiter (Standard-Fach),
+// LZK-Anfragen unter der Woche und "Zu bewerten" im LZK-Reiter (Standard-Fach, sonst alle).
+function awZuErledigen(heute) {
+  const fachTalks = subjectsMeta.find(x => x.key === defaultSubjectKey());
+  const talks = fachTalks ? talksZuBewerten((calData.slots || [])
+    .filter(s => s.typ === 'talk' && s.subjectId === fachTalks.id)
+    .map(s => ({ ...s, presenter_username: s.presenterUsername, datum: s.datum + 'T00:00:00' })), heute).length : 0;
+  const lzkAnfragen = (calData.lzk || []).filter(l => l.anfrage === 'offen'
+    && (me.defaultSubjectId == null || l.subjectId === me.defaultSubjectId)).length;
+  const lzkFach = lzkFaecher().some(x => x.id === me.defaultSubjectId) ? me.defaultSubjectId : null;
+  const heuteIso = calDateStr(heute);
+  const lzkBewerten = (calData.lzk || []).filter(l => !l.anfrage && l.status === 'ausstehend'
+    && l.datumIso && l.datumIso <= heuteIso && (lzkFach == null || l.subjectId === lzkFach)).length;
+  return { talks, lzkAnfragen, lzkBewerten };
+}
+function awZuErledigenHtml() {
+  const z = awZuErledigen(new Date());
+  const teile = [];
+  if (z.talks) teile.push(`<button type="button" class="aw-todo-knopf" onclick="showSubjectTalking(defaultSubjectKey())">✍️ ${z.talks} ${z.talks === 1 ? 'Talk' : 'Talks'} bewerten</button>`);
+  if (z.lzkAnfragen) teile.push(`<button type="button" class="aw-todo-knopf" onclick="awZuLzkAnfragen()">📝 ${z.lzkAnfragen} ${z.lzkAnfragen === 1 ? 'LZK-Anfrage' : 'LZK-Anfragen'}</button>`);
+  if (z.lzkBewerten) teile.push(`<button type="button" class="aw-todo-knopf" onclick="awZuLzkBewerten()">✍️ ${z.lzkBewerten} LZK bewerten</button>`);
+  if (!teile.length) return '';
+  return `<div class="mw-naechstes aw-todo"><span class="mw-naechstes-label">Zu erledigen</span>${teile.join('')}</div>`;
+}
+// Die LZK-Anfragen stehen gleich unter der Woche (cal-invites).
+function awZuLzkAnfragen() {
+  const el = document.getElementById('cal-invites');
+  if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+// Der LZK-Reiter oeffnet mit dem Standard-Fach (lzkUeOeffnen); eine alte Suche wuerde die Liste kuerzen.
+function awZuLzkBewerten() {
+  _lzkUeSuche = '';
+  const f = document.getElementById('lzk-ue-suche');
+  if (f) f.value = '';
+  showView('lzk');
+}
+
 function renderAdminWeek() {
   const el = document.getElementById('cal-adminweek');
   if (!el) return;
@@ -9045,6 +9189,7 @@ function renderAdminWeek() {
         <button class="mw-book-btn" onclick="openInputSlotModal()">+ FaBü-Termin</button>
       </div>
     </div>
+    ${awZuErledigenHtml()}
     ${(ansicht === 'meine' && weekSlots.length && !imRaster.length)
       ? '<div class="mw-ansicht-hinweis lw-empty">Diese Woche hast du keine eigenen Termine – „Alle Termine“ zeigt die der anderen.</div>' : ''}
     <div class="lw-grid-wrap"><div class="lw-grid">${headRow}${blockRows}</div></div>
@@ -9939,6 +10084,12 @@ function openTalkingSlotEditModal(id, source) {
   const gruppeMoeglich = s.typ === 'input' && !(subj && subj.nurZugewiesen);
   document.getElementById('tsedit-gruppe-zeile').style.display = gruppeMoeglich ? '' : 'none';
   document.getElementById('tsedit-gruppe').checked = gruppeMoeglich && !!s.gruppenarbeit;
+  // Fachbuero (Raum) einer Gruppenarbeit (2026-12-03): nur Fachbueros, die man bucht.
+  const fbSel = document.getElementById('tsedit-fachbuero');
+  fbSel.innerHTML = (subjectsMeta || []).filter(x => !x.nurZugewiesen)
+    .map(x => `<option value="${x.id}">${escHtml(x.name)}-Fachbüro</option>`).join('');
+  fbSel.value = String(s.subjectId);
+  _tseditFachbuero = s.subjectId;
   tseditGruppeUmschalten();
   // Anderes Format statt "Talk" (2026-12-03) - nur an Talks.
   _talkingEditIstTalk = s.typ !== 'input';
@@ -9952,6 +10103,18 @@ function openTalkingSlotEditModal(id, source) {
 function tseditGruppeUmschalten() {
   const an = document.getElementById('tsedit-gruppe').checked;
   document.getElementById('tsedit-thema-group').style.display = (an && !_talkingEditSessionId) ? 'none' : '';
+  document.getElementById('tsedit-fachbuero-feld').style.display = an ? '' : 'none';
+}
+// Anderes Fachbuero gewaehlt: der Ort zieht mit, solange er noch der Standard-Ort des bisherigen ist.
+let _tseditFachbuero = null;
+function tseditFachbueroGewaehlt() {
+  const neu = parseInt(document.getElementById('tsedit-fachbuero').value);
+  const ortFeld = document.getElementById('tsedit-ort');
+  const ortJetzt = ortFeld.value.trim();
+  const altOrt = String((subjectById(_tseditFachbuero) || {}).defaultOrt || '').trim();
+  const neuOrt = String((subjectById(neu) || {}).defaultOrt || '').trim();
+  if (neuOrt && (!ortJetzt || ortJetzt === altOrt)) ortFeld.value = neuOrt;
+  _tseditFachbuero = neu;
 }
 
 async function submitTalkingSlotEdit() {
@@ -9972,6 +10135,8 @@ async function submitTalkingSlotEdit() {
   const gruppe = document.getElementById('tsedit-gruppe-zeile').style.display !== 'none'
     ? document.getElementById('tsedit-gruppe').checked : undefined;
   if (gruppe !== undefined) slotBody.gruppenarbeit = gruppe;
+  // Das Fachbuero (der Raum) nur bei einer Gruppenarbeit - sonst bleibt das Fach, wie es ist.
+  if (gruppe) slotBody.subjectId = parseInt(document.getElementById('tsedit-fachbuero').value);
   if (!_talkingEditSessionId && !gruppe) slotBody.thema = thema;
   // Format nur am Talk - null macht daraus wieder einen normalen Talk.
   if (_talkingEditIstTalk) {
