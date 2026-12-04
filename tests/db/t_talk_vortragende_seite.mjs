@@ -165,9 +165,9 @@ pruefe('C3 im Talks-Reiter bei den Einladungen: "Von: dan & gil"', html('talking
 await als('lb');
 await lauf('loadTalkingAdmin()'); await ruhe();
 // Seit 2026-10-14 je Person eine Zeile (vorher "dan & gil" mit einem Knopf, der nur dan bewertete).
-const gilZeile = () => { const h = html('talking-admin'); const a = h.indexOf('🎤 gil</span>'); return a === -1 ? '' : h.slice(a, h.indexOf('</button>', a)); };
+const gilZeile = () => { const h = html('talking-admin'); const a0 = h.indexOf('>gil</button></span>'), a = a0 === -1 ? -1 : a0 + 20; return a === -1 ? '' : h.slice(a, h.indexOf('</button>', a)); };
 pruefe('D1 Terminkarte: dan und gil je mit eigener Zeile - gils Zeile bewertet gils Vortrag',
-  html('talking-admin').includes('🎤 dan</span>') && html('talking-admin').includes('🎤 gil</span>')
+  /🎤 <button[^>]*>dan<\/button><\/span>/.test(html('talking-admin')) && /🎤 <button[^>]*>gil<\/button><\/span>/.test(html('talking-admin'))
   && gilZeile().includes(`openTalkingRateModal('mitvortrag', ${gilE.id}, 4,`), html('talking-admin'));
 lauf(`openTalkingRateModal('mitvortrag', ${gilE.id}, 4, 0, null, 'ausstehend')`);
 pruefe('D2 das Bewerten-Fenster ist das fuer einen Vortrag (bis 4 Flammen)',

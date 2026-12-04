@@ -27,7 +27,7 @@ const STUBS = `
 `;
 const LZK_HELFER = ['function calDateStr(d) {', 'function calLzkZeigen(l) {', 'function lzkTitel(l) {',
   'function lzkErgebnisPill(l) {', 'function calLzkChip(lzks, isAdminView) {',
-  'function lzkBewertenKnoepfe(l) {', 'function calLzkZeile(l, isAdmin) {'].map(schneide).join('\n');
+  'function lzkBewertenKnoepfe(l) {', 'function personKnopf(userId, name, fachKey, fett) {', 'function calLzkZeile(l, isAdmin) {'].map(schneide).join('\n');
 
 const lzk = z => Object.assign({ id: 1, userId: 3, username: 'merle', subjectId: 3, datumIso: HEUTE,
   lerntheke: null, typ: 'LZK', thema: 'Erörterung', status: 'ausstehend', pokale: 0, anfrage: null, herkunft: 'selbst' }, z);
@@ -86,7 +86,8 @@ const LB_OHNE = { role: 'admin', userId: 7, defaultSubjectId: null };
   const zeile = me => baueMit(me, '', 'calLzkZeile');
   // Lernbegleitung
   const heute = zeile(LB)(lzk({ id: 9 }), true);
-  pruefe('D1 die Lernbegleitung sieht, WER die LZK schreibt', heute.includes('<strong>merle</strong>'), heute);
+  // Seit 2026-12-04 oeffnet der Name das Personen-Fenster.
+  pruefe('D1 die Lernbegleitung sieht, WER die LZK schreibt', heute.includes('>merle</button>') && heute.includes('personOeffnen(3'), heute);
   pruefe('D1b und kann am Termintag bewerten', heute.includes('lzkBewerten(9, 3)') && heute.includes('lzkBewerten(9, -1)'), heute);
   const zukunft = zeile(LB)(lzk({ id: 9, datumIso: tag(3) }), true);
   pruefe('D1c vor dem Termintag noch nicht', !zukunft.includes('lzkBewerten'), zukunft);
@@ -316,7 +317,7 @@ function dialog(me, calData, calClassmates) {
     // Seit 2026-12-03 waehlt "Anzeigen", welche Rubriken stehen: die echten Helfer gehoeren mit
     // in den Schnitt (ohne Speicher gilt die Vorgabe - LZK an).
     const helfer = html.slice(html.indexOf('const HJ_ANZEIGE_VORGABE'), html.indexOf('\n}\n', html.indexOf('function hjAnwahlHtml(')) + 2);
-    const detail = 'const hjNurEigene = () => false;\n' + helfer + schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey) {');
+    const detail = 'const hjNurEigene = () => false;\n' + helfer + schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey, opt = {}) {');
     const hj = '2627_1';
     const person = { id: 3, username: 'merle', byHalbjahr: { [hj]: {
       lzk: [{ lerntheke: 'kreise-und-zylinder', typ: 'Basis', status: 'bestanden', pokale: 2, datum: HEUTE, subjectId: 1, thema: '' },

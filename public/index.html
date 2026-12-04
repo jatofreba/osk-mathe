@@ -423,6 +423,27 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 /* Aufklappbare Rubriken in der Halbjahr-Auswertung. Das Standard-Dreieck des Browsers
    sitzt je nach System woanders, deshalb ein eigenes vor der Überschrift. */
 .hj-rubrik{margin:8px 0 2px;}
+/* Personen-Fenster (2026-12-04): Halbjahr ◀ ▶ und Fach im Fenster, oben was offen ist. */
+.hjd-leiste{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;}
+.hjd-hj{display:flex;align-items:center;gap:6px;}
+.hjd-hj-name{font-size:13px;font-weight:700;min-width:112px;text-align:center;}
+.hjd-hj .btn-icon:disabled{opacity:.35;cursor:default;}
+.hjd-klein{font-size:12px;color:var(--md-on-surface-variant);}
+.hjd-offen{border:1px solid var(--md-outline-variant);border-radius:10px;padding:8px 12px;margin:0 0 10px;}
+.hjd-offen-titel{font-size:11.5px;font-weight:700;color:var(--md-on-surface-variant);margin:4px 0 2px;}
+.hjd-zeile{font-size:13px;line-height:1.45;padding:3px 0;}
+.hjd-zeile+.hjd-zeile{border-top:1px solid var(--md-outline-variant);}
+.hjd-tag{display:inline-block;min-width:72px;font-weight:700;}
+.hjd-lt{padding:6px 0 2px;}
+.hjd-lt+.hjd-lt{border-top:1px solid var(--md-outline-variant);}
+.hjd-lt-kopf{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;margin-bottom:5px;}
+.hjd-lt .summary-groups{margin-bottom:6px;}
+/* Ein Name, der das Personen-Fenster öffnet: sieht aus wie Text, gepunktet unterstrichen. */
+.person-link{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;
+  text-decoration:underline dotted;text-decoration-color:var(--md-outline);text-underline-offset:3px;}
+.person-link.fett{font-weight:700;}
+.person-link:hover{text-decoration-style:solid;}
+.person-link:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px;border-radius:3px;}
 .hj-rubrik>summary{
   cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;
   margin-bottom:4px;border-radius:6px;padding:2px 4px;
@@ -1908,9 +1929,9 @@ textarea.form-input{
   </div>
 </div>
 
-<!-- ══ MODAL: Halbjahr-Detailansicht pro Schüler:in (Admin) ═══════════════════════ -->
+<!-- ══ MODAL: Personen-Fenster (Halbjahr-Detail, Offenes, Lerntheken; Admin) ═════════ -->
 <div class="overlay" id="modal-hj-detail">
-  <div class="modal" style="max-width:600px;">
+  <div class="modal" style="max-width:660px;">
     <div class="modal-title" id="hjd-name">Details</div>
     <div id="hjd-content"></div>
     <div class="modal-actions">
@@ -5843,20 +5864,7 @@ function openStudentSummary(userId, username) {
   const content = ltMeta.map(lt => {
     const { groups, pct } = studentLtStats(s, lt);
     const color = pct===100?'#16a34a':pct>0?'#d97706':'#94a3b8';
-    const groupOrder = Object.keys(lt.groups);
-    const groupBadges = groupOrder.map(g => {
-      const st = groups[g]||{};
-      const grp = lt.groups[g];
-      const c  = st.complete?'#16a34a':st.stationsOk?'#d97706':'#94a3b8';
-      const bb = st.complete?'#f0fdf4':st.stationsOk?'#fffbeb':'#f8fafc';
-      let txt = st.stationsOk ? `${grp.emoji} ${g} ✓` : `${grp.emoji} ${g}: ${st.done||0}/${st.req}`;
-      if (g!=='Pflicht') {
-        if (st.abgabe) txt += ' 📋';
-        if (st.korOk) txt += ' ✓ Bestanden';
-        else if (st.abgabe) txt += ' ⏳';
-      }
-      return `<span class="gpill" style="background:${bb};color:${c};">${txt}</span>`;
-    }).join('');
+    const groupBadges = ltGruppenPills(lt, groups);
     return `<div class="summary-lt">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <div class="summary-lt-title">${lt.title}</div>
@@ -5869,6 +5877,24 @@ function openStudentSummary(userId, username) {
   }).join('');
   document.getElementById('summary-content').innerHTML = content || '<p style="color:var(--ink2);">Keine Mathe-Lerntheken gefunden.</p>';
   openModal('modal-summary');
+}
+
+// Je Gruppe einer Lerntheke eine Pille (Stationen, 📋 Abgabe, ✓ Bestanden) - im Arbeitsstand-
+// Fenster und im Personen-Fenster.
+function ltGruppenPills(lt, groups) {
+  return Object.keys(lt.groups).map(g => {
+    const st = groups[g]||{};
+    const grp = lt.groups[g];
+    const c  = st.complete?'#16a34a':st.stationsOk?'#d97706':'#94a3b8';
+    const bb = st.complete?'#f0fdf4':st.stationsOk?'#fffbeb':'#f8fafc';
+    let txt = st.stationsOk ? `${grp.emoji} ${g} ✓` : `${grp.emoji} ${g}: ${st.done||0}/${st.req}`;
+    if (g!=='Pflicht') {
+      if (st.abgabe) txt += ' 📋';
+      if (st.korOk) txt += ' ✓ Bestanden';
+      else if (st.abgabe) txt += ' ⏳';
+    }
+    return `<span class="gpill" style="background:${bb};color:${c};">${txt}</span>`;
+  }).join('');
 }
 
 function filterTable() {
@@ -6713,7 +6739,7 @@ function lzkBewertenKnoepfe(l) {
 function calLzkZeile(l, isAdmin) {
   const subj = subjectById(l.subjectId);
   const heute = calDateStr(new Date());
-  const wer = isAdmin ? `<strong>${escHtml(l.username || '')}</strong> · ` : '';
+  const wer = isAdmin ? `${personKnopf(l.userId, l.username, subj.key, true)} · ` : '';
   let knoepfe = '';
   if (isAdmin) {
     if (l.anfrage === 'offen') {
@@ -8692,17 +8718,17 @@ function awRenderBar() {
       + (fehltKnopf
       ? (st === 'nicht_erledigt' ? fehltZurueck(`awVortrag(${s.session_id}, 'ausstehend')`) : fehlt(`awVortrag(${s.session_id}, 'nicht_erledigt')`))
       : '') + wegBuchend;
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;"><strong>${escHtml(s.presenterUsername)}</strong> · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${personKnopf(s.presenterId, s.presenterUsername, subj.key, true)} · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
   }
   // Weitere Vortragende: bewertet wird im Talks-Reiter (Flammen), hier nur, wer dabei ist.
   (s.coPresenters || []).forEach(c => {
     const zustand = c.attendedStatus === 'erledigt' ? '✓ da gewesen' : c.attendedStatus === 'nicht_erledigt' ? '✗ gefehlt'
       : c.status === 'angenommen' ? 'trägt mit vor' : 'trägt mit vor · ⏳ noch keine Antwort';
     const klasse = c.attendedStatus === 'erledigt' ? 'pill-green' : c.attendedStatus === 'nicht_erledigt' ? 'pill-red' : 'pill-blue';
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;"><strong>${escHtml(c.username)}</strong> · ${zustand}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${personKnopf(c.userId, c.username, subj.key, true)} · ${zustand}</span>`);
   });
   (s.invitees || []).forEach(iv => {
-    const name = escHtml(iv.username);
+    const name = personKnopf(iv.listenerId, iv.username, subj.key, false);
     if (iv.status === 'angefragt') {
       // Ablehnen loescht die Anfrage ohnehin - ein zusaetzliches "entfernen" waere dasselbe.
       const knoepfe = darf
@@ -8978,7 +9004,7 @@ function talkNachbuchenHtml(liste) {
   return `<div class="stat-card" style="margin-top:16px;">
     <div style="font-weight:700;font-size:14px;">📅 Sollen neu buchen (${liste.length})</div>
     <div class="nb-klein" style="margin:2px 0 6px;">Verschwindet von allein, sobald die Person wieder in einem Talk des Fachs dabei ist.</div>
-    ${liste.map(a => `<div class="nb-zeile"><span><b>${escHtml(a.username)}</b>${a.rolle === 'zuhoeren' ? ' (zum Zuhören)' : ''}
+    ${liste.map(a => `<div class="nb-zeile"><span>${personKnopf(a.userId, a.username, subjectById(a.subjectId).key, true)}${a.rolle === 'zuhoeren' ? ' (zum Zuhören)' : ''}
         · ${escHtml(nbTerminText(a))} ${a.anlass === 'entschuldigt' ? 'krank/entschuldigt' : 'storniert'}
         <span class="nb-klein">· aufgefordert am ${tag(a.seit)}, ${a.gesehen ? 'hat es gesehen' : 'noch nicht gesehen'}</span></span>
       <button class="btn-icon" onclick="nachbuchenZuruecknehmen(${a.id})" title="Aufforderung zurücknehmen"
@@ -9533,6 +9559,17 @@ let hjSelected = null;
 async function loadHalbjahr() {
   const el = document.getElementById('hj-content');
   if (el) el.innerHTML = '<div style="padding:20px;color:var(--md-on-surface-variant);">Lade…</div>';
+  await hjDatenHolen();
+  const sel = document.getElementById('hj-select');
+  if (sel) {
+    sel.innerHTML = hjData.halbjahre.length ? hjData.halbjahre.map(h => `<option value="${h}">${h}</option>`).join('') : '<option value="">–</option>';
+    if (!hjSelected || !hjData.halbjahre.includes(hjSelected)) hjSelected = hjData.halbjahre[0] || null;
+    if (hjSelected) sel.value = hjSelected;
+  }
+  renderHalbjahr();
+}
+// Nur die Daten (hjData), ohne zu zeichnen - auch fürs Personen-Fenster (personOeffnen).
+async function hjDatenHolen() {
   try {
     if (!ltMeta.length) { const mr = await fetch('/api/lerntheken-meta'); if (mr.ok) ltMeta = await mr.json(); }
     await loadSubjectsMeta();
@@ -9551,13 +9588,6 @@ async function loadHalbjahr() {
       hjData = r.ok ? await r.json() : { halbjahre: [], students: [] };
     }
   } catch { hjData = { halbjahre: [], students: [] }; }
-  const sel = document.getElementById('hj-select');
-  if (sel) {
-    sel.innerHTML = hjData.halbjahre.length ? hjData.halbjahre.map(h => `<option value="${h}">${h}</option>`).join('') : '<option value="">–</option>';
-    if (!hjSelected || !hjData.halbjahre.includes(hjSelected)) hjSelected = hjData.halbjahre[0] || null;
-    if (hjSelected) sel.value = hjSelected;
-  }
-  renderHalbjahr();
 }
 
 function hjFmtDate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit', year:'2-digit' }) : ''; }
@@ -9611,8 +9641,8 @@ function hjAnzeigeSetzen(art, an, fach) {
 }
 // Andere Formate gehören zusammen, wenn die Bezeichnung gleich ist (Groß/klein egal).
 function hjFormatKey(name) { return String(name || '').trim().toLowerCase(); }
-// Einträge einer Person in anderen Formaten im gewählten Halbjahr und Fach (neueste zuerst).
-function hjFormateVon(s, fachKey) { return (((s && s.formate) || {})[hjSelected] || {})[fachKey] || []; }
+// Einträge einer Person in anderen Formaten im Halbjahr (Vorgabe: das gewählte) und Fach (neueste zuerst).
+function hjFormateVon(s, fachKey, hj = hjSelected) { return (((s && s.formate) || {})[hj] || {})[fachKey] || []; }
 function hjFormatNamenAus(liste) {
   const m = new Map();
   (liste || []).forEach(f => { const k = hjFormatKey(f.bezeichnung); if (k && !m.has(k)) m.set(k, String(f.bezeichnung).trim()); });
@@ -9860,8 +9890,11 @@ function renderHalbjahr() {
 // Zwei Aufrufer: das Detail-Modal der Lernbegleitung (Klick auf eine Tabellenzeile,
 // dann nur das angeklickte Fach) und die eigene Übersicht der Schüler:innen
 // (subjectKey null -> alle Fächer). subjectKey null zeigt alle Fächer.
-function hjDetailHtml(s, subjectKey) {
-  const b = (s.byHalbjahr || {})[hjSelected] || { lzk:[], stationDetails:[], stationsCompleted:0, bySubject:{} };
+// opt.halbjahr: anderes als das gewählte (Personen-Fenster blättert selbst); opt.fenster: im
+// Personen-Fenster - dort stehen keine Format-Haken (es gilt, was über der Tabelle gewählt ist).
+function hjDetailHtml(s, subjectKey, opt = {}) {
+  const hj = opt.halbjahr || hjSelected;
+  const b = (s.byHalbjahr || {})[hj] || { lzk:[], stationDetails:[], stationsCompleted:0, bySubject:{} };
   // Welche Rubriken stehen, wählt "Anzeigen" über der Übersicht (hjAnzeige).
   const anzeige = hjAnzeige();
   const list = (items, render, empty) => (items && items.length) ? items.map(render).join('') : `<div style="font-size:12px;color:var(--md-on-surface-variant);font-style:italic;margin-bottom:6px;">${empty}</div>`;
@@ -9924,7 +9957,7 @@ function hjDetailHtml(s, subjectKey) {
     // Andere Formate (z.B. Checkout), die in diesem Fach eingeblendet sind: je Format eine Rubrik,
     // Zeilen wie bei den Talks. In der eigenen Übersicht (ohne subjectKey) stehen die Haken dafür
     // unter dem Fachnamen; im Detailfenster gilt, was über der Tabelle gewählt ist.
-    const fListe = subj.nurZugewiesen ? [] : hjFormateVon(s, subj.key);
+    const fListe = subj.nurZugewiesen ? [] : hjFormateVon(s, subj.key, hj);
     const fNamen = hjFormatNamenAus(fListe);
     const formatRubriken = fNamen.filter(f => hjFormatAn(anzeige, subj.key, f.key))
       .map(f => rubrik('✨ ' + escHtml(f.name), fListe.filter(x => hjFormatKey(x.bezeichnung) === f.key), talkRow, '')).join('');
@@ -9934,7 +9967,7 @@ function hjDetailHtml(s, subjectKey) {
         <span class="admin-title" style="font-size:14px;">${escHtml(subj.name)}</span>
         ${kursMarke(subj)}
       </div>
-      ${subjectKey ? '' : hjFormatAnwahlHtml(subj, fNamen)}
+      ${subjectKey || opt.fenster ? '' : hjFormatAnwahlHtml(subj, fNamen)}
       ${subj.nurZugewiesen
         ? rubrik('✓ Teilnahmen', sd.inputDetails, teilnahmeRow, 'Keine Termine in diesem Halbjahr.')
         : (anzeige.talks ? rubrik('🎤👂 Talks', sd.talkDetails, talkRow, 'Keine Talks in diesem Halbjahr.') : '')
@@ -9951,13 +9984,189 @@ function hjDetailHtml(s, subjectKey) {
   `;
 }
 
+// ── Personen-Fenster (seit 2026-12-04, Wunsch des Users) ──────────────────────
+// Das Detailfenster der Halbjahr-Übersicht ist der Ort für „alles zu einer Person“: Halbjahr
+// (◀ ▶) und Fach (oder alle Fächer) schaltet man im Fenster um, ohne die Tabelle darunter zu
+// verstellen; oben steht, was gerade offen ist (LZK-Anfragen, „Bitte neu buchen“, kommende
+// Termine), darunter der Stand in den Mathe-Lerntheken. Es öffnet aus der Halbjahr-Tabelle (mit
+// dem Fach der Zeile) und über personOeffnen() überall, wo ein Name antippbar ist (Talks-Reiter,
+// LZK-Liste, Termin-Leiste der Woche); die Daten dafür lädt es erst dann. Nur für
+// Lernbegleitungen - Schüler:innen haben „Mein Halbjahr“.
+let _hjd = null;    // { userId, fach: key | null (= alle), halbjahr, offen, lt, lauf }
+let _hjdLauf = 0;   // zählt jede Öffnung - spät eintreffende Antworten einer früheren verfallen
+
+function hjdHalbjahrStart() {
+  return hjData.halbjahre.includes(hjSelected) ? hjSelected : (hjData.halbjahre[0] || null);
+}
 function openHjDetail(userId, subjectKey) {
   const s = hjData.students.find(x => x.id === userId);
   if (!s) return;
-  const subjMeta = subjectKey ? subjectByKey(subjectKey) : null;
-  document.getElementById('hjd-name').textContent = `🎓 ${s.username}${subjMeta ? ' · ' + subjMeta.name : ''} · Halbjahr ${hjSelected}`;
-  document.getElementById('hjd-content').innerHTML = hjDetailHtml(s, subjectKey);
+  _hjd = { userId, fach: subjectKey || null, halbjahr: hjdHalbjahrStart(), offen: null, lt: null, lauf: ++_hjdLauf };
+  hjdRendern();
   openModal('modal-hj-detail');
+  hjdNachladen(_hjd.lauf, userId);
+}
+// Von überall, wo ein Name steht: öffnet sofort (mit „Lade…“) und holt die Halbjahr-Daten frisch -
+// die Tabelle kann seit Stunden stehen.
+async function personOeffnen(userId, fachKey) {
+  if (!me || me.role !== 'admin') return;
+  const id = Number(userId);
+  const lauf = ++_hjdLauf;
+  const bekannt = hjData.students.find(x => x.id === id);
+  _hjd = { userId: id, fach: fachKey || null, halbjahr: null, offen: null, lt: null, lauf };
+  document.getElementById('hjd-name').textContent = '🎓 ' + (bekannt ? bekannt.username : '…');
+  document.getElementById('hjd-content').innerHTML = '<div class="hjd-klein">Lade…</div>';
+  openModal('modal-hj-detail');
+  hjdNachladen(lauf, id);
+  await hjDatenHolen();
+  if (!_hjd || _hjd.lauf !== lauf) return;
+  if (!hjData.students.some(x => x.id === id)) {
+    document.getElementById('hjd-content').innerHTML = '<div class="hjd-klein">Zu dieser Person gibt es keine Daten.</div>';
+    return;
+  }
+  _hjd.halbjahr = hjdHalbjahrStart();
+  hjdRendern();
+}
+function hjdFach(key) {
+  if (!_hjd) return;
+  _hjd.fach = key || null;
+  hjdRendern();
+}
+// halbjahre stehen neueste zuerst: ◀ (+1) geht ins ältere, ▶ (-1) ins neuere.
+function hjdHalbjahr(schritt) {
+  if (!_hjd) return;
+  const hjs = hjData.halbjahre || [];
+  const i = hjs.indexOf(_hjd.halbjahr) + schritt;
+  if (i < 0 || i >= hjs.length) return;
+  _hjd.halbjahr = hjs[i];
+  hjdRendern();
+}
+function hjdRendern() {
+  if (!_hjd) return;
+  const s = hjData.students.find(x => x.id === _hjd.userId);
+  if (!s) return;
+  const hjs = hjData.halbjahre || [];
+  const i = hjs.indexOf(_hjd.halbjahr);
+  const aelter = i >= 0 && i < hjs.length - 1, neuer = i > 0;
+  const fachKnopf = (key, name, farbe) => {
+    const an = _hjd.fach === key;
+    return `<button type="button" class="subject-btn${an ? ' active' : ''}" aria-pressed="${an}"
+      style="${an ? `background:${farbe};border-color:${farbe};` : `color:${farbe};border-color:${farbe}66;`}"
+      onclick="hjdFach(${key ? escHtml(JSON.stringify(key)) : 'null'})">${escHtml(name)}</button>`;
+  };
+  document.getElementById('hjd-name').textContent = '🎓 ' + s.username;
+  document.getElementById('hjd-content').innerHTML = `<div class="hjd-leiste">
+      <div class="hjd-hj" role="group" aria-label="Halbjahr">
+        <button type="button" class="btn-icon" onclick="hjdHalbjahr(1)"${aelter ? '' : ' disabled'} title="Halbjahr davor" aria-label="Halbjahr davor">◀</button>
+        <span class="hjd-hj-name">Halbjahr ${escHtml(_hjd.halbjahr || '–')}</span>
+        <button type="button" class="btn-icon" onclick="hjdHalbjahr(-1)"${neuer ? '' : ' disabled'} title="Halbjahr danach" aria-label="Halbjahr danach">▶</button>
+      </div>
+      <div class="subject-switch" role="group" aria-label="Fach">${fachKnopf(null, 'Alle Fächer', '#64748b')}${
+        orderedSubjects().map(f => fachKnopf(f.key, f.name, f.color)).join('')}</div>
+    </div>
+    <div id="hjd-offen">${hjdOffenHtml()}</div>
+    <div id="hjd-lt">${hjdLtHtml()}</div>
+    ${hjDetailHtml(s, _hjd.fach, { halbjahr: _hjd.halbjahr, fenster: true })}`;
+}
+// Was nicht in den Halbjahr-Daten steht: Offenes (Kalender + „Bitte neu buchen“) und der
+// Lerntheken-Stand. Beides füllt seinen Platz, sobald es da ist - ohne den Rest neu zu zeichnen
+// (aufgeklappte Rubriken bleiben offen).
+async function hjdNachladen(lauf, userId) {
+  const json = async url => {
+    try { const r = await fetch(url); return r && r.ok ? await r.json() : null; } catch (e) { return null; }
+  };
+  const [kal, nb, schueler, meta] = await Promise.all([json('/api/calendar'), json('/api/admin/nachbuchen'),
+    json('/api/admin/students'), ltMeta.length ? null : json('/api/lerntheken-meta')]);
+  if (!_hjd || _hjd.lauf !== lauf) return;
+  if (Array.isArray(meta) && !ltMeta.length) ltMeta = meta;
+  _hjd.offen = (kal && Array.isArray(nb)) ? personOffen(userId, kal, nb, calDateStr(new Date())) : { fehler: true };
+  _hjd.lt = Array.isArray(schueler) ? (schueler.find(x => x.id === userId) || { keine: true }) : { fehler: true };
+  const o = document.getElementById('hjd-offen'), l = document.getElementById('hjd-lt');
+  if (o) o.innerHTML = hjdOffenHtml();
+  if (l) l.innerHTML = hjdLtHtml();
+}
+// Was zu einer Person gerade offen ist - aus den Kalender-Daten der Lernbegleitung und den
+// offenen „Bitte neu buchen“. heuteIso: 'YYYY-MM-DD'. Abgesagte Einladungen zählen nicht,
+// ausgefallene Termine auch nicht.
+function personOffen(uid, kal, nachbuchen, heuteIso) {
+  const lzk = ((kal && kal.lzk) || []).filter(l => l.userId === uid);
+  const dabei = sl => sl.presenterId === uid
+    || (sl.coPresenters || []).some(c => c.userId === uid && c.status !== 'abgelehnt')
+    || (sl.invitees || []).some(iv => iv.listenerId === uid && iv.status !== 'abgelehnt');
+  return {
+    anfragen: lzk.filter(l => l.anfrage === 'offen'),
+    nachbuchen: (nachbuchen || []).filter(a => a.userId === uid),
+    termine: ((kal && kal.slots) || []).filter(sl => sl.datum >= heuteIso && !sl.ausfall && dabei(sl)),
+    lzk: lzk.filter(l => !l.anfrage && l.status === 'ausstehend' && l.datumIso && l.datumIso >= heuteIso),
+  };
+}
+// Was die Person bei einem Termin tut - kurz, für die Zeile unter „Kommt noch“.
+function hjdRolle(sl, uid) {
+  if (sl.presenterId === uid) return sl.typ === 'input' ? 'hat gebucht' : 'trägt vor';
+  const c = (sl.coPresenters || []).find(x => x.userId === uid);
+  if (c) return c.status === 'angenommen' ? 'trägt mit vor' : 'trägt mit vor · ⏳ noch keine Antwort';
+  const iv = (sl.invitees || []).find(x => x.listenerId === uid);
+  if (!iv) return '';
+  if (iv.status === 'angefragt') return '⏳ fragt an';
+  if (sl.typ === 'input') return 'dabei';
+  return iv.status === 'angenommen' ? 'hört zu' : 'eingeladen · ⏳ noch keine Antwort';
+}
+function hjdOffenHtml() {
+  if (!_hjd) return '';
+  const o = _hjd.offen;
+  if (!o) return '<div class="hjd-offen hjd-klein">Lade, was offen ist…</div>';
+  if (o.fehler) return '<div class="hjd-offen hjd-klein">Was offen ist, ließ sich nicht laden.</div>';
+  const fach = _hjd.fach ? subjectByKey(_hjd.fach) : null;
+  const imFach = id => !fach || id === fach.id;
+  // LZK ohne Fach sind Mathe-LZK (wie in der Halbjahr-Übersicht).
+  const lzkImFach = l => !fach || (l.subjectId == null ? fach.key === 'mathe' : l.subjectId === fach.id);
+  const fachName = id => escHtml((subjectById(id) || {}).name || '');
+  const offen = [
+    ...o.anfragen.filter(lzkImFach).map(l => `<div class="hjd-zeile">⏳ <b>LZK angefragt</b> · ${fachName(l.subjectId)} · ${escHtml(lzkTitel(l))}${l.datumIso ? ` · Wunsch: ${escHtml(lwFmtDay(l.datumIso))}` : ''}</div>`),
+    ...o.nachbuchen.filter(a => imFach(a.subjectId)).map(a => `<div class="hjd-zeile">📅 <b>Soll neu buchen</b>${a.rolle === 'zuhoeren' ? ' (zum Zuhören)' : ''} · ${escHtml(nbTerminText(a))} ${a.anlass === 'entschuldigt' ? 'krank/entschuldigt' : 'storniert'} · ${a.gesehen ? 'hat es gesehen' : 'noch nicht gesehen'}</div>`),
+  ];
+  const kommt = [
+    ...o.termine.filter(sl => imFach(sl.subjectId)).map(sl => ({ tag: sl.datum, zeit: sl.uhrzeit || '',
+      html: `<span class="hjd-tag">${escHtml(lwFmtDay(sl.datum))}</span> ${escHtml(sl.uhrzeit || '')} · ${escHtml(lwTerminName(sl, subjectById(sl.subjectId)))} · ${escHtml(hjdRolle(sl, _hjd.userId))}${(sl.thema || sl.slotThema) ? ` · „${escHtml(sl.thema || sl.slotThema)}“` : ''}` })),
+    ...o.lzk.filter(lzkImFach).map(l => ({ tag: l.datumIso, zeit: '',
+      html: `<span class="hjd-tag">${escHtml(lwFmtDay(l.datumIso))}</span> 📝 ${fachName(l.subjectId)}-LZK · ${escHtml(lzkTitel(l))}` })),
+  ].sort((a, b) => a.tag.localeCompare(b.tag) || a.zeit.localeCompare(b.zeit))
+    .map(x => `<div class="hjd-zeile">${x.html}</div>`);
+  if (!offen.length && !kommt.length) {
+    return `<div class="hjd-offen hjd-klein">✓ Nichts offen${fach ? ' in ' + escHtml(fach.name) : ''}, keine kommenden Termine.</div>`;
+  }
+  return `<div class="hjd-offen">
+    ${offen.length ? `<div class="hjd-offen-titel">Offen</div>${offen.join('')}` : ''}
+    ${kommt.length ? `<div class="hjd-offen-titel">Kommt noch</div>${kommt.join('')}` : ''}
+  </div>`;
+}
+// Stand in den Mathe-Lerntheken - wie „Arbeitsstand“ in der Lerntheken-Übersicht, kompakt.
+// Zugeklappt wie alle Rubriken; steht bei „Alle Fächer“ und bei Mathe.
+function hjdLtHtml() {
+  if (!_hjd || (_hjd.fach && _hjd.fach !== 'mathe')) return '';
+  const p = _hjd.lt;
+  if (!p) return '<div class="hjd-klein" style="margin:4px 0;">Lade Lerntheken-Stand…</div>';
+  if (p.fehler) return '<div class="hjd-klein" style="margin:4px 0;">Der Lerntheken-Stand ließ sich nicht laden.</div>';
+  if (p.keine || !ltMeta.length) return '';
+  const staende = ltMeta.map(lt => ({ lt, ...studentLtStats(p, lt) }));
+  const begonnen = staende.filter(x => x.steps > 0), rest = staende.filter(x => !x.steps);
+  const zeile = x => `<div class="hjd-lt">
+      <div class="hjd-lt-kopf"><span>${escHtml(x.lt.title)}</span><span class="hjd-klein">${x.pct} %</span></div>
+      <div class="summary-groups">${ltGruppenPills(x.lt, x.groups)}</div>
+      <div class="summary-bar-wrap"><div class="summary-bar-fill" style="width:${x.pct}%;background:${x.pct === 100 ? '#16a34a' : '#d97706'};"></div></div>
+    </div>`;
+  return `<details class="hj-rubrik">
+      <summary class="admin-title" style="font-size:12.5px;color:var(--md-on-surface-variant);">📚 Mathe-Lerntheken (${begonnen.length} begonnen)</summary>
+      ${begonnen.map(zeile).join('') || '<div class="hjd-klein">Noch in keiner Lerntheke begonnen.</div>'}
+      ${rest.length ? `<div class="hjd-klein" style="margin-top:4px;">Noch nicht begonnen: ${rest.map(x => escHtml(x.lt.title)).join(', ')}</div>` : ''}
+    </details>`;
+}
+// Ein Name, der das Personen-Fenster öffnet - nur für Lernbegleitungen, sonst bleibt er Text.
+// fachKey: in welchem Fach es aufgehen soll (null = alle Fächer).
+function personKnopf(userId, name, fachKey, fett) {
+  const n = escHtml(name || '');
+  if (!me || me.role !== 'admin' || !userId) return fett ? `<strong>${n}</strong>` : n;
+  return `<button type="button" class="person-link${fett ? ' fett' : ''}" title="Alles zu ${n}" onclick="event.stopPropagation();personOeffnen(${Number(userId)}${fachKey ? ', ' + escHtml(JSON.stringify(fachKey)) : ''})">${n}</button>`;
 }
 
 // ── Student ──────────────────────────────────────────────────────────────────
@@ -10994,7 +11203,7 @@ function talkKarteHtml(s, heute) {
     const cls = p.status === 'erledigt' ? 'pill-green' : p.status === 'nicht_erledigt' ? 'pill-red'
       : offen ? 'pill-yellow' : 'pill-blue';
     return `<div class="tzb-person">
-      <span class="tzb-name">${p.vortrag ? '🎤' : '👂'} ${escHtml(p.name)}</span>
+      <span class="tzb-name">${p.vortrag ? '🎤' : '👂'} ${personKnopf(p.uid, p.name, subjectById(s.subjectId).key, false)}</span>
       <button type="button" class="pill ${cls} tzb-pille" title="${p.vortrag ? 'Vortrag' : 'Teilnahme'} von ${escHtml(p.name)} bewerten"
         onclick="${talkRateAufruf(p)}">${talkBewertungText(p, tag)}</button>
     </div>`;

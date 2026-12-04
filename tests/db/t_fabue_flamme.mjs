@@ -113,7 +113,7 @@ const leiste = async id => {
   lauf(`document.getElementById('cal-adminweek').innerHTML = '<div id="aw-actionbar"></div>'; _awPicked = ${id}; awRenderBar();`);
   return seite.element('aw-actionbar').innerHTML;
 };
-const pille = (h, name) => (h.match(new RegExp(`<span class="pill[^"]*" style="font-size:11px;">(?:<strong>)?${name}(?:</strong>)?[\\s\\S]*?</span>(?=<span class="pill|\\s*</div>)`)) || [''])[0];
+const pille = (h, name) => (h.match(new RegExp(`<span class="pill[^"]*" style="font-size:11px;">(?:<strong>|<button[^>]*>)?${name}(?:</strong>|</button>)?[\\s\\S]*?</span>(?=<span class="pill|\\s*</div>)`)) || [''])[0];
 await att(boI, { status: 'ausstehend', pokale: 0 });              // zurueck auf "teilgenommen"
 await pres(FBs, { status: 'ausstehend', pokale: 0 });
 let b = await leiste(FB);

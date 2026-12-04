@@ -12,7 +12,7 @@ const schneide = kopf => { const a = html.indexOf(kopf); if (a < 0) throw new Er
 // ── Umgebung: echte Funktionen, Attrappen fuer DOM und Daten ──────────────────
 const funktionen = ['function escHtml(s) {', 'function subjectByKey(key) {', 'function subjectById(id) {',
   'function calDateStr(d) {', 'function halbjahrForDateClient(d) {', 'function lzkTitel(l) {', 'function lzkErgebnisPill(l) {',
-  'function lzkBewertenKnoepfe(l) {', 'function calLzkZeile(l, isAdmin) {', 'function lzkFaecher() {', 'function lzkOffeneAufgaben(lzk, fach, heuteIso) {',
+  'function lzkBewertenKnoepfe(l) {', 'function personKnopf(userId, name, fachKey, fett) {', 'function calLzkZeile(l, isAdmin) {', 'function lzkFaecher() {', 'function lzkOffeneAufgaben(lzk, fach, heuteIso) {',
   'function lzkUeOeffnen() {', 'function lzkUeFachAuswahl() {', 'async function setMyDefaultSubject(value) {',
   'async function loadLzkUebersicht() {', 'function lzkUeTag(iso) {', 'function renderLzkUebersicht() {', 'function calReload() {']
   .map(schneide).join('\n');
@@ -128,7 +128,8 @@ const abschnitte = h => {
   pruefe('A8 nach Tag gruppiert, mit Anzahl bei mehreren', anst.includes(`${u.api.lzkUeTag(tag(5))} · 2 LZK</h4>`)
     && anst.includes(`<h4 class="lzk-ue-tag">${u.api.lzkUeTag(tag(9))}</h4>`), anst.slice(0, 400));
   pruefe('A8b feste LZK ohne Datum am Ende unter "ohne Datum"', anst.lastIndexOf('ohne Datum</h4>') > anst.indexOf(u.api.lzkUeTag(tag(9))), '');
-  pruefe('A9 die Zeilen nennen Person und Titel wie im Kalender', anst.includes('<strong>ga.em</strong>') && anst.includes('Basis-LZK · Kreise'), '');
+  // Seit 2026-12-04 ist der Name ein Knopf, der das Personen-Fenster oeffnet.
+  pruefe('A9 die Zeilen nennen Person und Titel wie im Kalender', /<button[^>]*personOeffnen\([^>]*>ga\.em<\/button>/.test(anst) && anst.includes('Basis-LZK · Kreise'), anst.slice(0, 600));
 
   // ── 3) Fach-Filter und Suche ────────────────────────────────────────────────
   pruefe('F1 im Fach Mathe steht die Deutsch-LZK nicht', !h.includes('Erörterung'), '');

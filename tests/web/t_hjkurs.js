@@ -15,7 +15,7 @@ const FAECHER = [
 // Seit 2026-12-03 waehlt "Anzeigen", welche Rubriken stehen: die echten Helfer (hjAnzeige ...)
 // gehoeren mit in den Schnitt.
 const helfer = html.slice(html.indexOf('const HJ_ANZEIGE_VORGABE'), html.indexOf('\n}\n', html.indexOf('function hjAnwahlHtml(')) + 2);
-const code = 'const hjNurEigene = () => false;\n' + helfer + schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey) {');
+const code = 'const hjNurEigene = () => false;\n' + helfer + schneide('function fachKurs(') + schneide('function hjDetailHtml(s, subjectKey, opt = {}) {');
 const bau = (student, subjectKey) => new Function('hjSelected', 'orderedSubjects', 'subjectByKey', `
   const escHtml = t => String(t == null ? '' : t);
   const hjFmtDate = d => d || ''; const hjLtTitle = k => k || '';

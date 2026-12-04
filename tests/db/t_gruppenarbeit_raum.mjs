@@ -254,9 +254,9 @@ const barFB = el('aw-actionbar').innerHTML;
 pruefe('P13 Leiste an der Gruppenarbeit: kein 🔥 (weder Knopf noch alte Flamme am Namen), kein ✗, kein 🤒 - Austragen bleibt, Hinweis sagt warum',
   !barGA.includes('🔥') && !barGA.includes('Hat unentschuldigt gefehlt') && !barGA.includes('openAusfall(')
   && barGA.includes(`calRemoveInvitee(${boGA})`) && barGA.includes('👥 Nur der Raum, ohne Lernbegleitung – zählt nicht als Fachbüro-Teilnahme. × trägt jemanden aus.')
-  && barGA.includes('<strong>ada</strong> · hat gebucht') && barGA.includes('bo · ✓ dabei') && !barGA.includes('teilgenommen') && !barGA.includes('pill-green'), barGA);
+  && barGA.includes('>ada</button> · hat gebucht') && barGA.includes('>bo</button> · ✓ dabei') && !barGA.includes('teilgenommen') && !barGA.includes('pill-green'), barGA);
 pruefe('P14 ... am Fachbuero wie bisher', barFB.includes('aw-btn-flamme') && barFB.includes('Hat unentschuldigt gefehlt') && barFB.includes('openAusfall(')
-  && barFB.includes('bo · ✓ teilgenommen'), barFB);
+  && barFB.includes('>bo</button> · ✓ teilgenommen'), barFB);
 
 // Kopfzeile der Woche V: ein Fachbuero (ada + bo) und eine Gruppenarbeit (cleo + dan)
 const vFb = await slot(V[0], '08:45'); await einl(await buche(vFb, P.ada, 'F'), P.bo);

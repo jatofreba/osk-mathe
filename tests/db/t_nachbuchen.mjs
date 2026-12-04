@@ -297,13 +297,13 @@ lauf(`closeModal('modal-storno')`);
 wer = { ...wer, userId: LB, username: 'lb' };
 await lauf(`me = __werte.me; loadTalkingAdmin()`, { me: wer }); await ruhe();
 let reiter = html('talking-admin');
-const zeile = n => (reiter.match(new RegExp(`<div class="nb-zeile"><span><b>${n}</b>[\\s\\S]*?</button></div>`)) || [''])[0];
+const zeile = n => (reiter.match(new RegExp(`<div class="nb-zeile"><span><button[^>]*>${n}</button>[\\s\\S]*?</button></div>`)) || [''])[0];
 const cleoZ = (await zeilen()).find(x => x.uid === P.cleo);
 pruefe('S6 Talks-Reiter: "📅 Sollen neu buchen (2)" nach "Noch zu bewerten", je Zeile Talk, Anlass, gesehen?',
   reiter.includes('📅 Sollen neu buchen (2)') && reiter.indexOf('Sollen neu buchen') > reiter.indexOf('Noch zu bewerten')
   && reiter.indexOf('Sollen neu buchen') < reiter.indexOf('📅 Termine verwalten')
   && zeile('ada').includes(`· Mathe-Talk „Brüche“ am ${tagDO} 10:45 storniert`) && zeile('ada').includes('noch nicht gesehen')
-  && zeile('cleo').includes('<b>cleo</b> (zum Zuhören)') && zeile('cleo').includes(`onclick="nachbuchenZuruecknehmen(${cleoZ.id})"`), reiter);
+  && zeile('cleo').includes('>cleo</button> (zum Zuhören)') && zeile('cleo').includes(`onclick="nachbuchenZuruecknehmen(${cleoZ.id})"`), reiter);
 antwort = false;
 await lauf(`nachbuchenZuruecknehmen(${cleoZ.id})`); await ruhe();
 pruefe('S7 zuruecknehmen fragt nach - Abbrechen laesst sie stehen', fragen.at(-1) === 'Aufforderung an cleo zurücknehmen?\n\nDer Hinweis bei cleo verschwindet.'

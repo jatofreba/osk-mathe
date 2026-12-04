@@ -229,12 +229,14 @@ const karte = thema => {
   return termine.slice(a, b === -1 ? undefined : b);
 };
 let k = karte('Pythagoras');
-const zeileVon = (kk, name) => { const a = kk.indexOf(` ${name}</span>`); return a === -1 ? '' : kk.slice(a, kk.indexOf('</button>', a)); };
+const zeileVon = (kk, name) => { const m = `>${name}</button></span>`, a0 = kk.indexOf(m), a = a0 === -1 ? -1 : a0 + m.length; return a === -1 ? '' : kk.slice(a, kk.indexOf('</button>', a)); };
 pruefe('K1 jede Person hat ihre eigene Zeile mit ihrer Bewertung',
   zeileVon(k, 'rita').includes('✓ ') && zeileVon(k, 'sven').includes('✓ ') && zeileVon(k, 'ulla').includes('✓ ')
   && zeileVon(k, 'vera').includes('⏳ noch keine Antwort') && zeileVon(k, 'wim').includes('✗ abgesagt'), k);
-pruefe('K2 Vortragende mit 🎤, Zuhoerende mit 👂', k.includes('🎤 rita</span>') && k.includes('🎤 sven</span>')
-  && k.includes('👂 ulla</span>') && k.includes('👂 vera</span>'), k);
+// Seit 2026-12-04 ist der Name ein Knopf (Personen-Fenster).
+const mitZeichen = (kk, z, name) => new RegExp(`${z} <button[^>]*>${name}</button></span>`).test(kk);
+pruefe('K2 Vortragende mit 🎤, Zuhoerende mit 👂', mitZeichen(k, '🎤', 'rita') && mitZeichen(k, '🎤', 'sven')
+  && mitZeichen(k, '👂', 'ulla') && mitZeichen(k, '👂', 'vera'), k);
 pruefe('K3 jede Zeile oeffnet das Fenster fuer genau diese Person (Name im Aufruf)',
   k.includes(`openTalkingRateModal('attended', ${veraE}, 2, 0, null, 'ausstehend', &quot;vera&quot;)`)
   && k.includes(`openTalkingRateModal('mitvortrag', ${svenE}, 4, 3, '🤩', 'erledigt', &quot;sven&quot;)`), k);
