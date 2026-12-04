@@ -872,6 +872,8 @@ html.lt-vollbild, html.lt-vollbild body{height:100%;min-height:0;overflow:hidden
 .ssettings-minmax{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
 .ssettings-minmax .form-input{width:76px;}
 .ssettings-minmax .form-label{margin:0;min-width:92px;}
+.ssettings-minmax.fmt-flammen{margin-bottom:2px;}
+.ssettings-minmax.fmt-flammen .form-input{width:60px;}
 /* summary bleibt list-item - mit display:flex verschwaende der Aufklapp-Pfeil */
 .lzk-ue-bewertet > summary{font-size:16px;font-weight:800;margin:20px 0 2px;cursor:pointer;}
 .cal-dow{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--md-on-surface-variant);text-align:center;padding:4px 0;}
@@ -6191,8 +6193,19 @@ function fmtTalkingDatum(d) {
 // dieselben Werte wie TALK_MAX_VORTRAG/TALK_MAX_ZUHOEREN in server.js.
 const TALK_MAX_VORTRAG = 4;
 const TALK_MAX_ZUHOEREN = 2;
+// Hoechstzahl Flammen an einem Termin (2026-12-04): bei einem anderen Format, das nicht zaehlt, die
+// dort eingestellte (flammenVortrag/-Zuhoeren, z.B. Checkout 2 und 0), sonst die des Talks -
+// dieselbe Regel wie SLOT_MAX_FLAMMEN_SQL in server.js. s = Termin oder Eintrag mit seinen Feldern.
+function talkMaxFlammen(s, vortrag) {
+  const m = s && s.zaehlt === false ? (vortrag ? s.flammenVortrag : s.flammenZuhoeren) : null;
+  return Number.isInteger(m) ? m : (vortrag ? TALK_MAX_VORTRAG : TALK_MAX_ZUHOEREN);
+}
+// Flammen als Reihe (blasse = nicht erreicht). Ohne erreichbare Flammen (Hoechstzahl 0) steht nur
+// "✓"; mehr als erlaubt (vor einer gesenkten Grenze vergeben) werden alle gezeigt.
 function talkingPokalStr(pokale, max) {
-  return Array.from({ length: max }, (_, i) => `<span style="opacity:${i < pokale ? 1 : .18}">🔥</span>`).join('');
+  const n = Math.max(max || 0, pokale || 0);
+  if (!n) return '<span title="hat stattgefunden – ohne Flammen">✓</span>';
+  return Array.from({ length: n }, (_, i) => `<span style="opacity:${i < pokale ? 1 : .18}">🔥</span>`).join('');
 }
 // Gruppiert präsentierte/angenommene Sessions je Halbjahr, sortiert nach Datum
 // (1. präsentierte Session bzw. erste 2 angenommene Zuhör-Termine gelten als Pflicht).
@@ -6279,7 +6292,7 @@ function buildTalkingPickerSummaryHtml(data, subject) {
   const presentCell = (s, grey) => {
     if (!s) return `<div class="tsum-cell ${grey ? 'grey' : 'white'}"><span class="tsum-empty">– frei –</span></div>`;
     const quality = s.presentedStatus === 'erledigt'
-      ? `${talkingPokalStr(s.pokale || 0, TALK_MAX_VORTRAG)}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
+      ? `${talkingPokalStr(s.pokale || 0, talkMaxFlammen(s, true))}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
       : s.presentedStatus === 'nicht_erledigt' ? '✗ nicht gehalten' : '⏳ ausstehend';
     return `<div class="tsum-cell ${grey ? 'grey' : 'white'}">
       <div class="tsum-field-label">Topic:</div>
@@ -6292,7 +6305,7 @@ function buildTalkingPickerSummaryHtml(data, subject) {
     if (!i) return `<div class="tsum-cell ${grey ? 'grey' : 'white'}"><span class="tsum-empty">– frei –</span></div>`;
     const missed = i.attendedStatus === 'ausstehend' && new Date(i.datum) < new Date(new Date().toDateString());
     const quality = i.attendedStatus === 'erledigt'
-      ? `${talkingPokalStr(i.pokale || 0, TALK_MAX_ZUHOEREN)}${i.qualityEmoji ? ' ' + i.qualityEmoji : ''}`
+      ? `${talkingPokalStr(i.pokale || 0, talkMaxFlammen(i, false))}${i.qualityEmoji ? ' ' + i.qualityEmoji : ''}`
       : i.attendedStatus === 'nicht_erledigt' ? '✗ nicht teilgenommen' : (missed ? 'Verpasst?' : '⏳ ausstehend');
     return `<div class="tsum-cell ${grey ? 'grey' : 'white'}">
       <div class="tsum-field-label">Von:</div>
@@ -9878,7 +9891,7 @@ function renderTalkingStudent() {
     const weitere = (s.coPresenters || []).filter(c => !(me && c.userId === me.userId));
     const weitereList = weitere.map(c => {
       const icon = c.status === 'angenommen' ? '✓' : '⏳';
-      const rating = c.attendedStatus === 'erledigt' ? ` ${talkingPokalStr(c.pokale || 0, TALK_MAX_VORTRAG)}${c.qualityEmoji ? ' ' + c.qualityEmoji : ''}` : (c.attendedStatus === 'nicht_erledigt' ? ' ✗' : '');
+      const rating = c.attendedStatus === 'erledigt' ? ` ${talkingPokalStr(c.pokale || 0, talkMaxFlammen(s, true))}${c.qualityEmoji ? ' ' + c.qualityEmoji : ''}` : (c.attendedStatus === 'nicht_erledigt' ? ' ✗' : '');
       const weg = !mitVortrag && offenBuchung && c.attendedStatus === 'ausstehend'
         ? ` <span style="cursor:pointer;opacity:.55;" title="Ausladen" onclick="uninviteFromSession(${c.id})">✕</span>` : '';
       return `<span class="pill pill-purple">🎤 ${escHtml(c.username)} ${icon}${rating}${weg}</span>`;
@@ -9890,13 +9903,13 @@ function renderTalkingStudent() {
     const mitZeile = [weitereList, abgesagtList].filter(Boolean).join(' ');
     const inviteeList = invitees.map(iv => {
       const statusIcon = iv.status === 'angenommen' ? '✓' : iv.status === 'abgelehnt' ? '✗' : '⏳';
-      const rating = iv.attendedStatus === 'erledigt' ? ` ${talkingPokalStr(iv.pokale || 0, TALK_MAX_ZUHOEREN)}${iv.qualityEmoji ? ' ' + iv.qualityEmoji : ''}` : (iv.attendedStatus === 'nicht_erledigt' ? ' ✗' : '');
+      const rating = iv.attendedStatus === 'erledigt' ? ` ${talkingPokalStr(iv.pokale || 0, talkMaxFlammen(s, false))}${iv.qualityEmoji ? ' ' + iv.qualityEmoji : ''}` : (iv.attendedStatus === 'nicht_erledigt' ? ' ✗' : '');
       const canRemove = !mitVortrag && s.presentedStatus === 'ausstehend' && iv.attendedStatus === 'ausstehend';
       const removeBtn = canRemove ? ` <span style="cursor:pointer;opacity:.55;" title="Ausladen" onclick="uninviteFromSession(${iv.id})">✕</span>` : '';
       return `<span class="pill pill-blue">${escHtml(iv.username)} ${statusIcon}${rating}${removeBtn}</span>`;
     }).join(' ');
     const quality = s.presentedStatus === 'erledigt'
-      ? `${talkingPokalStr(s.pokale || 0, TALK_MAX_VORTRAG)}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
+      ? `${talkingPokalStr(s.pokale || 0, talkMaxFlammen(s, true))}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
       : s.presentedStatus === 'nicht_erledigt' ? '✗ nicht gehalten' : '⏳ ausstehend';
     return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}">
       ${talkFormatFeld(s)}<div class="tsum-field-label">Datum:</div>
@@ -9935,7 +9948,7 @@ function renderTalkingStudent() {
         </div>` : `
         <div class="tsum-field-label">Quality:</div>
         <div class="tsum-field-value">${i.attendedStatus === 'erledigt'
-          ? `${talkingPokalStr(i.pokale || 0, TALK_MAX_ZUHOEREN)}${i.qualityEmoji ? ' ' + i.qualityEmoji : ''}`
+          ? `${talkingPokalStr(i.pokale || 0, talkMaxFlammen(i, false))}${i.qualityEmoji ? ' ' + i.qualityEmoji : ''}`
           : i.attendedStatus === 'nicht_erledigt' ? '✗ nicht teilgenommen' : (missed ? 'Verpasst?' : '⏳ ausstehend')}</div>`}
     </div>`;
   };
@@ -10442,14 +10455,18 @@ async function submitTalkingSlotEdit() {
 // Zahl der Vortragenden und Zuhoerenden setzt die Lernbegleitung frei, und sie waehlt, ob er fuer
 // die Talk-Uebersicht des Fachs zaehlt (Vorgabe: nein). Dieselben Grenzen prueft talkFormatLesen()
 // in server.js. Der Block steht im Anlegen- (praefix 'tslot') und im Bearbeiten-Fenster ('tsedit').
-const FORMAT_NAME_MAX = 30, FORMAT_MAX_VORTRAGENDE = 10, FORMAT_MAX_ZUHOERENDE = 50;
+const FORMAT_NAME_MAX = 30, FORMAT_MAX_VORTRAGENDE = 10, FORMAT_MAX_ZUHOERENDE = 50, FORMAT_MAX_FLAMMEN = 4;
 // s = Termin mit Format (Bearbeiten) oder null. Ein neues Format startet mit nur der buchenden
 // Person - Vortragende 1 bis 1, Zuhörende 0 bis 0 (Wunsch 2026-12-03: bei Checkouts braucht es
 // niemanden sonst); ein schon benutzter Name bringt seine Einstellungen mit (talkFormatVorschlag).
-const FORMAT_NEU_GRENZEN = { minV: 1, maxV: 1, minZ: 0, maxZ: 0 };
+// Flammen hoechstens (Wunsch 2026-12-04): nur wenn es nicht zaehlt, neu Vortrag 2 und Zuhoeren 0.
+const FORMAT_NEU_GRENZEN = { minV: 1, maxV: 1, minZ: 0, maxZ: 0, fV: 2, fZ: 0 };
 function talkFormatHtml(praefix, s, subj) {
   const an = !!(s && s.bezeichnung);
   const g = an ? talkGrenzen(subj, s) : FORMAT_NEU_GRENZEN;
+  const zaehlt = an && s.zaehlt !== false;
+  // Ein Format, das schon nicht zaehlt, zeigt seine Flammen (ohne eigene: die des Talks, wie bisher).
+  const fl = an && s.zaehlt === false ? { fV: talkMaxFlammen(s, true), fZ: talkMaxFlammen(s, false) } : FORMAT_NEU_GRENZEN;
   const zahl = (id, wert, min, max, text) => `<input class="form-input" id="${praefix}-format-${id}" type="number" min="${min}" max="${max}" value="${wert}" aria-label="${text}">`;
   return `<div class="form-group">
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
@@ -10465,9 +10482,17 @@ function talkFormatHtml(praefix, s, subj) {
       </div>
       <div class="form-group">
         <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
-          <input type="checkbox" id="${praefix}-format-zaehlt"${an && s.zaehlt !== false ? ' checked' : ''}> Zählt für die Talk-Übersicht des Fachs
+          <input type="checkbox" id="${praefix}-format-zaehlt" aria-controls="${praefix}-format-flammen" onchange="talkFormatZaehltUmschalten('${praefix}')"${zaehlt ? ' checked' : ''}> Zählt für die Talk-Übersicht des Fachs
         </label>
-        <div class="nb-klein" style="margin-top:4px;">Ohne Haken zählt es nicht als Talk – nicht für Flammen und Pflicht. In der Halbjahr-Übersicht steht es getrennt (dort einblendbar).</div>
+        <div class="nb-klein" style="margin-top:4px;">Ohne Haken zählt es nicht als Talk – die Flammen stehen am Termin, zählen aber nicht für Pflicht und Rangliste. In der Halbjahr-Übersicht steht es getrennt (dort einblendbar).</div>
+      </div>
+      <div id="${praefix}-format-flammen"${zaehlt ? ' style="display:none;"' : ''}>
+        <div class="ssettings-minmax fmt-flammen">
+          <span class="form-label">🔥 Flammen</span>
+          Vortrag ${zahl('fv', fl.fV, 0, FORMAT_MAX_FLAMMEN, 'Flammen höchstens beim Vortrag')}
+          Zuhören ${zahl('fz', fl.fZ, 0, FORMAT_MAX_FLAMMEN, 'Flammen höchstens beim Zuhören')}
+        </div>
+        <div class="nb-klein" style="margin:0 0 12px;">Höchstens so viele Flammen je Person (0 bis ${FORMAT_MAX_FLAMMEN}).</div>
       </div>
       <div class="ssettings-minmax">
         <span class="form-label">🎤 Vortragende</span>
@@ -10486,6 +10511,11 @@ function talkFormatUmschalten(praefix) {
   const an = document.getElementById(praefix + '-format').checked;
   document.getElementById(praefix + '-format-felder').style.display = an ? 'block' : 'none';
 }
+// Zaehlt es als Talk, gelten die Flammen des Talks - die eigene Hoechstzahl gibt es nur ohne Haken.
+function talkFormatZaehltUmschalten(praefix) {
+  const zaehlt = document.getElementById(praefix + '-format-zaehlt').checked;
+  document.getElementById(praefix + '-format-flammen').style.display = zaehlt ? 'none' : '';
+}
 // Vorschlaege fuer die Bezeichnung: die im Fach schon benutzten (zuletzt benutzte zuerst).
 let _formatVorschlaege = {};
 async function talkFormatVorschlaegeLaden(praefix, subjectId) {
@@ -10503,8 +10533,10 @@ function talkFormatVorschlag(praefix) {
   const v = (_formatVorschlaege[praefix] || []).find(x => String(x.bezeichnung).toLowerCase() === name);
   if (!v) return;
   document.getElementById(praefix + '-format-zaehlt').checked = v.zaehlt !== false;
-  [['minv', 'minVortragende'], ['maxv', 'maxVortragende'], ['minz', 'minZuhoerende'], ['maxz', 'maxZuhoerende']]
+  [['minv', 'minVortragende'], ['maxv', 'maxVortragende'], ['minz', 'minZuhoerende'], ['maxz', 'maxZuhoerende'],
+   ['fv', 'flammenVortrag'], ['fz', 'flammenZuhoeren']]
     .forEach(([id, k]) => { if (v[k] != null) document.getElementById(`${praefix}-format-${id}`).value = String(v[k]); });
+  talkFormatZaehltUmschalten(praefix);
 }
 // { format: null } = normaler Talk, { format: {...} } = anderes Format, { fehler } - dieselben Regeln wie der Server.
 function talkFormatAusFeldern(praefix) {
@@ -10521,8 +10553,15 @@ function talkFormatAusFeldern(praefix) {
     return { fehler: `Vortragende: mindestens 1, höchstens ${FORMAT_MAX_VORTRAGENDE}, und „von“ nicht über „bis“.` };
   if (minZ < 0 || maxZ > FORMAT_MAX_ZUHOERENDE || minZ > maxZ)
     return { fehler: `Zuhörende: 0 bis ${FORMAT_MAX_ZUHOERENDE}, und „von“ nicht über „bis“.` };
-  return { format: { bezeichnung: name, zaehlt: document.getElementById(praefix + '-format-zaehlt').checked,
-    minVortragende: minV, maxVortragende: maxV, minZuhoerende: minZ, maxZuhoerende: maxZ } };
+  const zaehlt = document.getElementById(praefix + '-format-zaehlt').checked;
+  let flammenVortrag = null, flammenZuhoeren = null;
+  if (!zaehlt) {
+    [flammenVortrag, flammenZuhoeren] = ['fv', 'fz'].map(id => Number(String(document.getElementById(`${praefix}-format-${id}`).value).trim() || NaN));
+    if (![flammenVortrag, flammenZuhoeren].every(n => Number.isInteger(n) && n >= 0 && n <= FORMAT_MAX_FLAMMEN))
+      return { fehler: `Flammen höchstens: für Vortrag und Zuhören je 0 bis ${FORMAT_MAX_FLAMMEN}.` };
+  }
+  return { format: { bezeichnung: name, zaehlt,
+    minVortragende: minV, maxVortragende: maxV, minZuhoerende: minZ, maxZuhoerende: maxZ, flammenVortrag, flammenZuhoeren } };
 }
 // Pille in den Listen der Lernbegleitung: welches Format - und ob es zaehlt.
 function talkFormatPille(s) {
@@ -10745,13 +10784,13 @@ async function talkBeteiligteEntfernen(invitationId) {
 function talkPersonen(s) {
   const leute = [];
   if (s.session_id && s.presenter_username) leute.push({ typ: 'presented', id: s.session_id, uid: s.presenterId,
-    name: s.presenter_username, vortrag: true, max: TALK_MAX_VORTRAG, status: s.presentedStatus || 'ausstehend',
+    name: s.presenter_username, vortrag: true, max: talkMaxFlammen(s, true), status: s.presentedStatus || 'ausstehend',
     pokale: s.pokale || 0, emoji: s.qualityEmoji || null, einladung: null });
   (s.coPresenters || []).forEach(c => leute.push({ typ: 'mitvortrag', id: c.id, uid: c.userId, name: c.username,
-    vortrag: true, max: TALK_MAX_VORTRAG, status: c.attendedStatus || 'ausstehend', pokale: c.pokale || 0,
+    vortrag: true, max: talkMaxFlammen(s, true), status: c.attendedStatus || 'ausstehend', pokale: c.pokale || 0,
     emoji: c.qualityEmoji || null, einladung: c.status }));
   (s.invitees || []).forEach(iv => leute.push({ typ: 'attended', id: iv.id, uid: iv.listenerId, name: iv.username,
-    vortrag: false, max: TALK_MAX_ZUHOEREN, status: iv.attendedStatus || 'ausstehend', pokale: iv.pokale || 0,
+    vortrag: false, max: talkMaxFlammen(s, false), status: iv.attendedStatus || 'ausstehend', pokale: iv.pokale || 0,
     emoji: iv.qualityEmoji || null, einladung: iv.status }));
   return leute;
 }

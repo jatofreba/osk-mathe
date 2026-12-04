@@ -1669,6 +1669,24 @@ TALK_MAX_ZUHOEREN = 2
 TALK_BEWERTUNG = ("status", "flammen", "emoji")
 
 
+def _format_max(wert) -> Optional[int]:
+    """Hoechstzahl Flammen eines anderen Formats (2026-12-04, z.B. Checkout: Vortrag 2,
+    Zuhoeren 0) aus Server-Antwort oder Datei: 0 bis 4, sonst None (= wie beim Talk)."""
+    if isinstance(wert, bool) or not isinstance(wert, int):
+        return None
+    return wert if 0 <= wert <= TALK_MAX_VORTRAG else None
+
+
+def _slot_max(slot: dict, vortrag: bool) -> int:
+    """Hoechstzahl Flammen am Termin - wie der Server (SLOT_MAX_FLAMMEN_SQL): bei einem Format,
+    das nicht zaehlt, die eingestellte, sonst die des Talks."""
+    if slot.get("zaehlt") is False:
+        m = _format_max(slot.get("flammenVortrag" if vortrag else "flammenZuhoeren"))
+        if m is not None:
+            return m
+    return TALK_MAX_VORTRAG if vortrag else TALK_MAX_ZUHOEREN
+
+
 def _talk_datum(wert) -> Optional[date]:
     """Datum eines Talks aus der Server-Antwort.
 
@@ -1722,6 +1740,10 @@ class MatheTalk:
     # fuer die Talk-Uebersicht des Fachs zaehlt. Beides kommt bei jedem Abruf vom Server.
     format: str = ""
     zaehlt: bool = True
+    # Hoechstzahl Flammen des Formats (2026-12-04), nur wenn es nicht zaehlt; None = wie beim Talk.
+    # Kommt wie format/zaehlt bei jedem Abruf vom Server.
+    max_vortrag: Optional[int] = None
+    max_zuhoeren: Optional[int] = None
     # Wer sonst vortraegt ("gehalten"/"mitvortrag") bzw. bei wem man
     # zugehoert hat ("zugehoert").
     mit: str = ""
@@ -1736,8 +1758,14 @@ class MatheTalk:
 
     @property
     def max_flammen(self) -> int:
-        # Zuhoeren bis 2 Flammen, Vortrag und Mit-Vortrag bis 4 (wie der Server).
-        return TALK_MAX_ZUHOEREN if self.rolle == "zugehoert" else TALK_MAX_VORTRAG
+        # Zuhoeren bis 2 Flammen, Vortrag und Mit-Vortrag bis 4 (wie der Server) - bei einem
+        # Format, das nicht zaehlt, bis zu den dort eingestellten (2026-12-04).
+        zuhoeren = self.rolle == "zugehoert"
+        if self.format and not self.zaehlt:
+            m = self.max_zuhoeren if zuhoeren else self.max_vortrag
+            if m is not None:
+                return m
+        return TALK_MAX_ZUHOEREN if zuhoeren else TALK_MAX_VORTRAG
 
     @property
     def schluessel(self):
@@ -1757,6 +1785,7 @@ def talk_als_dict(t: MatheTalk) -> dict:
         "online": t.online, "online_fehlt": t.online_fehlt or None,
         # Ein gewoehnlicher Talk schreibt beides nicht - die Datei bleibt wie bisher.
         "format": t.format, "zaehlt": None if t.zaehlt else False,
+        "max_vortrag": t.max_vortrag, "max_zuhoeren": t.max_zuhoeren,   # 0 bleibt stehen
     })
 
 
@@ -1769,6 +1798,8 @@ def talk_aus_dict(d: dict) -> MatheTalk:
                   mit=d.get("mit") or "", status=status,
                   format=(d.get("format") or "").strip() if isinstance(d.get("format"), str) else "",
                   zaehlt=d.get("zaehlt") is not False,
+                  max_vortrag=_format_max(d.get("max_vortrag")),
+                  max_zuhoeren=_format_max(d.get("max_zuhoeren")),
                   emoji=d.get("emoji") if d.get("emoji") in TALK_EMOJIS else "",
                   bemerkung=d.get("bemerkung") or "",
                   online=d.get("online") if isinstance(d.get("online"), dict) else None,
@@ -1812,7 +1843,9 @@ def lt_mathe_talks(slots: list) -> dict:
                          or (halbjahr_fuer_datum(datum) if datum else ""),
                          thema=slot.get("thema") or "",
                          format=(slot.get("bezeichnung") or "").strip(),
-                         zaehlt=slot.get("zaehlt") is not False)
+                         zaehlt=slot.get("zaehlt") is not False,
+                         max_vortrag=_format_max(slot.get("flammenVortrag")) if slot.get("zaehlt") is False else None,
+                         max_zuhoeren=_format_max(slot.get("flammenZuhoeren")) if slot.get("zaehlt") is False else None)
         vortrag = slot.get("presenter_username") or ""
         mit_vortrag = [c for c in slot.get("coPresenters") or [] if _dabei(c)]
         mit_namen = [c.get("username") or "" for c in mit_vortrag]
@@ -1820,14 +1853,14 @@ def lt_mathe_talks(slots: list) -> dict:
         dazu(vortrag, rolle="gehalten", online_id=slot["session_id"],
              mit=" & ".join(mit_namen),
              status=slot.get("presentedStatus") or "ausstehend",
-             flammen=_flammen(slot.get("pokale"), TALK_MAX_VORTRAG),
+             flammen=_flammen(slot.get("pokale"), _slot_max(slot, True)),
              emoji=slot.get("qualityEmoji") or "", **gemeinsam)
         for c in mit_vortrag:
             andere = [vortrag] + [n for n in mit_namen if n != c.get("username")]
             dazu(c.get("username"), rolle="mitvortrag", online_id=c.get("id"),
                  mit=" & ".join(n for n in andere if n),
                  status=c.get("attendedStatus") or "ausstehend",
-                 flammen=_flammen(c.get("pokale"), TALK_MAX_VORTRAG),
+                 flammen=_flammen(c.get("pokale"), _slot_max(slot, True)),
                  emoji=c.get("qualityEmoji") or "", **gemeinsam)
         alle_vortragenden = " & ".join(n for n in [vortrag] + mit_namen if n)
         for i in slot.get("invitees") or []:
@@ -1836,7 +1869,7 @@ def lt_mathe_talks(slots: list) -> dict:
             dazu(i.get("username"), rolle="zugehoert", online_id=i.get("id"),
                  mit=alle_vortragenden,
                  status=i.get("attendedStatus") or "ausstehend",
-                 flammen=_flammen(i.get("pokale"), TALK_MAX_ZUHOEREN),
+                 flammen=_flammen(i.get("pokale"), _slot_max(slot, False)),
                  emoji=i.get("qualityEmoji") or "", **gemeinsam)
     return je_person
 
@@ -1885,6 +1918,7 @@ def lt_talks_uebernehmen(student, eintraege: list) -> dict:
                 datum=e["datum"], uhrzeit=e["uhrzeit"], halbjahr=e["halbjahr"],
                 thema=e["thema"], mit=e["mit"], status=srv["status"],
                 format=e.get("format", ""), zaehlt=e.get("zaehlt", True),
+                max_vortrag=e.get("max_vortrag"), max_zuhoeren=e.get("max_zuhoeren"),
                 flammen=srv["flammen"], emoji=srv["emoji"], online=dict(srv))
             student.talks.append(t)
             vorhanden[schluessel] = t
@@ -1893,6 +1927,7 @@ def lt_talks_uebernehmen(student, eintraege: list) -> dict:
         t.session_id, t.datum, t.uhrzeit = e["session_id"], e["datum"], e["uhrzeit"]
         t.halbjahr, t.mit, t.online_fehlt = e["halbjahr"], e["mit"], False
         t.format, t.zaehlt = e.get("format", ""), e.get("zaehlt", True)
+        t.max_vortrag, t.max_zuhoeren = e.get("max_vortrag"), e.get("max_zuhoeren")
         # Dieselbe Einladung kann online die Rolle wechseln (erst Zuhoeren, dann
         # zum Mit-Vortrag eingeladen) -- und mit ihr die Flammen-Obergrenze.
         t.rolle = e["rolle"]

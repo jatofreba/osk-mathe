@@ -310,6 +310,12 @@ async function initDB() {
       IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='zaehlt') THEN
         ALTER TABLE talking_slots ADD COLUMN zaehlt BOOLEAN NOT NULL DEFAULT true;
       END IF;
+      -- Hoechstzahl Flammen je Person (Nutzerwunsch 2026-12-04, z.B. Checkout: Vortrag 2, Zuhoeren 0) -
+      -- nur bei einem Format, das NICHT zaehlt; NULL = wie beim Talk (TALK_MAX_VORTRAG/-ZUHOEREN).
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='flammen_vortrag') THEN
+        ALTER TABLE talking_slots ADD COLUMN flammen_vortrag INTEGER;
+        ALTER TABLE talking_slots ADD COLUMN flammen_zuhoeren INTEGER;
+      END IF;
       IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='talking_slots' AND column_name='min_vortragende') THEN
         ALTER TABLE talking_slots ADD COLUMN min_vortragende INTEGER;
         ALTER TABLE talking_slots ADD COLUMN max_vortragende INTEGER;
@@ -826,19 +832,33 @@ async function talkGrenzen(q, slotId) {
 // weder in Flammen/Pflicht/Rangliste noch in den Talk-Zahlen der Halbjahr-Uebersicht (also auch
 // nicht im Tool) und loest kein "Bitte neu buchen" aus - sichtbar bleibt es in Woche, Kalender, bei
 // der Bewertung und (seit 2026-12-03, einblendbar) getrennt in der Halbjahr-Uebersicht (formate).
+// Seit 2026-12-04 stellt die Lernbegleitung bei einem Format, das nicht zaehlt, die Hoechstzahl
+// Flammen fuer Vortrag und Zuhoeren ein (flammen_vortrag/-zuhoeren, Vorgabe im Formular 2 und 0).
 const FORMAT_NAME_MAX = 30;
 const FORMAT_MAX_VORTRAGENDE = 10;
 const FORMAT_MAX_ZUHOERENDE = 50;
+// Hoechstzahl Flammen je Person bei einem Format, das nicht zaehlt (2026-12-04): 0 bis 4 - mehr
+// als ein Talk-Vortrag gibt es nicht. Im Formular vorbelegt mit Vortrag 2, Zuhoeren 0.
+const FORMAT_MAX_FLAMMEN = 4;
 // Felder des Formats fuer jede Liste, die Termine zeigt (Alias des Slots).
 const SLOT_FORMAT_FELDER = a => `${a}.bezeichnung, ${a}.zaehlt,
   ${a}.min_vortragende AS "minVortragende", ${a}.max_vortragende AS "maxVortragende",
-  ${a}.min_zuhoerende AS "minZuhoerende", ${a}.max_zuhoerende AS "maxZuhoerende"`;
+  ${a}.min_zuhoerende AS "minZuhoerende", ${a}.max_zuhoerende AS "maxZuhoerende",
+  ${a}.flammen_vortrag AS "flammenVortrag", ${a}.flammen_zuhoeren AS "flammenZuhoeren"`;
+// Hoechstzahl Flammen am Termin (SQL, Alias des Slots): bei einem Format, das nicht zaehlt, die
+// eingestellte, sonst die des Talks. Die Spalten sind nur dort gesetzt (talkFormatLesen) - das
+// "NOT zaehlt" schuetzt trotzdem, falls einmal anders.
+const SLOT_MAX_FLAMMEN_SQL = (a, vortrag) => vortrag
+  ? `COALESCE(CASE WHEN NOT ${a}.zaehlt THEN ${a}.flammen_vortrag END, ${TALK_MAX_VORTRAG})`
+  : `COALESCE(CASE WHEN NOT ${a}.zaehlt THEN ${a}.flammen_zuhoeren END, ${TALK_MAX_ZUHOEREN})`;
 // Liest das Format aus dem Body: undefined = nicht mitgeschickt (bleibt), null = wieder ein
 // normaler Talk, sonst { bezeichnung, zaehlt, minVortragende, maxVortragende, minZuhoerende,
-// maxZuhoerende }. Ergebnis { wert } (Spaltenwerte) oder { fehler }.
+// maxZuhoerende, flammenVortrag, flammenZuhoeren }. Ergebnis { wert } (Spaltenwerte) oder { fehler }.
+// Die Flammen gelten nur, wenn es nicht zaehlt (sonst Talk-Regeln, NULL); fehlen sie (aeltere Seite),
+// bleibt es bei denen des Talks.
 function talkFormatLesen(f) {
   if (f === undefined) return { wert: undefined };
-  if (f === null || f === false) return { wert: { bezeichnung: null, zaehlt: true, minV: null, maxV: null, minZ: null, maxZ: null } };
+  if (f === null || f === false) return { wert: { bezeichnung: null, zaehlt: true, minV: null, maxV: null, minZ: null, maxZ: null, fV: null, fZ: null } };
   if (typeof f !== 'object') return { fehler: 'Ungültiges Format.' };
   const name = String(f.bezeichnung || '').trim().replace(/\s+/g, ' ');
   if (!name) return { fehler: 'Bitte eine Bezeichnung für das Format angeben (z.B. Checkout).' };
@@ -851,7 +871,15 @@ function talkFormatLesen(f) {
     return { fehler: `Vortragende: mindestens 1, höchstens ${FORMAT_MAX_VORTRAGENDE}, und „von“ nicht über „bis“.` };
   if (minZ < 0 || maxZ > FORMAT_MAX_ZUHOERENDE || minZ > maxZ)
     return { fehler: `Zuhörende: 0 bis ${FORMAT_MAX_ZUHOERENDE}, und „von“ nicht über „bis“.` };
-  return { wert: { bezeichnung: name, zaehlt: f.zaehlt === true, minV, maxV, minZ, maxZ } };
+  const zaehlt = f.zaehlt === true;
+  let fV = null, fZ = null;
+  const fehlt = v => v === undefined || v === null || v === '';
+  if (!zaehlt && !(fehlt(f.flammenVortrag) && fehlt(f.flammenZuhoeren))) {
+    [fV, fZ] = [zahl(f.flammenVortrag), zahl(f.flammenZuhoeren)];
+    if (![fV, fZ].every(n => Number.isInteger(n) && n >= 0 && n <= FORMAT_MAX_FLAMMEN))
+      return { fehler: `Flammen höchstens: für Vortrag und Zuhören je 0 bis ${FORMAT_MAX_FLAMMEN}.` };
+  }
+  return { wert: { bezeichnung: name, zaehlt, minV, maxV, minZ, maxZ, fV, fZ } };
 }
 
 // Vorgegebene Auswahl für die Qualitäts-Bewertung von Mathe-Talks (Admin)
@@ -3256,7 +3284,7 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     if (fmt.fehler) return res.status(400).json({ error: fmt.fehler });
     if (fmt.wert && fmt.wert.bezeichnung && slotTyp !== 'talk')
       return res.status(400).json({ error: 'Ein anderes Format gibt es nur bei Talks.' });
-    const format = (slotTyp === 'talk' && fmt.wert) || { bezeichnung: null, zaehlt: true, minV: null, maxV: null, minZ: null, maxZ: null };
+    const format = (slotTyp === 'talk' && fmt.wert) || { bezeichnung: null, zaehlt: true, minV: null, maxV: null, minZ: null, maxZ: null, fV: null, fZ: null };
     let zeiten = [uhrzeit || ''];
     if (gruppenarbeit && req.body.bis) {
       const a = parseUhrzeitMin(uhrzeit), b = parseUhrzeitMin(req.body.bis);
@@ -3319,11 +3347,12 @@ app.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     for (const { d, z } of anlegen) {
       const r = await pool.query(`
         INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema, gruppenarbeit,
-                                   bezeichnung, zaehlt, min_vortragende, max_vortragende, min_zuhoerende, max_zuhoerende)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id
+                                   bezeichnung, zaehlt, min_vortragende, max_vortragende, min_zuhoerende, max_zuhoerende,
+                                   flammen_vortrag, flammen_zuhoeren)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id
       `, [req.session.klasse, d, z, ort || '', halbjahr || '', teacherUserId, slotTyp, slotDauer, subjId,
           gruppenarbeit ? '' : (thema || '').trim(), gruppenarbeit,
-          format.bezeichnung, format.zaehlt, format.minV, format.maxV, format.minZ, format.maxZ]);
+          format.bezeichnung, format.zaehlt, format.minV, format.maxV, format.minZ, format.maxZ, format.fV, format.fZ]);
       neueIds.push(r.rows[0].id);
     }
     // ids: damit der Aufrufer den erzeugten Termin weiterverwenden kann (z.B. einen
@@ -3413,12 +3442,15 @@ app.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, re
               max_vortragende = CASE WHEN $11::boolean THEN $15::int ELSE max_vortragende END,
               min_zuhoerende = CASE WHEN $11::boolean THEN $16::int ELSE min_zuhoerende END,
               max_zuhoerende = CASE WHEN $11::boolean THEN $17::int ELSE max_zuhoerende END,
+              flammen_vortrag = CASE WHEN $11::boolean THEN $19::int ELSE flammen_vortrag END,
+              flammen_zuhoeren = CASE WHEN $11::boolean THEN $20::int ELSE flammen_zuhoeren END,
               subject_id = COALESCE($18::int, subject_id)
        WHERE id=$6 AND klasse=$7 RETURNING id`,
       [datum, uhrzeit || '', ort || '', halbjahr || '', slotDauer, req.params.id, req.session.klasse,
        thema !== undefined, (thema || '').trim(), gruppenarbeit,
        !!format, format ? format.bezeichnung : null, format ? format.zaehlt : true,
-       format ? format.minV : null, format ? format.maxV : null, format ? format.minZ : null, format ? format.maxZ : null, fachNeu]
+       format ? format.minV : null, format ? format.maxV : null, format ? format.minZ : null, format ? format.maxZ : null, fachNeu,
+       format ? format.fV : null, format ? format.fZ : null]
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     // Ein nachträglich geändertes Fachbüro-Thema muss auch in einer schon angelegten Session
@@ -3961,10 +3993,12 @@ app.post('/api/admin/talking-sessions/:id/confirm-presented', requireAdmin, asyn
     // Das Emoji aendert sich nur, wenn es mitkommt: ein Klick auf die Flammen unter
     // "Noch zu bewerten" (oder ✗ in der Wochenleiste) laesst ein vergebenes Emoji stehen.
     // Am Fachbuero gibt es seit 2026-12-02 hoechstens EINE Flamme (besonders guter Beitrag), an
-    // einer Gruppenarbeit keine (ohne Lernbegleitung, 2026-12-03).
+    // einer Gruppenarbeit keine (ohne Lernbegleitung, 2026-12-03); bei einem Format, das nicht
+    // zaehlt, hoechstens die am Termin eingestellten (2026-12-04).
     const r = await pool.query(`
       UPDATE talking_sessions ts SET presented_status=$1,
-        pokale = CASE WHEN sl.gruppenarbeit THEN 0 WHEN sl.typ = 'input' THEN LEAST($2::int, 1) ELSE $2::int END,
+        pokale = CASE WHEN sl.gruppenarbeit THEN 0 WHEN sl.typ = 'input' THEN LEAST($2::int, 1)
+                      ELSE LEAST($2::int, ${SLOT_MAX_FLAMMEN_SQL('sl', true)}) END,
         quality_emoji = CASE WHEN $7 THEN $3 ELSE ts.quality_emoji END, admin_id=$4, updated_at=NOW()
       FROM talking_slots sl
       WHERE ts.slot_id = sl.id AND ts.id=$5 AND sl.klasse=$6
@@ -3982,13 +4016,15 @@ app.post('/api/admin/talking-invitations/:id/confirm-attended', requireAdmin, as
     if (!TALKING_STATUS_VALUES.includes(req.body.status)) return res.status(400).json({ error: 'Ungültiger Status' });
     if (qualityEmoji && !TALKING_QUALITY_EMOJIS.includes(qualityEmoji))
       return res.status(400).json({ error: 'Ungültiges Emoji' });
-    // Zuhoeren bis 2 Flammen, ein Mit-Vortrag bis 4 (wie der Vortrag selbst). Flammen heissen
-    // "hat stattgefunden", das Emoji aendert sich nur, wenn es mitkommt (siehe confirm-presented).
+    // Zuhoeren bis 2 Flammen, ein Mit-Vortrag bis 4 (wie der Vortrag selbst) - bei einem Format, das
+    // nicht zaehlt, bis zu den am Termin eingestellten. Flammen heissen "hat stattgefunden", das Emoji
+    // aendert sich nur, wenn es mitkommt (siehe confirm-presented).
     const { status, pokale: pk } = talkErgebnis(req.body.status, req.body.pokale);
     const r = await pool.query(`
       UPDATE talking_invitations ti SET attended_status=$1,
         pokale=LEAST($2::int, CASE WHEN sl.gruppenarbeit THEN 0 WHEN sl.typ = 'input' THEN 1
-                                   WHEN ti.rolle = 'vortrag' THEN ${TALK_MAX_VORTRAG} ELSE ${TALK_MAX_ZUHOEREN} END),
+                                   WHEN ti.rolle = 'vortrag' THEN ${SLOT_MAX_FLAMMEN_SQL('sl', true)}
+                                   ELSE ${SLOT_MAX_FLAMMEN_SQL('sl', false)} END),
         quality_emoji = CASE WHEN $7 THEN $3 ELSE ti.quality_emoji END, admin_id=$4, updated_at=NOW()
       FROM talking_sessions ts, talking_slots sl
       WHERE ti.session_id = ts.id AND ts.slot_id = sl.id AND ti.id=$5 AND sl.klasse=$6

@@ -11,6 +11,7 @@
 //  - die Bezeichnung steht ueberall, wo sonst "Talk" steht (Kachel, Kalender, Buchen, Listen),
 //  - Vorschlaege: die im Fach schon benutzten Bezeichnungen samt ihrer letzten Einstellungen,
 //  - bestehende Termine bleiben, wie sie sind (NULL/true/NULL; Bestands-Nachweis separat).
+//  (Hoechstzahl Flammen je Format seit 2026-12-04: t_format_flammen.mjs)
 import { PGlite } from '@electric-sql/pglite';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -323,7 +324,7 @@ await lauf('submitTalkingSlot()'); await ruhe();
 const p4 = await eins(`SELECT id, bezeichnung, zaehlt, max_vortragende AS v FROM talking_slots WHERE datum=$1 AND uhrzeit='09:00'`, [U[0]]);
 pruefe('P4 Zuhoerende "von" ueber "bis" -> Meldung; dann gesendet und gespeichert (Checkout, zaehlt, bis 4 Vortragende)',
   verdreht === 'Zuhörende: 0 bis 50, und „von“ nicht über „bis“.'
-  && JSON.stringify(gesendet('/api/admin/talking-slots').format) === JSON.stringify({ bezeichnung: 'Checkout', zaehlt: true, minVortragende: 1, maxVortragende: 4, minZuhoerende: 0, maxZuhoerende: 0 })
+  && JSON.stringify(gesendet('/api/admin/talking-slots').format) === JSON.stringify({ bezeichnung: 'Checkout', zaehlt: true, minVortragende: 1, maxVortragende: 4, minZuhoerende: 0, maxZuhoerende: 0, flammenVortrag: null, flammenZuhoeren: null })
   && p4.bezeichnung === 'Checkout' && p4.zaehlt === true && p4.v === 4, [verdreht, gesendet('/api/admin/talking-slots'), p4]);
 
 // Woche (Lernbegleitung): Kacheln, Bündel, Bearbeiten
@@ -345,7 +346,8 @@ pruefe('P7 Bearbeiten eines Checkouts: Haken an, Werte des Termins', el('tsedit-
 el('tsedit-format-zaehlt').checked = false; el('tsedit-format-maxz').value = '3';
 await lauf('submitTalkingSlotEdit()'); await ruhe();
 const reschBody = () => netz.filter(n => n.url.endsWith('/reschedule')).pop().body;
-pruefe('P8 ... aendern: zaehlt nicht mehr, bis 3 Zuhoerende', JSON.stringify(reschBody().format) === JSON.stringify({ bezeichnung: 'Checkout', zaehlt: false, minVortragende: 1, maxVortragende: 4, minZuhoerende: 0, maxZuhoerende: 3 })
+// Zaehlt es nicht mehr, kommen die Flammen-Felder dazu - vorbelegt mit 2 und 0 (Wunsch 2026-12-04).
+pruefe('P8 ... aendern: zaehlt nicht mehr, bis 3 Zuhoerende (Flammen 2/0)', JSON.stringify(reschBody().format) === JSON.stringify({ bezeichnung: 'Checkout', zaehlt: false, minVortragende: 1, maxVortragende: 4, minZuhoerende: 0, maxZuhoerende: 3, flammenVortrag: 2, flammenZuhoeren: 0 })
   && JSON.stringify(await formatVon(p4.id)) === JSON.stringify({ bezeichnung: 'Checkout', zaehlt: false, minV: 1, maxV: 4, minZ: 0, maxZ: 3, typ: 'talk' }), reschBody());
 await zeigeWoche(2);
 lauf(`openTalkingSlotEditModal(${p4.id}, 'calendar')`); await ruhe();
