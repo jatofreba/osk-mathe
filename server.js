@@ -4317,6 +4317,10 @@ app.post('/api/admin/wuensche/:id/status', requireAdmin, async (req, res) => {
 // hier entsteht die Buchung und alle Interessierten werden eingeladen. Zeitkonflikte
 // werden pro Person gemeldet, der Rest wird trotzdem eingetragen - dieselbe Regel
 // wie beim Zuweisen von Hand.
+// Seit 2026-12-04 (Nutzerwunsch) auch an einen schon GEBUCHTEN Fachbuero-Termin: die Buchung
+// bleibt, wie sie ist (Thema, buchende Person), die Interessierten kommen dazu. Wer schon drin
+// ist, wird nicht doppelt eingetragen (schonDabei); wer diesen Termin abgesagt hat, bleibt
+// draussen und wird gemeldet (abgesagt) - statt still zu fehlen.
 app.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => {
   try {
     const slotId = parseInt(req.body.slotId);
@@ -4324,9 +4328,13 @@ app.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => {
     const w = await pool.query('SELECT id, titel FROM wunsch WHERE id=$1 AND klasse=$2',
       [req.params.id, req.session.klasse]);
     if (!w.rows.length) return res.status(404).json({ error: 'Wunsch nicht gefunden' });
-    const slot = await pool.query('SELECT id, thema, gruppenarbeit FROM talking_slots WHERE id=$1 AND klasse=$2',
+    const slot = await pool.query('SELECT id, typ, thema, gruppenarbeit FROM talking_slots WHERE id=$1 AND klasse=$2',
       [slotId, req.session.klasse]);
     if (!slot.rows.length) return res.status(404).json({ error: 'Termin nicht gefunden' });
+    // Ein Wunsch ist ein Fachbuero-Thema. Ein Talk hat eine vortragende Person, Zusagen und
+    // Grenzen fuer Zuhoerende - da passt "alle Interessierten rein" nicht.
+    if (slot.rows[0].typ !== 'input')
+      return res.status(409).json({ error: 'Ein Wunsch wird ein Fachbüro – nimm einen Fachbüro-Termin.' });
     // Eine Gruppenarbeit gehoert der Gruppe, die sie bucht - Interessierte dazuzuladen passt nicht.
     if (slot.rows[0].gruppenarbeit)
       return res.status(409).json({ error: 'An eine Gruppenarbeit lässt sich kein Wunsch hängen – nimm einen anderen Termin.' });
@@ -4338,20 +4346,35 @@ app.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => {
     // Eingeladen werden alle mit "ich auch" UND die Person, die den Wunsch gestellt hat
     // (Nutzerwunsch 2026-11-04) - vorher fehlte sie, wenn ihr eigenes "ich auch" fehlte.
     const interessierte = await pool.query(
-      `SELECT u.id FROM users u
+      `SELECT u.id, u.username FROM users u
        WHERE u.role='student' AND u.klasse=$2 AND u.aktiv=true
          AND (u.id = (SELECT user_id FROM wunsch WHERE id=$1)
               OR u.id IN (SELECT wi.user_id FROM wunsch_interesse wi WHERE wi.wunsch_id=$1))
        ORDER BY u.id`,
       [req.params.id, req.session.klasse]);
-    const ids = interessierte.rows.map(r => r.id);
-    const { okIds, conflicts } = await assignStudentsToSlot(req.session.klasse, slotId, ids);
 
     // Buchung: entweder es gibt schon eine (dann nur ergänzen) oder sie entsteht hier.
-    const vorhanden = await pool.query('SELECT id FROM talking_sessions WHERE slot_id=$1', [slotId]);
+    const vorhanden = await pool.query('SELECT id, presenter_id, thema FROM talking_sessions WHERE slot_id=$1', [slotId]);
+    // Wer im gebuchten Termin schon steht (buchende Person, eingetragen) bzw. ihn abgesagt hat.
+    const drin = new Set(), abgesagtIds = new Set();
+    if (vorhanden.rows.length) {
+      if (vorhanden.rows[0].presenter_id) drin.add(vorhanden.rows[0].presenter_id);
+      const bisher = await pool.query('SELECT listener_id, status FROM talking_invitations WHERE session_id=$1', [vorhanden.rows[0].id]);
+      bisher.rows.forEach(r => (r.status === 'abgelehnt' ? abgesagtIds : drin).add(r.listener_id));
+    }
+    const schonDabei = interessierte.rows.filter(r => drin.has(r.id)).map(r => r.username);
+    const abgesagt = interessierte.rows.filter(r => !drin.has(r.id) && abgesagtIds.has(r.id)).map(r => r.username);
+    const ids = interessierte.rows.filter(r => !drin.has(r.id) && !abgesagtIds.has(r.id)).map(r => r.id);
+    const { okIds, conflicts } = await assignStudentsToSlot(req.session.klasse, slotId, ids);
+
     let sessionId;
     if (vorhanden.rows.length) {
       sessionId = vorhanden.rows[0].id;
+      // Gebucht, aber ohne Thema (weder an der Buchung noch am Termin): dann traegt die Buchung
+      // den Titel des Wunsches - sonst wuessten die Dazugekommenen nicht, worum es geht.
+      if (!(vorhanden.rows[0].thema || '').trim() && !(slot.rows[0].thema || '').trim()) {
+        await pool.query('UPDATE talking_sessions SET thema=$1 WHERE id=$2', [w.rows[0].titel, sessionId]);
+      }
     } else {
       const thema = (slot.rows[0].thema || '').trim() || w.rows[0].titel;
       const neu = await pool.query(
@@ -4365,16 +4388,18 @@ app.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => {
         await pool.query('UPDATE talking_slots SET thema=$1 WHERE id=$2', [w.rows[0].titel, slotId]);
       }
     }
+    let eingeladen = 0;
     for (const uid of okIds) {
-      await pool.query(
+      const neuEin = await pool.query(
         `INSERT INTO talking_invitations (session_id, listener_id, status) VALUES ($1,$2,'angenommen')
-         ON CONFLICT (session_id, listener_id) DO NOTHING`,
+         ON CONFLICT (session_id, listener_id) DO NOTHING RETURNING id`,
         [sessionId, uid]);
+      eingeladen += neuEin.rows.length;
     }
     await pool.query(
       `UPDATE wunsch SET status='geplant', slot_id=$1, admin_id=$2, updated_at=NOW() WHERE id=$3`,
       [slotId, req.session.userId, req.params.id]);
-    res.json({ ok: true, eingeladen: okIds.length, conflicts });
+    res.json({ ok: true, eingeladen, conflicts, schonDabei, abgesagt });
   } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 

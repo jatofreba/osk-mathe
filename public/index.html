@@ -2233,7 +2233,7 @@ textarea.form-input{
   <div class="modal" style="max-width:520px;">
     <div class="modal-title" id="wt-titel">Termin daraus machen</div>
     <div id="wt-info" style="font-size:13px;color:var(--md-on-surface-variant);margin-bottom:12px;"></div>
-    <div id="wt-liste" style="max-height:280px;overflow-y:auto;margin-bottom:12px;"></div>
+    <div id="wt-liste" style="max-height:360px;overflow-y:auto;margin-bottom:12px;"></div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('modal-wunsch-termin')">Abbrechen</button>
       <button class="btn-act btn-blue" id="wt-neu" onclick="wunschTerminNeu()">+ Neuen Termin anlegen</button>
@@ -3930,14 +3930,27 @@ async function wunschAblehnen(id) {
 // Freie Termine, die noch kein Thema tragen: die kann man fuer einen Wunsch
 // benutzen, statt einen zweiten danebenzulegen. Fremde Termine bleiben aussen vor
 // (der Server wuerde sie ohnehin ablehnen), vergangene auch.
+// Termine im Fach des Wunsches zuerst - danach nach Datum.
+function wunschTerminSort(w) {
+  return (a, b) => (Number(b.subjectId === w.subjectId) - Number(a.subjectId === w.subjectId))
+    || String(a.datum).localeCompare(String(b.datum))
+    || String(a.uhrzeit || '').localeCompare(String(b.uhrzeit || ''));
+}
+// Fachbüro-Termine, an die ein Wunsch passt: eigene, nicht vorbei, kein Ausfall, keine Gruppenarbeit.
+function wunschTerminMoeglich(s) {
+  return s.typ === 'input' && !s.ausfall && !s.gruppenarbeit && !slotVorbei(s) && awDarfVerwalten(s);
+}
 function wunschFreieTermine(w) {
   return (calData.slots || [])
-    .filter(s => s.typ === 'input' && !s.booked && !s.ausfall && !s.gruppenarbeit && !slotVorbei(s)
-      && !String(s.slotThema || '').trim() && awDarfVerwalten(s))
-    // Termine im Fach des Wunsches zuerst - danach nach Datum.
-    .sort((a, b) => (Number(b.subjectId === w.subjectId) - Number(a.subjectId === w.subjectId))
-      || String(a.datum).localeCompare(String(b.datum))
-      || String(a.uhrzeit || '').localeCompare(String(b.uhrzeit || '')));
+    .filter(s => wunschTerminMoeglich(s) && !s.booked && !String(s.slotThema || '').trim())
+    .sort(wunschTerminSort(w));
+}
+// Schon gebuchte Termine (Nutzerwunsch 2026-12-04) - und freie, die schon ein Thema tragen: dort
+// kommen die Interessierten dazu, Thema und Buchung bleiben, wie sie sind.
+function wunschGeplanteTermine(w) {
+  return (calData.slots || [])
+    .filter(s => wunschTerminMoeglich(s) && (s.booked || String(s.slotThema || '').trim()))
+    .sort(wunschTerminSort(w));
 }
 
 function wunschTermin(id) {
@@ -3945,13 +3958,17 @@ function wunschTermin(id) {
   if (!w) return;
   _wunschFuerTermin = id;
   const frei = wunschFreieTermine(w);
+  const geplant = wunschGeplanteTermine(w);
   // Gibt es nichts zur Auswahl, ist die Frage ueberfluessig - dann gleich anlegen.
-  if (!frei.length) return wunschTerminNeu();
+  if (!frei.length && !geplant.length) return wunschTerminNeu();
 
   document.getElementById('wt-titel').textContent = `„${w.titel}“ → Termin`;
+  const wege = [frei.length ? 'nimm einen freien Termin ohne Thema' : '', geplant.length ? 'nimm sie zu einem schon geplanten dazu' : '']
+    .filter(Boolean).join(', ');
   document.getElementById('wt-info').innerHTML =
-    `👥 ${w.anzahl} wollen mitmachen. Nimm einen freien Termin ohne Thema – oder leg einen neuen an.`;
-  document.getElementById('wt-liste').innerHTML = frei.map(s => {
+    `👥 ${w.anzahl} wollen mitmachen. ${wege.charAt(0).toUpperCase() + wege.slice(1)} – oder leg einen neuen an.`;
+  const interessiert = new Set(w.interessierte || []);
+  const zeile = (s, knopf, extra) => {
     const subj = subjectById(s.subjectId);
     const passt = s.subjectId === w.subjectId;
     const wann = `${lwFmtDay(s.datum)} · ${lwTimeRange(s.uhrzeit, s.dauer)}`;
@@ -3960,11 +3977,26 @@ function wunschTermin(id) {
     return `<div class="wu-zeile">
       <div class="wu-haupt">
         <div class="wu-titel">${lwBadge(s.typ, (subj.name || '?').charAt(0).toUpperCase(), subj.color || '#94a3b8')} ${escHtml(wann)}</div>
+        ${extra ? `<div class="wu-sub">${escHtml(extra)}</div>` : ''}
         ${meta ? `<div class="wu-sub">${escHtml(meta)}</div>` : ''}
       </div>
-      <button type="button" class="wu-btn dabei" onclick="wunschTerminAnSlot(${s.id})">Diesen nehmen</button>
+      <button type="button" class="wu-btn dabei" onclick="wunschTerminAnSlot(${s.id})">${knopf}</button>
     </div>`;
-  }).join('');
+  };
+  // Geplant: Thema, wer gebucht hat, wie viele schon dabei sind - und wer von den Interessierten.
+  const geplantInfo = s => {
+    const dabei = [s.presenterUsername, ...(s.invitees || []).filter(i => i.status !== 'abgelehnt').map(i => i.username)].filter(Boolean);
+    const thema = String(s.thema || s.slotThema || '').trim();
+    const schon = dabei.filter(n => interessiert.has(n));
+    return [thema ? `„${thema}“` : 'ohne Thema',
+      s.presenterUsername ? `gebucht von ${s.presenterUsername}` : (s.booked ? '' : 'noch nicht gebucht'),
+      `👥 ${dabei.length} dabei`, schon.length ? `schon dabei: ${schon.join(', ')}` : ''].filter(Boolean).join(' · ');
+  };
+  const kopf = (text, erster) => `<div class="mw-sub" style="margin:${erster ? 0 : 12}px 0 6px;">${text}</div>`;
+  document.getElementById('wt-liste').innerHTML =
+    (frei.length ? kopf('Freie Termine ohne Thema', true) + frei.map(s => zeile(s, 'Diesen nehmen', '')).join('') : '')
+    + (geplant.length ? kopf('Schon gebucht oder mit Thema – die Interessierten kommen dazu', !frei.length)
+      + geplant.map(s => zeile(s, 'Dazunehmen', geplantInfo(s))).join('') : '');
   openModal('modal-wunsch-termin');
 }
 
@@ -3976,8 +4008,8 @@ function wunschTerminNeu() {
   openInputSlotModal(null, { subjectId: w.subjectId, thema: w.titel, ausWunsch: true });
 }
 
-// Vorhandenen Termin nehmen: Thema am Termin nachtragen, Buchung anlegen,
-// Interessierte einladen - macht alles der Endpunkt.
+// Vorhandenen Termin nehmen: Thema am Termin nachtragen, Buchung anlegen (oder die vorhandene
+// ergaenzen), Interessierte einladen - macht alles der Endpunkt.
 async function wunschTerminAnSlot(slotId) {
   const wid = _wunschFuerTermin;
   if (!wid) return;
@@ -3990,9 +4022,14 @@ async function wunschTerminAnSlot(slotId) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     alert(d.error || 'Das hat nicht geklappt.');
-  } else if (d.conflicts && d.conflicts.length) {
-    alert(`${d.eingeladen} eingeladen.\n\nNicht eingeladen (Zeitkonflikt):\n`
-      + d.conflicts.map(c => `${c.username}: ${c.reason}`).join('\n'));
+  } else {
+    // Bei einem schon gebuchten Termin kann jemand schon drin sein oder ihn abgesagt haben.
+    const teile = [];
+    if (d.schonDabei && d.schonDabei.length) teile.push('Schon dabei: ' + d.schonDabei.join(', '));
+    if (d.abgesagt && d.abgesagt.length) teile.push('Nicht eingetragen (hat diesen Termin abgesagt): ' + d.abgesagt.join(', '));
+    if (d.conflicts && d.conflicts.length)
+      teile.push('Nicht eingeladen (Zeitkonflikt):\n' + d.conflicts.map(c => `${c.username}: ${c.reason}`).join('\n'));
+    if (teile.length) alert(`${d.eingeladen} eingeladen.\n\n` + teile.join('\n\n'));
   }
   loadCalendar();
   loadWuensche();
