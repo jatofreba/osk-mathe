@@ -4823,7 +4823,10 @@ async function halbjahrOverview(klasse, onlyUid) {
     s.pokaleInput += flamme;
     halbjahre.add(hj);
     s.inputDetails.push({ datum: r.datum, role: rolle, thema: r.thema, status, pokale: flamme, ...extra });
-    s.lastInput = maxD(s.lastInput, r.datum);
+    // "Zuletzt" heisst: hat stattgefunden (Fix 2026-12-04) - wie lastTalk. Ein kommendes oder
+    // unentschuldigt verpasstes Fachbuero ist keine Aktivitaet; sonst stand unter der Zahl und bei
+    // "zuletzt aktiv" ein Datum in der Zukunft.
+    if (status === 'erledigt' && r.datum <= heuteIso) s.lastInput = maxD(s.lastInput, r.datum);
   };
 
   // Talks (seit 2026-11-18): in talkDetails steht JEDER Talk, auf dem die Person steht, mit
@@ -4900,7 +4903,9 @@ async function halbjahrOverview(klasse, onlyUid) {
     const b = ensure(r.uid, hj);
     b.lzk.push({ lerntheke: r.lerntheke, typ: r.typ, status: r.status, pokale: r.pokale, datum: r.datum,
                  subjectId: r.subjectId, thema: r.thema });
-    b.lastLzk = maxD(b.lastLzk, r.datum);
+    // Nur geschriebene LZK (Termin heute oder vorbei, auch noch ohne Ergebnis) - eine kommende ist
+    // noch keine Aktivitaet (Fix 2026-12-04, sonst "zuletzt aktiv" in der Zukunft).
+    if (r.datum <= heuteIso) b.lastLzk = maxD(b.lastLzk, r.datum);
   });
   stationRows.rows.forEach(r => {
     const hj = halbjahrForDate(r.datum); if (!hj) return;
