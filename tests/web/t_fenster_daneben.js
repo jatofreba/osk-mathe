@@ -41,9 +41,12 @@ pruefe('F5 alle Fenster haengen an overlayKlick, das alte "daneben = zu" ist weg
   html.includes(`document.querySelectorAll('.overlay').forEach(el => el.addEventListener('click', overlayKlick));`)
   && !/if \(e\.target\s*===\s*el\) el\.classList\.remove\('open'\)/.test(html));
 // Wer nicht mehr daneben tippen kann, braucht einen Knopf zum Schliessen.
-const ohneKnopf = fenster.filter(f => !f.inhalt.includes(`closeModal('${f.id}')`) && f.id !== 'modal-nachbuchen').map(f => f.id);
-pruefe('F6 jedes Fenster hat "Abbrechen"/Schliessen (das Schueler-Fenster "Bitte neu buchen" schliesst "Okay")',
-  fenster.length >= 20 && ohneKnopf.length === 0 && html.includes(`onclick="nachbuchenGesehen(false)">Okay</button>`), ohneKnopf);
+// Eigene Knoepfe: "Bitte neu buchen" schliesst "Okay", die Rueckfrage (2026-12-04) "Abbrechen" ueber
+// rueckfrageAntwort(false) - das beantwortet die offene Frage mit nein und schliesst.
+const ohneKnopf = fenster.filter(f => !f.inhalt.includes(`closeModal('${f.id}')`) && !['modal-nachbuchen', 'modal-frage'].includes(f.id)).map(f => f.id);
+pruefe('F6 jedes Fenster hat "Abbrechen"/Schliessen (das Schueler-Fenster "Bitte neu buchen" schliesst "Okay", die Rueckfrage "Abbrechen")',
+  fenster.length >= 20 && ohneKnopf.length === 0 && html.includes(`onclick="nachbuchenGesehen(false)">Okay</button>`)
+  && html.includes(`id="frage-nein" onclick="rueckfrageAntwort(false)">Abbrechen</button>`), ohneKnopf);
 pruefe('F7 das Buchungsfenster der Schueler:innen hat Eingaben (bleibt also offen)',
   /<input\b/.test(fenster.find(f => f.id === 'modal-cal-book').inhalt.split('<div class="overlay"')[0]));
 

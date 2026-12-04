@@ -1085,6 +1085,19 @@ textarea.form-input{
 .msg{font-size:13px;margin-top:10px;padding:10px 14px;border-radius:var(--md-r-sm);letter-spacing:.25px;}
 .msg.ok{background:var(--md-success-container);color:#14532d;}
 .msg.err{background:#fef2f2;color:var(--md-error);}
+/* Rueckmeldungen statt alert() (2026-12-04): Fehler im offenen Fenster ueber den Knoepfen,
+   sonst unten als Hinweis - kurze Infos gehen von selbst, Fehler und laengere bleiben bis ✕. */
+.modal-meldung{white-space:pre-line;}
+.hinweise{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:300;display:flex;
+  flex-direction:column;gap:8px;width:min(560px,calc(100vw - 32px));pointer-events:none;}
+.hinweis{pointer-events:auto;display:flex;gap:8px;align-items:flex-start;padding:12px 8px 12px 16px;
+  border-radius:12px;background:var(--md-on-surface);color:var(--md-surface);box-shadow:var(--md-elevation-3);
+  font-size:14px;line-height:1.45;}
+.hinweis-text{flex:1;white-space:pre-line;padding-top:4px;}
+.hinweis-fehler{background:#fef2f2;color:#7f1d1d;border:1px solid #fca5a5;}
+.hinweis-zu{background:none;border:none;color:inherit;font:inherit;font-size:16px;cursor:pointer;
+  min-width:36px;min-height:32px;border-radius:8px;opacity:.75;}
+.hinweis-zu:hover{opacity:1;}
 
 /* ── Matrix / Summary ────────────────────────────────────────────────────── */
 .lt-pct-cell{display:flex;flex-direction:column;gap:3px;min-width:90px;}
@@ -2361,6 +2374,20 @@ textarea.form-input{
   </div>
 </div>
 
+<!-- ══ Rückfrage im App-Stil (2026-12-04, statt confirm()) - als letztes Fenster liegt es oben ══ -->
+<div class="overlay" id="modal-frage">
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-title" id="frage-titel"></div>
+    <div class="modal-hint" id="frage-text"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" id="frage-nein" onclick="rueckfrageAntwort(false)">Abbrechen</button>
+      <button type="button" class="btn-act btn-blue" id="frage-ja" onclick="rueckfrageAntwort(true)">OK</button>
+    </div>
+  </div>
+</div>
+<!-- Hinweise unten (statt alert()), siehe meldung() -->
+<div class="hinweise" id="hinweise" aria-live="polite"></div>
+
 <script>
 // ══ State ════════════════════════════════════════════════════════════════════
 let me = null;
@@ -2586,7 +2613,7 @@ async function syncStations() {
   btn.disabled = false; btn.textContent = orig;
   Object.keys(ltMetaCache || {}).forEach(k => delete ltMetaCache[k]);
   ltMeta = []; // force reload on next admin open
-  alert('Sync abgeschlossen:\n' + results.join('\n'));
+  meldung('Sync abgeschlossen:\n' + results.join('\n'));
 }
 
 function toggleAdminView() {
@@ -3846,7 +3873,7 @@ async function wunschInteresse(id) {
   const r = await fetch(`/api/wuensche/${id}/interesse`, { method: 'POST' });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
-    alert(d.error || 'Das hat nicht geklappt.');
+    meldung(d.error || 'Das hat nicht geklappt.', 'fehler');
   }
   await loadWuensche();
 }
@@ -3856,7 +3883,7 @@ async function wunschLoeschen(id) {
   // Rueckfrage pro Zeile haelt nur auf. Schueler:innen werden gefragt - dort ist es
   // der eigene Wunsch, und ein Fehlgriff kostet die Eingabe.
   const istAdmin = me && me.role === 'admin';
-  if (!istAdmin && !confirm('Diesen Wunsch zurückziehen?')) return;
+  if (!istAdmin && !(await rueckfrage('Diesen Wunsch zurückziehen?', { ja: 'Zurückziehen', gefahr: true }))) return;
   await fetch(`/api/wuensche/${id}`, { method: 'DELETE' });
   await loadWuensche();
 }
@@ -4036,7 +4063,7 @@ async function wunschTerminAnSlot(slotId) {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    alert(d.error || 'Das hat nicht geklappt.');
+    meldung(d.error || 'Das hat nicht geklappt.', 'fehler');
   } else {
     // Bei einem schon gebuchten Termin kann jemand schon drin sein oder ihn abgesagt haben.
     const teile = [];
@@ -4044,7 +4071,7 @@ async function wunschTerminAnSlot(slotId) {
     if (d.abgesagt && d.abgesagt.length) teile.push('Nicht eingetragen (hat diesen Termin abgesagt): ' + d.abgesagt.join(', '));
     if (d.conflicts && d.conflicts.length)
       teile.push('Nicht eingeladen (Zeitkonflikt):\n' + d.conflicts.map(c => `${c.username}: ${c.reason}`).join('\n'));
-    if (teile.length) alert(`${d.eingeladen} eingeladen.\n\n` + teile.join('\n\n'));
+    if (teile.length) meldung(`${d.eingeladen} eingeladen.\n\n` + teile.join('\n\n'));
   }
   loadCalendar();
   loadWuensche();
@@ -4450,9 +4477,9 @@ async function infoSpeichern() {
 async function infoLoeschen(id) {
   if (!id) return;
   const e = [...(_infos.news || []), ...(_infos.karten || [])].find(x => x.id === id);
-  if (!confirm(`„${(e && e.titel) || 'Diesen Eintrag'}“ löschen?`)) return;
+  if (!(await rueckfrage(`„${(e && e.titel) || 'Diesen Eintrag'}“ löschen?`, { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/infos/${id}`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Löschen hat nicht geklappt.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Löschen hat nicht geklappt.', 'fehler'); return; }
   if (_infoForm && _infoForm.id === id) { _infoForm = null; closeModal('modal-info'); }
   await loadInfos();
 }
@@ -5982,7 +6009,7 @@ async function setPeerDefaultSubject(id, value) {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ subjectId })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Speichern.'); loadAdminPeers(); }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Speichern.', 'fehler'); loadAdminPeers(); }
 }
 
 // Super-Admin-Status vergeben oder entziehen.
@@ -5990,20 +6017,20 @@ async function setPeerSuperAdmin(id, name, makeSuper) {
   const frage = makeSuper
     ? `${name} zum Super-Admin machen? Damit darf die Person Admins anlegen/löschen, Fächer festlegen und fremde Termine stornieren.`
     : `${name} den Super-Admin-Status entziehen?`;
-  if (!confirm(frage)) return;
+  if (!(await rueckfrage(frage, { ja: makeSuper ? 'Zum Super-Admin machen' : 'Status entziehen', gefahr: !makeSuper }))) return;
   const r = await fetch(`/api/admin/peer/${id}/super-admin`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ superAdmin: makeSuper })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Ändern.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Ändern.', 'fehler'); return; }
   loadAdminPeers();
 }
 
 async function deleteAdminPeer(id, name) {
-  if (!confirm(`${name} wirklich als Admin-Account löschen? Das kann nicht rückgängig gemacht werden.`)) return;
+  if (!(await rueckfrage(`${name} wirklich als Admin-Account löschen? Das kann nicht rückgängig gemacht werden.`, { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/peer/${id}`, { method:'DELETE' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler beim Löschen.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler beim Löschen.', 'fehler'); return; }
   loadAdminPeers();
 }
 
@@ -6074,7 +6101,7 @@ function renderKlasseTable() {
 }
 
 async function deleteStudent(id, name) {
-  if (!confirm(`${name} wirklich löschen? Alle Fortschrittsdaten gehen verloren.`)) return;
+  if (!(await rueckfrage(`${name} wirklich löschen? Alle Fortschrittsdaten gehen verloren.`, { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/student/${id}`, { method:'DELETE' });
   if (!r.ok) return;
   allStudents = allStudents.filter(s => s.id !== id);
@@ -6276,7 +6303,7 @@ async function saveLzkModal() {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ userId:_lzkModal.userId, lerntheke:_lzkModal.lerntheke, typ:_lzkModal.typ, datum:datum||null, status, pokale })
       });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Speichern.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Speichern.', 'fehler'); return; }
   closeModal('modal-lzk');
   loadStudents();
 }
@@ -6722,7 +6749,7 @@ async function lzkPatch(id, body) {
     method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler.'); return false; }
+  if (!r.ok) { meldung(d.error || 'Fehler.', 'fehler'); return false; }
   calReload();
   return true;
 }
@@ -6736,15 +6763,15 @@ function lzkAnfrage(id, entscheidung) {
   return lzkPatch(id, { anfrage: entscheidung });
 }
 async function lzkLoeschen(id) {
-  if (!confirm('Diese LZK wirklich löschen?')) return;
+  if (!(await rueckfrage('Diese LZK wirklich löschen?', { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/lzk/${id}`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Löschen.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Löschen.', 'fehler'); return; }
   calReload();
 }
 async function lzkZurueck(id) {
-  if (!confirm('Diesen LZK-Termin zurücknehmen?')) return;
+  if (!(await rueckfrage('Diesen LZK-Termin zurücknehmen?', { ja: 'Zurücknehmen', gefahr: true }))) return;
   const r = await fetch(`/api/lzk/${id}`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler.', 'fehler'); return; }
   calReload();
 }
 
@@ -7318,7 +7345,7 @@ async function calSlotGeschlossen(slotId, geschlossen) {
     body: JSON.stringify({ geschlossen })
   });
   const d = await r.json().catch(()=>({}));
-  if (!r.ok) { alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 
@@ -7327,7 +7354,7 @@ async function calRespondInvite(id, accept) {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ accept })
   });
   const d = await r.json().catch(()=>({}));
-  if (!r.ok) { alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 
@@ -7717,8 +7744,8 @@ async function submitInputSlot() {
   });
   const d = await r.json().catch(()=>({}));
   if (!r.ok) { errEl.textContent = d.error || 'Fehler.'; errEl.style.display = 'block'; return; }
-  if (d.gekuerzt) alert(planGekuerztText(d));
-  if (d.gesperrt && d.gesperrt.length) alert(vstGesperrtText(d.gesperrt));
+  if (d.gekuerzt) meldung(planGekuerztText(d));
+  if (d.gesperrt && d.gesperrt.length) meldung(vstGesperrtText(d.gesperrt));
   // Kam der Termin aus einem Wunsch, werden jetzt die Interessierten eingeladen.
   // Bei einer Serie haengt der Wunsch am ersten Termin.
   if (_wunschFuerTermin && d.ids && d.ids.length) {
@@ -7730,9 +7757,9 @@ async function submitInputSlot() {
     });
     const td = await tr.json().catch(() => ({}));
     if (!tr.ok) {
-      alert(td.error || 'Der Termin steht, aber die Einladungen haben nicht geklappt.');
+      meldung(td.error || 'Der Termin steht, aber die Einladungen haben nicht geklappt.', 'fehler');
     } else if (td.conflicts && td.conflicts.length) {
-      alert(`${td.eingeladen} eingeladen.\n\nNicht eingeladen (Zeitkonflikt):\n`
+      meldung(`${td.eingeladen} eingeladen.\n\nNicht eingeladen (Zeitkonflikt):\n`
         + td.conflicts.map(c => `${c.username}: ${c.reason}`).join('\n'));
     }
   }
@@ -7801,7 +7828,7 @@ async function submitInputAssign() {
   if (!r.ok) { errEl.textContent = d.error || 'Fehler beim Einladen.'; errEl.style.display = 'block'; return; }
 
   if (d.conflicts && d.conflicts.length) {
-    alert('⚠️ Wegen Terminkonflikt nicht dabei:\n' + d.conflicts.map(c => `· ${c.username}: ${c.reason}`).join('\n'));
+    meldung('⚠️ Wegen Terminkonflikt nicht dabei:\n' + d.conflicts.map(c => `· ${c.username}: ${c.reason}`).join('\n'));
   }
   closeModal('modal-input-assign');
   loadCalendar();
@@ -7863,7 +7890,7 @@ async function resetSubjectHalbjahrTargets() {
   const subj = subjectByKey(activeSubject);
   const hj = document.getElementById('ssettings-hj').value;
   if (!hj || !subj.id) return;
-  if (!confirm(`Eigene Vorgabe für Halbjahr ${hj} entfernen? Danach gilt dort der Fach-Standard.`)) return;
+  if (!(await rueckfrage(`Eigene Vorgabe für Halbjahr ${hj} entfernen? Danach gilt dort der Fach-Standard.`, { ja: 'Entfernen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/subjects/${subj.id}`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({
@@ -7872,7 +7899,7 @@ async function resetSubjectHalbjahrTargets() {
       halbjahr: hj, reset: true,
     })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Zurücksetzen.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Zurücksetzen.', 'fehler'); return; }
   if (subj.halbjahrTargets) delete subj.halbjahrTargets[hj];
   fillSubjectSettingsTargets();
 }
@@ -7949,9 +7976,9 @@ async function submitDeadline() {
   loadCalendar();
 }
 async function deleteDeadline(id) {
-  if (!confirm('Deadline wirklich löschen?')) return;
+  if (!(await rueckfrage('Deadline wirklich löschen?', { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/deadlines/${id}`, { method:'DELETE' });
-  if (!r.ok) { alert('Fehler beim Löschen.'); return; }
+  if (!r.ok) { meldung('Fehler beim Löschen.', 'fehler'); return; }
   loadCalendar();
 }
 
@@ -8339,15 +8366,15 @@ async function tvAusfuehren(aktion, gebuchteAuch) {
 async function calCancelSession(sessionId) {
   const s = (calData.slots || []).find(x => x.session_id === sessionId);
   if (s && (s.typ || 'talk') === 'talk') return stornoTalk(s, () => loadCalendar());
-  if (!confirm('Buchung wirklich stornieren? Der Termin wird wieder frei.')) return;
+  if (!(await rueckfrage('Buchung wirklich stornieren? Der Termin wird wieder frei.', { ja: 'Stornieren', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-sessions/${sessionId}`, { method:'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Stornieren.'); }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Stornieren.', 'fehler'); }
   loadCalendar();
 }
 async function calDeleteSlot(slotId) {
-  if (!confirm('Termin wirklich löschen?')) return;
+  if (!(await rueckfrage('Termin wirklich löschen?', { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-slots/${slotId}`, { method:'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(()=>({})); alert(d.error || 'Fehler beim Löschen.'); return; }
+  if (!r.ok) { const d = await r.json().catch(()=>({})); meldung(d.error || 'Fehler beim Löschen.', 'fehler'); return; }
   loadCalendar();
 }
 // Schüler:in macht bei einem Fachbüro mit - egal ob schon jemand gebucht hat oder ob die
@@ -8357,16 +8384,16 @@ async function calDeleteSlot(slotId) {
 async function calRequestJoin(slotId) {
   const r = await fetch(`/api/talking-slots/${slotId}/request`, { method: 'POST' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Mitmachen nicht möglich.'); return; }
+  if (!r.ok) { meldung(d.error || 'Mitmachen nicht möglich.', 'fehler'); return; }
   calReload();
 }
 
 // Schüler:in trägt sich selbst wieder aus einem Fachbüro aus (bis zum Termintag).
 async function calNichtMehrMitmachen(invitationId) {
-  if (!confirm('Nicht mehr mitmachen?\n\nDu wirst aus dem Fachbüro ausgetragen. Mitmachen kannst du später wieder, solange noch Plätze frei sind.')) return;
+  if (!(await rueckfrage('Nicht mehr mitmachen?\n\nDu wirst aus dem Fachbüro ausgetragen. Mitmachen kannst du später wieder, solange noch Plätze frei sind.', { ja: 'Austragen', gefahr: true }))) return;
   const r = await fetch(`/api/talking-invitations/${invitationId}/withdraw`, { method: 'POST' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Austragen nicht möglich.'); return; }
+  if (!r.ok) { meldung(d.error || 'Austragen nicht möglich.', 'fehler'); return; }
   calReload();
 }
 
@@ -8375,16 +8402,16 @@ async function calNichtMehrMitmachen(invitationId) {
 async function calGesehen(invitationId) {
   const r = await fetch(`/api/talking-invitations/${invitationId}/gesehen`, { method: 'POST' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Hat nicht geklappt.'); return; }
+  if (!r.ok) { meldung(d.error || 'Hat nicht geklappt.', 'fehler'); return; }
   calReload();
 }
 
 // Schüler:in nimmt die eigene Anfrage zurück - erneut anfragen bleibt möglich.
 async function calWithdrawRequest(invitationId) {
-  if (!confirm('Deine Anfrage zurückziehen?\n\nDu kannst später wieder anfragen.')) return;
+  if (!(await rueckfrage('Deine Anfrage zurückziehen?\n\nDu kannst später wieder anfragen.', { ja: 'Zurückziehen', gefahr: true }))) return;
   const r = await fetch(`/api/talking-invitations/${invitationId}/withdraw`, { method: 'POST' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Zurückziehen nicht möglich.'); return; }
+  if (!r.ok) { meldung(d.error || 'Zurückziehen nicht möglich.', 'fehler'); return; }
   calReload();
 }
 
@@ -8395,27 +8422,27 @@ async function calDecideRequest(invitationId, accept) {
     body: JSON.stringify({ accept })
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 
 // Admin entfernt nachträglich eine einzelne Person aus einem Talk (Zuhören) oder Fachbüro (Teilnahme).
 async function calRemoveInvitee(invitationId) {
-  if (!confirm('Diese Person wirklich aus dem Termin entfernen?\n\nIhre Teilnahme zählt dann nicht mehr.')) return;
+  if (!(await rueckfrage('Diese Person wirklich aus dem Termin entfernen?\n\nIhre Teilnahme zählt dann nicht mehr.', { ja: 'Entfernen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-invitations/${invitationId}`, { method:'DELETE' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler beim Entfernen.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler beim Entfernen.', 'fehler'); return; }
   loadCalendar();
 }
 
 // Lernbegleitung nimmt die buchende Person aus einem Fachbüro (z.B. krank) - der Termin
 // findet mit den anderen trotzdem statt. Bleibt niemand eingetragen, wird er wieder frei.
 async function calRemoveBooker(sessionId) {
-  if (!confirm('Die buchende Person aus dem Fachbüro nehmen?\n\nDer Termin und das Thema bleiben, alle anderen bleiben eingetragen. '
-    + 'Ihre Teilnahme zählt dann nicht mehr. Ist danach niemand mehr eingetragen, wird der Termin wieder frei.')) return;
+  if (!(await rueckfrage('Die buchende Person aus dem Fachbüro nehmen?\n\nDer Termin und das Thema bleiben, alle anderen bleiben eingetragen. '
+    + 'Ihre Teilnahme zählt dann nicht mehr. Ist danach niemand mehr eingetragen, wird der Termin wieder frei.', { ja: 'Herausnehmen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-sessions/${sessionId}/presenter`, { method: 'DELETE' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler beim Herausnehmen.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler beim Herausnehmen.', 'fehler'); return; }
   loadCalendar();
 }
 
@@ -8750,7 +8777,7 @@ async function awEntscheiden(invitationId, zusagen) {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ accept: zusagen })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 async function awAnwesenheit(invitationId, status) {
@@ -8759,7 +8786,7 @@ async function awAnwesenheit(invitationId, status) {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ status, pokale: 0 })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 // 🔥 am Fachbuero setzen oder zuruecknehmen (2026-12-02): eine Flamme = "erledigt" mit 1;
@@ -8771,7 +8798,7 @@ async function awFlamme(art, id, an) {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ status: an ? 'erledigt' : 'ausstehend', pokale: an ? 1 : 0 })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 async function awVortrag(sessionId, status) {
@@ -8779,7 +8806,7 @@ async function awVortrag(sessionId, status) {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ status, pokale: 0 })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler.', 'fehler'); return; }
   loadCalendar();
 }
 
@@ -8831,7 +8858,7 @@ async function ausfallSpeichern() {
     return;
   }
   closeModal('modal-ausfall');
-  if (d.uebersprungen) alert(`${d.uebersprungen} Termin${d.uebersprungen === 1 ? '' : 'e'} ${d.uebersprungen === 1 ? 'bleibt' : 'bleiben'}, weil dort schon jemand bewertet ist.`);
+  if (d.uebersprungen) meldung(`${d.uebersprungen} Termin${d.uebersprungen === 1 ? '' : 'e'} ${d.uebersprungen === 1 ? 'bleibt' : 'bleiben'}, weil dort schon jemand bewertet ist.`);
   await loadCalendar();
 }
 
@@ -8960,9 +8987,9 @@ function talkNachbuchenHtml(liste) {
 }
 async function nachbuchenZuruecknehmen(id) {
   const a = talkNachbuchen.find(x => x.id === id);
-  if (!a || !confirm(`Aufforderung an ${a.username} zurücknehmen?\n\nDer Hinweis bei ${a.username} verschwindet.`)) return;
+  if (!a || !(await rueckfrage(`Aufforderung an ${a.username} zurücknehmen?\n\nDer Hinweis bei ${a.username} verschwindet.`, { ja: 'Zurücknehmen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/nachbuchen/${id}`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Zurücknehmen.'); }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Zurücknehmen.', 'fehler'); }
   await talkingAdminAktualisieren();
 }
 
@@ -9163,7 +9190,7 @@ async function vstSpeichern() {
 async function vstLoeschen() {
   if (!_vst || !_vst.id) return;
   const v = (calData.veranstaltungen || []).find(x => x.id === _vst.id);
-  if (!confirm(`„${v ? v.titel : 'Veranstaltung'}“ löschen? Die Zeit ist danach wieder frei.`)) return;
+  if (!(await rueckfrage(`„${v ? v.titel : 'Veranstaltung'}“ löschen? Die Zeit ist danach wieder frei.`, { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/veranstaltungen/${_vst.id}`, { method: 'DELETE' });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
@@ -10179,15 +10206,15 @@ function tbookAuswahlNeu() {
 async function submitBookSession() {
   const slotId = parseInt(document.getElementById('tbook-slot').value);
   const thema = document.getElementById('tbook-thema').value.trim();
-  if (!slotId || !thema) { alert('Bitte Termin und Thema angeben.'); return; }
+  if (!slotId || !thema) { meldung('Bitte Termin und Thema angeben.', 'fehler'); return; }
   const w = talkAuswahlLesen('tbook', talkGrenzen(subjectByKey(activeSubject), tbookSlot()), talkingClassmates.length);
-  if (w.fehler) { alert(w.fehler); return; }
+  if (w.fehler) { meldung(w.fehler, 'fehler'); return; }
   const r = await fetch('/api/talking-sessions', {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ slotId, thema, inviteeIds: w.zu, coPresenterIds: w.mit })
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler beim Buchen.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler beim Buchen.', 'fehler'); return; }
   closeModal('modal-talking-book');
   loadTalkingStudent();
 }
@@ -10215,13 +10242,13 @@ function openInviteMoreModal(sessionId) {
 
 async function submitInviteMore() {
   const w = talkAuswahlLesen('tinvite', talkGrenzen(subjectByKey(activeSubject), _inviteMoreSession), talkingClassmates.length, _inviteMoreSchon);
-  if (w.fehler) { alert(w.fehler); return; }
+  if (w.fehler) { meldung(w.fehler, 'fehler'); return; }
   const r = await fetch(`/api/talking-sessions/${_inviteMoreSessionId}/invite`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ inviteeIds: w.zu, coPresenterIds: w.mit })
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler beim Einladen.'); return; }
+  if (!r.ok) { meldung(d.error || 'Fehler beim Einladen.', 'fehler'); return; }
   closeModal('modal-talking-invite');
   loadTalkingStudent();
 }
@@ -10235,9 +10262,9 @@ async function respondTalkingInvitation(id, accept) {
 }
 
 async function uninviteFromSession(invitationId) {
-  if (!confirm('Diese Person wirklich wieder ausladen?')) return;
+  if (!(await rueckfrage('Diese Person wirklich wieder ausladen?', { ja: 'Ausladen', gefahr: true }))) return;
   const r = await fetch(`/api/talking-invitations/${invitationId}`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Ausladen.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Ausladen.', 'fehler'); return; }
   loadTalkingStudent();
 }
 
@@ -10423,21 +10450,21 @@ async function submitTalkingSlot() {
   const uhrzeit = document.getElementById('tslot-uhrzeit').value.trim();
   const dauer = parseInt(document.getElementById('tslot-dauer').value) || 15;
   const ort = document.getElementById('tslot-ort').value.trim();
-  if (!halbjahr) { alert('Bitte Halbjahr angeben.'); return; }
+  if (!halbjahr) { meldung('Bitte Halbjahr angeben.', 'fehler'); return; }
   const subjectId = _tslotFachId;
   const fmt = talkFormatAusFeldern('tslot');
-  if (fmt.fehler) { alert(fmt.fehler); return; }
+  if (fmt.fehler) { meldung(fmt.fehler, 'fehler'); return; }
   const recurring = document.getElementById('tslot-recurring').checked;
   let body;
   if (recurring) {
     const weekday = document.getElementById('tslot-weekday').value;
     const von = document.getElementById('tslot-von').value;
     const bis = document.getElementById('tslot-bis').value;
-    if (!von || !bis) { alert('Bitte Zeitraum angeben.'); return; }
+    if (!von || !bis) { meldung('Bitte Zeitraum angeben.', 'fehler'); return; }
     body = { halbjahr, uhrzeit, dauer, ort, subjectId, recurring: { weekday, von, bis } };
   } else {
     const datum = document.getElementById('tslot-datum').value;
-    if (!datum) { alert('Bitte Datum angeben.'); return; }
+    if (!datum) { meldung('Bitte Datum angeben.', 'fehler'); return; }
     body = { halbjahr, uhrzeit, dauer, ort, subjectId, datum };
   }
   if (fmt.format) body.format = fmt.format;
@@ -10445,9 +10472,9 @@ async function submitTalkingSlot() {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(d.error || 'Fehler beim Anlegen.'); return; }
-  if (d.gekuerzt) alert(planGekuerztText(d));
-  if (d.gesperrt && d.gesperrt.length) alert(vstGesperrtText(d.gesperrt));
+  if (!r.ok) { meldung(d.error || 'Fehler beim Anlegen.', 'fehler'); return; }
+  if (d.gekuerzt) meldung(planGekuerztText(d));
+  if (d.gesperrt && d.gesperrt.length) meldung(vstGesperrtText(d.gesperrt));
   closeModal('modal-talking-slot');
   if (_tslotQuelle === 'kalender') loadCalendar(); else loadTalkingAdmin();
 }
@@ -10531,8 +10558,8 @@ async function submitTalkingSlotEdit() {
   const dauer = parseInt(document.getElementById('tsedit-dauer').value) || 45;
   const ort = document.getElementById('tsedit-ort').value.trim();
   const thema = document.getElementById('tsedit-thema').value.trim();
-  if (!halbjahr) { alert('Bitte Halbjahr angeben.'); return; }
-  if (!datum) { alert('Bitte Datum angeben.'); return; }
+  if (!halbjahr) { meldung('Bitte Halbjahr angeben.', 'fehler'); return; }
+  if (!datum) { meldung('Bitte Datum angeben.', 'fehler'); return; }
   // Bei einem gebuchten Termin bleibt das ausgeschriebene Thema unberuehrt (deshalb ohne
   // thema-Feld) - dort zaehlt das der Buchung, das gleich darunter gesetzt wird.
   const slotBody = { datum, uhrzeit, dauer, ort, halbjahr };
@@ -10693,9 +10720,9 @@ function talkFormatPille(s) {
 }
 
 async function deleteTalkingSlot(id) {
-  if (!confirm('Termin wirklich löschen?')) return;
+  if (!(await rueckfrage('Termin wirklich löschen?', { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-slots/${id}`, { method: 'DELETE' });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Löschen.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Löschen.', 'fehler'); return; }
   loadTalkingAdmin();
 }
 
@@ -10703,7 +10730,7 @@ async function cancelTalkingSession(sessionId) {
   // Mit "Bitte neu buchen"-Fenster (2026-11-25); ohne Daten (veraltet) wie bisher.
   const s = (talkingAdminSlots || []).find(x => x.session_id === sessionId);
   if (s) return stornoTalk(s, () => talkingAdminAktualisieren());
-  if (!confirm('Buchung wirklich stornieren? Der Termin wird wieder frei.')) return;
+  if (!(await rueckfrage('Buchung wirklich stornieren? Der Termin wird wieder frei.', { ja: 'Stornieren', gefahr: true }))) return;
   await fetch(`/api/admin/talking-sessions/${sessionId}`, { method: 'DELETE' });
   loadTalkingAdmin();
 }
@@ -10892,7 +10919,7 @@ async function talkBuchendeSetzen() {
 }
 async function talkBeteiligteEntfernen(invitationId) {
   talkBeteiligteFehler('');
-  if (!confirm('Diese Person aus dem Talk nehmen?')) return;
+  if (!(await rueckfrage('Diese Person aus dem Talk nehmen?', { ja: 'Herausnehmen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-invitations/${invitationId}`, { method: 'DELETE' });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return talkBeteiligteFehler(d.error || 'Fehler beim Entfernen.');
@@ -11060,7 +11087,7 @@ async function talkZbLoeschen(slotId, grund) {
   if (!s) return;
   const leute = talkPersonen(s);
   if (leute.some(p => p.status !== 'ausstehend')) {
-    alert((grund ? grund + '\n\n' : '') + 'Hier ist schon jemand bewertet – erst die Bewertungen zurücksetzen (nochmal tippen), dann löschen.');
+    meldung((grund ? grund + '\n\n' : '') + 'Hier ist schon jemand bewertet – erst die Bewertungen zurücksetzen (nochmal tippen), dann löschen.', 'fehler');
     return;
   }
   // Wer dabei war, steht seit 2026-11-25 als Haken für "Bitte neu buchen" im Fenster.
@@ -11152,7 +11179,7 @@ async function talkZbBewerten(typ, id, n) {
   const url = typ === 'presented' ? `/api/admin/talking-sessions/${id}/confirm-presented`
     : `/api/admin/talking-invitations/${id}/confirm-attended`;
   const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Bewerten.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Bewerten.', 'fehler'); return; }
   await talkingAdminAktualisieren();
 }
 // Neu laden ohne "Lade…" dazwischen: nach einer Bewertung bleibt die Ansicht stehen (kein
@@ -11216,7 +11243,7 @@ async function saveTalkingRateModal() {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ status, pokale, qualityEmoji: emoji })
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'Fehler beim Speichern.'); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Speichern.', 'fehler'); return; }
   closeModal('modal-talking-rate');
   await talkingAdminAktualisieren();
 }
@@ -11328,10 +11355,91 @@ function exportCSV() {
 // im Hintergrund und es gab keine Moeglichkeit, ausser mit der Maus zu schliessen.
 let _modalReturnFocus = null;
 
+// ── Rückmeldungen (Nutzerwunsch 2026-12-04) ──────────────────────────────────
+// Statt alert()/confirm() - graue Systemfenster, die auf dem iPad alles anhalten:
+//  meldung(text, art)  art 'fehler' oder 'info' (Vorgabe). Ein Fehler steht im offenen Fenster
+//    über den Knöpfen (die Eingaben bleiben, er geht beim nächsten Tippen in ein Feld weg); ohne
+//    offenes Fenster - und bei Infos immer - unten als Hinweis. Kurze Infos gehen nach 5 s von
+//    selbst, Fehler und längere/mehrzeilige Texte bleiben bis ✕.
+//  rueckfrage(text, { ja, gefahr })  eigenes Fenster, liefert ein Promise mit true/false.
+//    Erste Zeile bzw. bis zum ersten "?" = Frage, der Rest = Erklärung. gefahr: roter Knopf,
+//    der Fokus steht dann auf "Abbrechen". Escape/Tippen daneben = Abbrechen.
+// In den Tests (tests/lib/seite_im_test.js) landen beide weiter bei kontext.alert/confirm.
+const HINWEIS_DAUER_MS = 5000, HINWEISE_MAX = 4;
+function meldung(text, art = 'info') {
+  const t = String(text == null ? '' : text);
+  if (art === 'fehler') {
+    const offen = [...document.querySelectorAll('.overlay.open')].filter(o => o.id !== 'modal-frage');
+    const box = offen.length ? offen[offen.length - 1].querySelector('.modal') : null;
+    if (box) { meldungImFenster(box, t); return; }
+  }
+  const leiste = document.getElementById('hinweise');
+  if (!leiste) return;
+  const h = document.createElement('div');
+  h.className = 'hinweis' + (art === 'fehler' ? ' hinweis-fehler' : '');
+  h.setAttribute('role', art === 'fehler' ? 'alert' : 'status');
+  const inhalt = document.createElement('div');
+  inhalt.className = 'hinweis-text';
+  inhalt.textContent = (art === 'fehler' ? '⚠ ' : '') + t;
+  const zu = document.createElement('button');
+  zu.type = 'button'; zu.className = 'hinweis-zu'; zu.textContent = '✕';
+  zu.setAttribute('aria-label', 'Hinweis schließen');
+  zu.addEventListener('click', () => h.remove());
+  h.append(inhalt, zu);
+  leiste.appendChild(h);
+  while (leiste.children.length > HINWEISE_MAX) leiste.firstElementChild.remove();
+  if (art !== 'fehler' && !t.includes('\n') && t.length <= 120) setTimeout(() => h.remove(), HINWEIS_DAUER_MS);
+}
+function meldungImFenster(box, t) {
+  let m = box.querySelector('.modal-meldung');
+  if (!m) {
+    m = document.createElement('div');
+    m.className = 'msg err modal-meldung';
+    m.setAttribute('role', 'alert');
+    const knoepfe = box.querySelector('.modal-actions');
+    if (knoepfe) knoepfe.parentNode.insertBefore(m, knoepfe); else box.appendChild(m);
+    box.addEventListener('input', () => m.remove(), { once: true });
+  }
+  m.textContent = '⚠ ' + t;
+  m.scrollIntoView({ block: 'nearest' });
+}
+function rueckfrageTeile(text) {
+  const t = String(text == null ? '' : text);
+  const absatz = t.indexOf('\n\n');
+  if (absatz >= 0) return { titel: t.slice(0, absatz), erkl: t.slice(absatz + 2) };
+  const m = t.match(/^([^?\n]*\?)\s+([\s\S]+)$/);
+  return m ? { titel: m[1], erkl: m[2] } : { titel: t, erkl: '' };
+}
+let _rueckfrage = null;   // { fertig(wert) } solange das Fenster offen ist
+function rueckfrage(text, { ja = 'OK', gefahr = false } = {}) {
+  if (_rueckfrage) _rueckfrage.fertig(false);   // eine noch offene Frage gilt als abgebrochen
+  const { titel, erkl } = rueckfrageTeile(text);
+  document.getElementById('frage-titel').textContent = titel;
+  const e = document.getElementById('frage-text');
+  e.textContent = erkl;
+  e.style.display = erkl ? '' : 'none';
+  const knopf = document.getElementById('frage-ja');
+  knopf.textContent = ja;
+  knopf.className = 'btn-act ' + (gefahr ? 'btn-red' : 'btn-blue');
+  const vorher = _modalReturnFocus;   // gehoert zum Fenster darunter, falls eins offen ist
+  return new Promise(aufloesen => {
+    _rueckfrage = { fertig: wert => {
+      _rueckfrage = null;
+      closeModal('modal-frage');
+      _modalReturnFocus = vorher;
+      aufloesen(!!wert);
+    } };
+    openModal('modal-frage');
+    document.getElementById(gefahr ? 'frage-nein' : 'frage-ja').focus();
+  });
+}
+function rueckfrageAntwort(ja) { if (_rueckfrage) _rueckfrage.fertig(ja); }
+
 function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   _modalReturnFocus = document.activeElement;
+  el.querySelectorAll('.modal-meldung').forEach(m => m.remove());
   el.classList.add('open');
   const box = el.querySelector('.modal');
   if (box) {
@@ -11350,8 +11458,11 @@ function openModal(id) {
 }
 
 function closeModal(id) {
+  // Rückfrage per Escape oder Tippen daneben zu: gilt als "Abbrechen".
+  if (id === 'modal-frage' && _rueckfrage) { _rueckfrage.fertig(false); return; }
   const el = document.getElementById(id);
   if (!el) return;
+  el.querySelectorAll('.modal-meldung').forEach(m => m.remove());
   el.classList.remove('open');
   if (_modalReturnFocus && document.contains(_modalReturnFocus)) _modalReturnFocus.focus();
   _modalReturnFocus = null;

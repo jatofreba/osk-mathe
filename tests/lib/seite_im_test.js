@@ -120,8 +120,14 @@ function ladeSeite(optionen = {}) {
   kontext.globalThis = kontext;
   vm.createContext(kontext);
   skripte.forEach((t, i) => vm.runInContext(t[1], kontext, { filename: 'seite-skript' + i }));
+  // Rueckmeldungen der Seite (seit 2026-12-04 meldung()/rueckfrage() statt alert()/confirm()):
+  // im Test landen sie wie bisher bei kontext.alert bzw. kontext.confirm, die ein Test ersetzen
+  // kann (Text, und bei der Rueckfrage die Antwort). Die echten Funktionen: seite.echt.
+  const echt = { meldung: kontext.meldung, rueckfrage: kontext.rueckfrage };
+  if (typeof echt.meldung === 'function') kontext.meldung = text => { kontext.alert(String(text)); };
+  if (typeof echt.rueckfrage === 'function') kontext.rueckfrage = text => Promise.resolve(!!kontext.confirm(String(text)));
   return {
-    kontext, elemente, element,
+    kontext, elemente, element, echt,
     // Code im Seiten-Kontext; werte stehen dort als __werte bereit.
     lauf: (code, werte) => { kontext.__werte = werte || {}; return vm.runInContext(code, kontext); },
     setzeQsa: f => { qsa = f; },
