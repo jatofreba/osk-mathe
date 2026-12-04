@@ -12,7 +12,7 @@ const schneide = kopf => { const a = html.indexOf(kopf); if (a < 0) throw new Er
 // ── Umgebung: echte Funktionen, Attrappen fuer DOM und Daten ──────────────────
 const funktionen = ['function escHtml(s) {', 'function subjectByKey(key) {', 'function subjectById(id) {',
   'function calDateStr(d) {', 'function halbjahrForDateClient(d) {', 'function lzkTitel(l) {', 'function lzkErgebnisPill(l) {',
-  'function lzkBewertenKnoepfe(l) {', 'function calLzkZeile(l, isAdmin) {', 'function lzkFaecher() {',
+  'function lzkBewertenKnoepfe(l) {', 'function calLzkZeile(l, isAdmin) {', 'function lzkFaecher() {', 'function lzkOffeneAufgaben(lzk, fach, heuteIso) {',
   'function lzkUeOeffnen() {', 'function lzkUeFachAuswahl() {', 'async function setMyDefaultSubject(value) {',
   'async function loadLzkUebersicht() {', 'function lzkUeTag(iso) {', 'function renderLzkUebersicht() {', 'function calReload() {']
   .map(schneide).join('\n');
@@ -35,6 +35,7 @@ const umgebung = (me, lzk, subjects) => {
     function loadCalendar() { aufrufe.push('loadCalendar'); }
     function loadMyWeek() { aufrufe.push('loadMyWeek'); }
     function renderHalbjahr() { aufrufe.push('renderHalbjahr'); }
+    function reiterZahlenSetzen() { /* Zahlen am Reiter: eigener Test t_reiter.mjs */ }
     ${funktionen}
     return {
       renderLzkUebersicht, calReload, lzkUeTag,
@@ -162,7 +163,7 @@ const abschnitte = h => {
 
   // ── 6) Verdrahtung ──────────────────────────────────────────────────────────
   pruefe('V1 Reiter "📝 LZK" gibt es, zunaechst verborgen',
-    html.includes(`<button type="button" class="tab" id="tab-lzk" style="display:none" onclick="showView('lzk')">📝 LZK</button>`));
+    html.includes(`<button type="button" class="tab" id="tab-lzk" style="display:none" onclick="showView('lzk')">📝 LZK<span class="tab-zahl" id="tab-zahl-lzk" style="display:none"></span></button>`));
   const adminTeil = html.slice(html.indexOf("const tabKlasse = document.getElementById('tab-klasse');"), html.indexOf("if (tabHome) tabHome.style.display = 'none';"));
   pruefe('V2 eingeblendet nur im Lernbegleitungs-Zweig', adminTeil.includes("const tabLzk = document.getElementById('tab-lzk');") && adminTeil.includes("tabLzk.style.display = ''"));
   const sv = schneide('function showView(v) {');

@@ -773,6 +773,16 @@ html.lt-vollbild, html.lt-vollbild body{height:100%;min-height:0;overflow:hidden
   flex-shrink:0;
 }
 .tab.active{color:var(--md-on-surface);border-bottom-color:var(--md-primary);}
+/* Zahl am Reiter (2026-12-04): was dort wartet - klein und ruhig, ohne Signalfarbe. */
+.tab-zahl{display:inline-block;min-width:18px;margin-left:6px;padding:1px 6px;border-radius:99px;
+  background:var(--md-on-surface);color:var(--md-surface);font-size:11px;font-weight:700;line-height:16px;
+  text-align:center;vertical-align:1px;}
+/* Unterauswahl zusammengelegter Reiter (2026-12-04): wie der Fach-Umschalter, aber ohne Farbe. */
+.reiter-unter{display:flex;gap:6px;flex-wrap:wrap;padding:12px 24px 0;}
+.reiter-unter[hidden]{display:none;}
+.reiter-unter .subject-btn{color:var(--md-on-surface);border-color:var(--md-outline-variant);}
+.reiter-unter .subject-btn.active{background:var(--md-on-surface);border-color:var(--md-on-surface);color:var(--md-surface);}
+body.plenum-voll .reiter-unter{display:none !important;}
 .tab:hover:not(.active){color:var(--md-on-surface);background:var(--md-surface-container-low);}
 
 /* Sichtbarer Tastatur-Fokus: vorher gab es ausser bei Textfeldern gar keinen,
@@ -1347,19 +1357,22 @@ textarea.form-input{
 
   <nav class="tabs" id="app-tabs" aria-label="Bereiche">
     <!-- Eine Reihenfolge fuer beide Rollen, ausgeblendet wird je Rolle:
-         Admin:   Kalender, Talks, LZK, Lerntheken-Uebersicht, Halbjahr, Plenum, Allgemeine Infos | rechts Tandem
-         Schueler:innen: Start, Kalender, Talks, Mathe-Lerntheken, Mein Halbjahr, Allgemeine Infos -->
+         Admin:   Kalender, Talks, LZK, Uebersichten (Lerntheken + Halbjahr), Plenum & Infos | rechts Tandem
+         Schueler:innen: Start, Kalender, Talks, Mathe-Lerntheken, Mein Halbjahr, Allgemeine Infos
+         Zusammengelegt (2026-12-04, nur Lernbegleitungen): siehe REITER_GRUPPEN. -->
     <button type="button" class="tab active" id="tab-home" onclick="showHome()">🏠 Start</button>
-    <button type="button" class="tab" id="tab-calendar" onclick="showView('calendar')">📅 Mein Kalender</button>
-    <button type="button" class="tab" id="tab-talking" onclick="showSubjectTalking(defaultSubjectKey())">🗣️ Talks</button>
-    <button type="button" class="tab" id="tab-lzk" style="display:none" onclick="showView('lzk')">📝 LZK</button>
+    <button type="button" class="tab" id="tab-calendar" onclick="showView('calendar')">📅 Mein Kalender<span class="tab-zahl" id="tab-zahl-calendar" style="display:none"></span></button>
+    <button type="button" class="tab" id="tab-talking" onclick="showSubjectTalking(defaultSubjectKey())">🗣️ Talks<span class="tab-zahl" id="tab-zahl-talking" style="display:none"></span></button>
+    <button type="button" class="tab" id="tab-lzk" style="display:none" onclick="showView('lzk')">📝 LZK<span class="tab-zahl" id="tab-zahl-lzk" style="display:none"></span></button>
     <button type="button" class="tab" id="tab-lerntheke" onclick="showLerntheken()">📚 Mathe-Lerntheken</button>
-    <button type="button" class="tab" id="tab-admin" style="display:none" onclick="showView('admin')">📊 Lerntheken-Übersicht</button>
+    <button type="button" class="tab" id="tab-admin" style="display:none" onclick="reiterGruppeOeffnen('uebersichten')">📊 Übersichten</button>
     <button type="button" class="tab" id="tab-halbjahr" style="display:none" onclick="showView('halbjahr')">🎓 Halbjahr-Übersicht</button>
-    <button type="button" class="tab" id="tab-plenum" style="display:none" onclick="showView('plenum')">🖥️ Plenum</button>
+    <button type="button" class="tab" id="tab-plenum" style="display:none" onclick="reiterGruppeOeffnen('plenum')">🖥️ Plenum &amp; Infos</button>
     <button type="button" class="tab" id="tab-infos" onclick="showView('infos')">ℹ️ Allgemeine Infos</button>
     <button type="button" class="tab" id="tab-klasse" style="display:none;margin-left:auto;" onclick="showView('klasse')">👥 Tandem-Übersicht</button>
   </nav>
+  <!-- Unterauswahl der zusammengelegten Reiter (nur Lernbegleitungen), siehe reiterUnterRendern -->
+  <nav class="reiter-unter" id="reiter-unter" aria-label="Unterbereich" hidden></nav>
 
   <div id="view-lerntheke" style="width:100%;">
     <div id="picker-back-bar">
@@ -4471,6 +4484,7 @@ async function loadPlenum() {
     _plDaten = r.ok ? await r.json() : { slots: [] };
   } catch { _plDaten = { slots: [] }; }
   plRender();
+  if (_plDaten.lzk) reiterZahlenSetzen(_plDaten);
 }
 
 // Alle, die an einem Termin beteiligt sind: buchende Person zuerst, Absagen raus.
@@ -5001,6 +5015,7 @@ async function loadMyWeek() {
   const kommend = visible.filter(s => s.datum >= heuteIso || mwEigen(s));
   const imRaster = ansicht === 'meine' ? kommend.filter(mwFuerMich) : kommend;
   _mwAlle = data.slots || [];
+  reiterZahlenSetzen(data);
 
   const cells = LW_BLOCKS.map(() => LW_DAY_NAMES.map(() => []));
   const extras = [];
@@ -5284,11 +5299,18 @@ async function showApp() {
 
   // Die Halbjahr-Übersicht gibt es fuer beide Rollen: Lernbegleitungen sehen das ganze
   // Tandem, Schueler:innen dieselbe Auswertung nur fuer sich selbst.
+  // Seit 2026-12-04 stecken Halbjahr-Übersicht und Allgemeine Infos bei Lernbegleitungen in den
+  // zusammengelegten Reitern "Übersichten" und "Plenum & Infos" (REITER_GRUPPEN).
   const tabHalbjahr = document.getElementById('tab-halbjahr');
   if (tabHalbjahr) {
-    tabHalbjahr.style.display = '';
+    tabHalbjahr.style.display = (me.role === 'admin') ? 'none' : '';
     tabHalbjahr.textContent = (me.role === 'admin') ? '🎓 Halbjahr-Übersicht' : '🎓 Mein Halbjahr';
   }
+  const tabInfos = document.getElementById('tab-infos');
+  if (tabInfos) tabInfos.style.display = (me.role === 'admin') ? 'none' : '';
+  // Zahlen an den Reitern: beim Start und alle 5 Minuten nachsehen (neue Anfragen, Einladungen).
+  clearInterval(_reiterZahlenUhr);
+  _reiterZahlenUhr = setInterval(() => { if (document.visibilityState !== 'hidden') reiterZahlenNachladen(); }, 5 * 60 * 1000);
   const hjTitel = document.getElementById('hj-view-title');
   if (hjTitel) hjTitel.textContent = (me.role === 'admin')
     ? '🎓 Schüler:innen-Übersicht nach Halbjahr' : '🎓 Mein Halbjahr';
@@ -5451,6 +5473,9 @@ function showView(v) {
     const tabLerntheke = document.getElementById('tab-lerntheke');
     if (tabLerntheke) { tabLerntheke.classList.add('active'); tabLerntheke.setAttribute('aria-current', 'page'); }
   }
+  reiterUnterRendern(v);
+  // Die Ansichten mit /api/calendar setzen die Zahlen selbst; sonst kurz nachsehen.
+  if (!['calendar', 'lzk', 'plenum', 'home', 'changepw'].includes(v)) reiterZahlenNachladen();
   // Show back-to-picker bar only when in lerntheke view with multiple options
   const backBar = document.getElementById('picker-back-bar');
   if (backBar) {
@@ -5477,6 +5502,90 @@ function showView(v) {
     if (forcedMsg) forcedMsg.style.display = forcePasswordChange ? '' : 'none';
     if (cancelBtn) cancelBtn.style.display = forcePasswordChange ? 'none' : '';
   }
+}
+
+// ── Zusammengelegte Reiter (Nutzerwunsch 2026-12-04) ──────────────────────────
+// Lernbegleitungen: "📊 Übersichten" = Lerntheken- + Halbjahr-Übersicht, "🖥️ Plenum & Infos" =
+// Plenum + Allgemeine Infos. Die Ansichten selbst bleiben, wie sie sind: der Reiter öffnet die
+// zuletzt gewählte (je Gerät), darunter steht ein Umschalter. Die Tandem-Übersicht (Accounts)
+// bleibt ein eigener Reiter; Schüler:innen behalten ihre Reiter.
+const REITER_GRUPPEN = [
+  { key: 'uebersichten', tab: 'tab-admin',
+    teile: [{ view: 'admin', name: '📚 Lerntheken' }, { view: 'halbjahr', name: '🎓 Halbjahr' }] },
+  { key: 'plenum', tab: 'tab-plenum',
+    teile: [{ view: 'plenum', name: '🖥️ Plenum' }, { view: 'infos', name: 'ℹ️ Allgemeine Infos' }] },
+];
+function reiterGruppeVon(v) {
+  if (!me || me.role !== 'admin') return null;
+  return REITER_GRUPPEN.find(g => g.teile.some(t => t.view === v)) || null;
+}
+function reiterGruppeOeffnen(key) {
+  const g = REITER_GRUPPEN.find(x => x.key === key);
+  if (!g) return;
+  let zuletzt = null;
+  try { zuletzt = localStorage.getItem('osk_reiter_' + key); } catch (e) { /* ohne Speicher: erster Teil */ }
+  showView(g.teile.some(t => t.view === zuletzt) ? zuletzt : g.teile[0].view);
+}
+function reiterUnterRendern(v) {
+  const el = document.getElementById('reiter-unter');
+  if (!el) return;
+  const g = reiterGruppeVon(v);
+  el.hidden = !g;
+  if (!g) { el.innerHTML = ''; return; }
+  try { localStorage.setItem('osk_reiter_' + g.key, v); } catch (e) { /* nur nicht gemerkt */ }
+  const tab = document.getElementById(g.tab);
+  if (tab) { tab.classList.add('active'); tab.setAttribute('aria-current', 'page'); }
+  el.innerHTML = g.teile.map(t => {
+    const an = t.view === v;
+    return `<button type="button" class="subject-btn${an ? ' active' : ''}" aria-current="${an ? 'page' : 'false'}" onclick="showView('${t.view}')">${escHtml(t.name)}</button>`;
+  }).join('');
+}
+
+// ── Zahlen an den Reitern (Nutzerwunsch 2026-12-04) ──────────────────────────
+// Was dort wartet, gezählt wie in den Listen dahinter: Lernbegleitungen an "Talks" die Talks zum
+// Bewerten (wie "Noch zu bewerten" im Standard-Fach), an "LZK" offene Anfragen + LZK zum Bewerten
+// (wie im LZK-Reiter, der mit dem Standard-Fach öffnet); Schüler:innen an "Mein Kalender" die
+// offenen Einladungen (dort beantworten sie sie). Quelle ist immer /api/calendar.
+let _reiterZahlenUhr = null, _reiterZahlenLaeuft = null, _reiterZahlenNochmal = false;
+function reiterZahlen(daten, heute) {
+  if (me && me.role === 'admin') {
+    const z = awZuErledigen(heute, daten);
+    const lzk = lzkOffeneAufgaben(daten.lzk, lzkStandardFach(), calDateStr(heute));
+    return { talking: z.talks, lzk: lzk.anfragen.length + lzk.zuBewerten.length,
+      lzkAnfragen: lzk.anfragen.length, lzkBewerten: lzk.zuBewerten.length };
+  }
+  return { calendar: mwOffeneEinladungen(daten.slots).length };
+}
+function reiterZahlSetzen(reiter, n, titel) {
+  const el = document.getElementById('tab-zahl-' + reiter);
+  if (!el) return;
+  el.textContent = n ? String(n) : '';
+  el.title = n ? titel : '';
+  el.style.display = n ? '' : 'none';
+}
+function reiterZahlenSetzen(daten) {
+  if (!me || !daten) return;
+  const z = reiterZahlen(daten, new Date());
+  const mz = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+  if (me.role === 'admin') {
+    reiterZahlSetzen('talking', z.talking, mz(z.talking, 'Talk', 'Talks') + ' zu bewerten');
+    reiterZahlSetzen('lzk', z.lzk, [z.lzkAnfragen ? mz(z.lzkAnfragen, 'offene Anfrage', 'offene Anfragen') : '',
+      z.lzkBewerten ? mz(z.lzkBewerten, 'LZK', 'LZK') + ' zu bewerten' : ''].filter(Boolean).join(', '));
+  } else {
+    reiterZahlSetzen('calendar', z.calendar, mz(z.calendar, 'Einladung', 'Einladungen') + ' offen');
+  }
+}
+// Holt /api/calendar nur für die Zahlen. Läuft schon eine Abfrage, kommt danach genau eine weitere.
+async function reiterZahlenNachladen() {
+  if (!me) return;
+  if (_reiterZahlenLaeuft) { _reiterZahlenNochmal = true; return; }
+  _reiterZahlenLaeuft = true;
+  try {
+    const r = await fetch('/api/calendar');
+    if (r && r.ok) reiterZahlenSetzen(await r.json());
+  } catch (e) { /* die alten Zahlen bleiben stehen */ }
+  _reiterZahlenLaeuft = null;
+  if (_reiterZahlenNochmal) { _reiterZahlenNochmal = false; return reiterZahlenNachladen(); }
 }
 
 // ══ Admin: load students ══════════════════════════════════════════════════════
@@ -6467,6 +6576,7 @@ async function loadCalendar() {
         : 'Deine eigenen Termine – hier legst du Fachbüro-Termine und Deadlines an. (Setz oben ein Standard-Fach, dann siehst du auch die Termine dieses Fachs.)')
     : 'Deine gebuchten Termine und offene Einladungen. Neue Termine buchst du unter „Start" in deiner Woche.';
   renderAdminWeek(); renderCalendar(); renderCalDetail(); renderCalInvites();
+  reiterZahlenSetzen(calData);
 }
 
 // Der Kalender zeigt nur, was einen selbst angeht. Gebucht wird seit der
@@ -6811,6 +6921,19 @@ async function submitLzkEintrag() {
 // gilt, bis der Reiter wieder geoeffnet wird (Aktionen und "Laden" behalten sie).
 let _lzkUeFach = null;   // null = das Standard-Fach nehmen
 let _lzkUeSuche = '';
+// Offene Anfragen und LZK zum Bewerten (Termintag erreicht) - dieselbe Regel fuer den LZK-Reiter,
+// "Zu erledigen" ueber der Woche und die Zahl am Reiter. fach = Fach-ID oder null (alle).
+function lzkOffeneAufgaben(lzk, fach, heuteIso) {
+  const imFach = (lzk || []).filter(l => fach == null || l.subjectId === fach);
+  return {
+    anfragen: imFach.filter(l => l.anfrage === 'offen'),
+    zuBewerten: imFach.filter(l => !l.anfrage && l.status === 'ausstehend' && l.datumIso && l.datumIso <= heuteIso),
+  };
+}
+// Fach, mit dem der LZK-Reiter öffnet: das Standard-Fach, wenn es LZK hat, sonst alle (null).
+function lzkStandardFach() {
+  return me && lzkFaecher().some(x => x.id === me.defaultSubjectId) ? me.defaultSubjectId : null;
+}
 function lzkUeOeffnen() {
   _lzkUeFach = null;
   loadLzkUebersicht();
@@ -6835,6 +6958,7 @@ async function loadLzkUebersicht() {
   } catch (e) { calData = { slots: [], deadlines: [] }; }
   lzkUeFachAuswahl();
   renderLzkUebersicht();
+  reiterZahlenSetzen(calData);
 }
 function lzkUeTag(iso) {
   return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -6861,9 +6985,10 @@ function renderLzkUebersicht() {
     && (!suche || (l.username || '').toLowerCase().includes(suche) || lzkTitel(l).toLowerCase().includes(suche)));
   const frueher = (a, b) => (a.datumIso || '9999').localeCompare(b.datumIso || '9999')
     || (a.username || '').localeCompare(b.username || '', 'de');
-  const anfragen = liste.filter(l => l.anfrage === 'offen').sort(frueher);
+  const offen = lzkOffeneAufgaben(liste, null, heute);
+  const anfragen = offen.anfragen.sort(frueher);
   const fest = liste.filter(l => !l.anfrage);
-  const zuBewerten = fest.filter(l => l.status === 'ausstehend' && l.datumIso && l.datumIso <= heute).sort(frueher);
+  const zuBewerten = offen.zuBewerten.sort(frueher);
   const anstehend = fest.filter(l => l.status === 'ausstehend' && !(l.datumIso && l.datumIso <= heute)).sort(frueher);
   const bewertet = fest.filter(l => l.status !== 'ausstehend' && halbjahrForDateClient(l.datumIso) === halbjahr)
     .sort((a, b) => frueher(b, a));
@@ -9219,17 +9344,14 @@ window.addEventListener('scroll', () => awSchnellZu(), true);
 // "Zu erledigen" (2026-12-03) ueber der Admin-Woche: was auf die Lernbegleitung wartet - gezaehlt wie
 // in den Listen, zu denen die Knoepfe springen: "Noch zu bewerten" im Talks-Reiter (Standard-Fach),
 // LZK-Anfragen unter der Woche und "Zu bewerten" im LZK-Reiter (Standard-Fach, sonst alle).
-function awZuErledigen(heute) {
+function awZuErledigen(heute, daten = calData) {
   const fachTalks = subjectsMeta.find(x => x.key === defaultSubjectKey());
-  const talks = fachTalks ? talksZuBewerten((calData.slots || [])
+  const talks = fachTalks ? talksZuBewerten((daten.slots || [])
     .filter(s => s.typ === 'talk' && s.subjectId === fachTalks.id)
     .map(s => ({ ...s, presenter_username: s.presenterUsername, datum: s.datum + 'T00:00:00' })), heute).length : 0;
-  const lzkAnfragen = (calData.lzk || []).filter(l => l.anfrage === 'offen'
+  const lzkAnfragen = (daten.lzk || []).filter(l => l.anfrage === 'offen'
     && (me.defaultSubjectId == null || l.subjectId === me.defaultSubjectId)).length;
-  const lzkFach = lzkFaecher().some(x => x.id === me.defaultSubjectId) ? me.defaultSubjectId : null;
-  const heuteIso = calDateStr(heute);
-  const lzkBewerten = (calData.lzk || []).filter(l => !l.anfrage && l.status === 'ausstehend'
-    && l.datumIso && l.datumIso <= heuteIso && (lzkFach == null || l.subjectId === lzkFach)).length;
+  const lzkBewerten = lzkOffeneAufgaben(daten.lzk, lzkStandardFach(), calDateStr(heute)).zuBewerten.length;
   return { talks, lzkAnfragen, lzkBewerten };
 }
 function awZuErledigenHtml() {
@@ -10139,6 +10261,7 @@ async function loadTalkingAdmin() {
     return;
   }
   renderTalkingAdmin();
+  reiterZahlenNachladen();
 }
 
 function renderTalkingAdmin() {
@@ -11042,6 +11165,7 @@ async function talkingAdminAktualisieren() {
     if (nb.ok) talkNachbuchen = await nb.json();
   } catch (e) { /* der alte Stand bleibt stehen */ }
   renderTalkingAdmin();
+  reiterZahlenNachladen();
 }
 
 let _talkingRateModal = {};
