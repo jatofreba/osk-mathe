@@ -1,7 +1,8 @@
 // Weniger Reiter + Zahlen an den Reitern (Nutzerwunsch 2026-12-04) - Seite mit echtem Server (pglite):
 //  R) Lernbegleitungen: "📊 Übersichten" (Lerntheken + Halbjahr) und "🖥️ Plenum & Infos" (Plenum +
-//     Allgemeine Infos) mit Umschalter darunter, der zuletzt gewaehlte Teil je Geraet; die
-//     Tandem-Uebersicht bleibt eigener Reiter. Schueler:innen behalten ihre Reiter.
+//     Allgemeine Infos) mit Umschalter darunter; der Reiter oeffnet immer den ersten Teil (seit
+//     2026-12-04 bei den Uebersichten das Halbjahr, ohne Merken); die Tandem-Uebersicht bleibt
+//     eigener Reiter. Schueler:innen behalten ihre Reiter.
 //  Z) Zahlen: Lernbegleitung an "Talks" (wie "Noch zu bewerten" im Standard-Fach) und "LZK" (offene
 //     Anfragen + zu bewerten, wie im LZK-Reiter); Schueler:innen an "Mein Kalender" die offenen
 //     Einladungen. Ohne etwas Offenes keine Zahl.
@@ -82,20 +83,35 @@ pruefe('R1 Lernbegleitung: 6 Reiter - Kalender, Talks, LZK, Übersichten, Plenum
   sicht(ADMIN_REITER) === '-home +calendar +talking +lzk -lerntheke +admin -halbjahr +plenum -infos +klasse', sicht(ADMIN_REITER));
 pruefe('R2 im Kalender (Startseite) kein Umschalter', el('reiter-unter').hidden === true && el('reiter-unter').innerHTML === '');
 
+speicher.set('osk_reiter_uebersichten', 'admin');   // so stand es bis 2026-12-04 oft im Speicher
 await lauf(`reiterGruppeOeffnen('uebersichten')`); await ruhe();
 let unter = el('reiter-unter').innerHTML;
-pruefe('R3 "Übersichten" ohne gemerkte Wahl: Lerntheken-Übersicht, darunter Umschalter Lerntheken | Halbjahr',
-  el('app').className === 'view-admin' && el('reiter-unter').hidden === false
-  && unter.includes(`aria-current="page" onclick="showView('admin')">📚 Lerntheken</button>`)
-  && unter.includes(`aria-current="false" onclick="showView('halbjahr')">🎓 Halbjahr</button>`)
+pruefe('R3 "Übersichten": Halbjahr-Übersicht (auch wenn frueher "Lerntheken" gemerkt war), Umschalter Halbjahr | Lerntheken',
+  el('app').className === 'view-halbjahr' && el('reiter-unter').hidden === false
+  && unter.indexOf('🎓 Halbjahr') < unter.indexOf('📚 Lerntheken')
+  && unter.includes(`aria-current="page" onclick="showView('halbjahr')">🎓 Halbjahr</button>`)
+  && unter.includes(`aria-current="false" onclick="showView('admin')">📚 Lerntheken</button>`)
   && !unter.includes('Plenum'), unter);
-await lauf(`showView('halbjahr')`); await ruhe();
+// Legende der Halbjahr-Uebersicht: eingeklappt, eigener Merk-Schluessel (nicht der der Woche).
+let hjh = el('hj-content').innerHTML;
+pruefe('L1 Halbjahr-Legende eingeklappt unter "ⓘ Zeichen erklärt" (Text darin, nicht mehr offen darueber)',
+  hjh.includes(`<details class="mw-legende-box" ontoggle="lwLegendeMerken(this.open, 'osk_legende_hj')"><summary>ⓘ Zeichen erklärt</summary><div class="mw-legend"><span>Halbjahr `)
+  && hjh.indexOf('Spaltenkopf anklicken sortiert') > hjh.indexOf('<summary>ⓘ Zeichen erklärt</summary>')
+  && hjh.indexOf('Spaltenkopf anklicken sortiert') < hjh.indexOf('</details>'), hjh.slice(0, 900));
+lauf(`lwLegendeMerken(true, 'osk_legende_hj'); renderHalbjahr()`);
+hjh = el('hj-content').innerHTML;
+pruefe('L2 aufgeklappt gemerkt - nur fuer die Halbjahr-Legende, die der Woche bleibt zu',
+  speicher.get('osk_legende_hj') === '1' && !speicher.has('osk_legende_offen')
+  && hjh.includes(`<details class="mw-legende-box" open ontoggle="lwLegendeMerken(this.open, 'osk_legende_hj')">`)
+  && !lauf(`lwLegende('x')`).includes(' open'), hjh.slice(0, 400));
+lauf(`lwLegendeMerken(false, 'osk_legende_hj')`);
+await lauf(`showView('admin')`); await ruhe();
 unter = el('reiter-unter').innerHTML;
-pruefe('R4 Umschalten auf Halbjahr: dort aktiv, gemerkt', el('app').className === 'view-halbjahr'
-  && unter.includes(`class="subject-btn active" aria-current="page" onclick="showView('halbjahr')">`) && speicher.get('osk_reiter_uebersichten') === 'halbjahr', unter);
+pruefe('R4 Umschalten auf Lerntheken: dort aktiv', el('app').className === 'view-admin'
+  && unter.includes(`class="subject-btn active" aria-current="page" onclick="showView('admin')">`), unter);
 await lauf(`showView('calendar')`); await ruhe();
 await lauf(`reiterGruppeOeffnen('uebersichten')`); await ruhe();
-pruefe('R5 "Übersichten" wieder antippen: die zuletzt gewaehlte (Halbjahr)', el('app').className === 'view-halbjahr');
+pruefe('R5 "Übersichten" wieder antippen: wieder das Halbjahr (kein Merken)', el('app').className === 'view-halbjahr');
 await lauf(`reiterGruppeOeffnen('plenum')`); await ruhe();
 unter = el('reiter-unter').innerHTML;
 pruefe('R6 "Plenum & Infos": Plenum, Umschalter Plenum | Allgemeine Infos', el('app').className === 'view-plenum'
@@ -104,10 +120,8 @@ await lauf(`showView('infos')`); await ruhe();
 await lauf(`showView('klasse')`); await ruhe();
 pruefe('R7 Tandem-Übersicht: kein Umschalter', el('reiter-unter').hidden === true && el('reiter-unter').innerHTML === '');
 await lauf(`reiterGruppeOeffnen('plenum')`); await ruhe();
-pruefe('R8 Plenum & Infos merkt sich "Allgemeine Infos"', el('app').className === 'view-infos' && speicher.get('osk_reiter_plenum') === 'infos');
-speicher.set('osk_reiter_uebersichten', 'klasse');
-await lauf(`reiterGruppeOeffnen('uebersichten')`); await ruhe();
-pruefe('R9 Unsinn im Speicher (fremde Ansicht): erster Teil', el('app').className === 'view-admin');
+pruefe('R8 Plenum & Infos: wieder Plenum (kein Merken), nichts gespeichert', el('app').className === 'view-plenum'
+  && !speicher.has('osk_reiter_plenum'));
 
 // ── Z) Zahlen, Lernbegleitung ─────────────────────────────────────────────────
 await lauf(`showView('calendar')`); await ruhe();

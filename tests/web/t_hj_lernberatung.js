@@ -18,6 +18,7 @@ const bau = (studenten, zaehlt = true) => {
     const document = { getElementById: () => el };
     const SUBJ_ = ${JSON.stringify(SUBJ)};
     ${schneide('function renderHalbjahr() {')}
+    ${schneide('function lwLegende(inhalt, schluessel) {')}
     ${schneide('function fachKurs(')}
     ${schneide('function calDateStr(')}
     ${schneide('function hjDetailHtml(s, subjectKey, opt = {}) {')}

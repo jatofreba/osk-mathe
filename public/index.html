@@ -494,6 +494,8 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 .mw-legende-box>summary::after{content:' ▸';}
 .mw-legende-box[open]>summary::after{content:' ▾';}
 .mw-legende-box .mw-legend{margin-top:6px;}
+.hj-legende{margin:-4px 0 4px;}
+.hj-legende .mw-legend{line-height:1.5;}
 /* Heute (2026-12-03): Tageskopf mit Marke, die Spalte mit leisem Rahmen; vergangene Tage der
    laufenden Woche blasser. Bewusst ohne neue Farbe. */
 .lw-heute-marke{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;
@@ -2789,15 +2791,18 @@ function lwTagKopf(name, d, iso, laufendeWoche) {
       <span>${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.</span>${heute ? '<span class="lw-heute-marke">Heute</span>' : ''}
     </div>`;
 }
-// Die Legende steht eingeklappt unter dem Raster; offen/zu merkt sich das Geraet.
-function lwLegende(inhalt) {
+// Die Legende steht eingeklappt unter dem Raster; offen/zu merkt sich das Geraet. Andere Legenden
+// (Halbjahr-Übersicht, 2026-12-04) geben einen eigenen Schlüssel mit - sonst klappte die eine mit
+// der anderen auf.
+function lwLegende(inhalt, schluessel) {
   let offen = false;
-  try { offen = localStorage.getItem('osk_legende_offen') === '1'; } catch {}
-  return `<details class="mw-legende-box"${offen ? ' open' : ''} ontoggle="lwLegendeMerken(this.open)">`
+  try { offen = localStorage.getItem(schluessel || 'osk_legende_offen') === '1'; } catch {}
+  const merken = schluessel ? `lwLegendeMerken(this.open, '${schluessel}')` : 'lwLegendeMerken(this.open)';
+  return `<details class="mw-legende-box"${offen ? ' open' : ''} ontoggle="${merken}">`
     + `<summary>ⓘ Zeichen erklärt</summary><div class="mw-legend">${inhalt}</div></details>`;
 }
-function lwLegendeMerken(offen) {
-  try { localStorage.setItem('osk_legende_offen', offen ? '1' : '0'); } catch {}
+function lwLegendeMerken(offen, schluessel) {
+  try { localStorage.setItem(schluessel || 'osk_legende_offen', offen ? '1' : '0'); } catch {}
 }
 // Umschalter "Meine Termine | Alle" - je Rolle und Geraet gemerkt (nur ein Klick speichert). Vorgabe:
 // Schueler:innen "meine" (seit 2026-12-03 - die Ansicht zeigt auch alles Buchbare), Lernbegleitungen "alle".
@@ -5553,13 +5558,15 @@ function showView(v) {
 }
 
 // ── Zusammengelegte Reiter (Nutzerwunsch 2026-12-04) ──────────────────────────
-// Lernbegleitungen: "📊 Übersichten" = Lerntheken- + Halbjahr-Übersicht, "🖥️ Plenum & Infos" =
-// Plenum + Allgemeine Infos. Die Ansichten selbst bleiben, wie sie sind: der Reiter öffnet die
-// zuletzt gewählte (je Gerät), darunter steht ein Umschalter. Die Tandem-Übersicht (Accounts)
-// bleibt ein eigener Reiter; Schüler:innen behalten ihre Reiter.
+// Lernbegleitungen: "📊 Übersichten" = Halbjahr- + Lerntheken-Übersicht, "🖥️ Plenum & Infos" =
+// Plenum + Allgemeine Infos. Die Ansichten selbst bleiben, wie sie sind; darunter steht ein
+// Umschalter. Der Reiter öffnet IMMER den ersten Teil - bei den Übersichten das Halbjahr (Vorgabe
+// des Users, 2026-12-04). Bewusst ohne Merken: "Lerntheken" öffnet sich auch von selbst (nach
+// "Ansehen", nach dem Passwortwechsel), eine gemerkte Wahl wäre oft gar keine gewesen. Die
+// Tandem-Übersicht (Accounts) bleibt ein eigener Reiter; Schüler:innen behalten ihre Reiter.
 const REITER_GRUPPEN = [
   { key: 'uebersichten', tab: 'tab-admin',
-    teile: [{ view: 'admin', name: '📚 Lerntheken' }, { view: 'halbjahr', name: '🎓 Halbjahr' }] },
+    teile: [{ view: 'halbjahr', name: '🎓 Halbjahr' }, { view: 'admin', name: '📚 Lerntheken' }] },
   { key: 'plenum', tab: 'tab-plenum',
     teile: [{ view: 'plenum', name: '🖥️ Plenum' }, { view: 'infos', name: 'ℹ️ Allgemeine Infos' }] },
 ];
@@ -5569,10 +5576,7 @@ function reiterGruppeVon(v) {
 }
 function reiterGruppeOeffnen(key) {
   const g = REITER_GRUPPEN.find(x => x.key === key);
-  if (!g) return;
-  let zuletzt = null;
-  try { zuletzt = localStorage.getItem('osk_reiter_' + key); } catch (e) { /* ohne Speicher: erster Teil */ }
-  showView(g.teile.some(t => t.view === zuletzt) ? zuletzt : g.teile[0].view);
+  if (g) showView(g.teile[0].view);
 }
 function reiterUnterRendern(v) {
   const el = document.getElementById('reiter-unter');
@@ -5580,7 +5584,6 @@ function reiterUnterRendern(v) {
   const g = reiterGruppeVon(v);
   el.hidden = !g;
   if (!g) { el.innerHTML = ''; return; }
-  try { localStorage.setItem('osk_reiter_' + g.key, v); } catch (e) { /* nur nicht gemerkt */ }
   const tab = document.getElementById(g.tab);
   if (tab) { tab.classList.add('active'); tab.setAttribute('aria-current', 'page'); }
   el.innerHTML = g.teile.map(t => {
@@ -9876,10 +9879,9 @@ function renderHalbjahr() {
       </table></div>`;
   }).join('');
 
+  // Legende eingeklappt (Wunsch des Users 2026-12-04), offen/zu je Gerät gemerkt.
   el.innerHTML = `${hjAnwahlHtml()}
-    <div style="font-size:11px;color:var(--md-on-surface-variant);margin-bottom:4px;">
-      Halbjahr ${escHtml(hjSelected)} · „Anzeigen“ wählt die Spalten, andere Formate je Fach über der Tabelle (merkt sich dieses Gerät); rot = in den angezeigten Spalten nichts. Talks nach zugewiesenem Halbjahr (Slot-Feld), Fachbüro/LZK/Stationen nach Datum. 🎤 Gehalten / 👂 Zugehört: je Talk die Flammen (neueste zuerst), ○ = ohne Flamme, ✗ = nicht gehalten bzw. nicht teilgenommen, ⏳ = vorbei, noch nicht bewertet, 📅 = angemeldet, steht noch an. 📘 FaBü bzw. ✓ Teilgenommen: Zahl = teilgenommen (wer eingetragen war), ✗ = unentschuldigt gefehlt, 📅 = steht noch an. ✨ Andere Formate (z.B. Checkout) zählen nicht als Talk – je Fach einblendbar, je Format eine eigene Spalte, Zeichen wie bei den Talks. 📚 Stationen zählen erst seit Einführung der Erfassung (kein Altbestand). Spaltenkopf anklicken sortiert (nochmal klicken dreht um, ein drittes Mal zurück auf alphabetisch), Zeile anklicken zeigt Details.
-    </div>
+    <div class="hj-legende">${lwLegende(`<span>Halbjahr ${escHtml(hjSelected)} · „Anzeigen“ wählt die Spalten, andere Formate je Fach über der Tabelle (merkt sich dieses Gerät); rot = in den angezeigten Spalten nichts. Talks nach zugewiesenem Halbjahr (Slot-Feld), Fachbüro/LZK/Stationen nach Datum. 🎤 Gehalten / 👂 Zugehört: je Talk die Flammen (neueste zuerst), ○ = ohne Flamme, ✗ = nicht gehalten bzw. nicht teilgenommen, ⏳ = vorbei, noch nicht bewertet, 📅 = angemeldet, steht noch an. 📘 FaBü bzw. ✓ Teilgenommen: Zahl = teilgenommen (wer eingetragen war), ✗ = unentschuldigt gefehlt, 📅 = steht noch an. ✨ Andere Formate (z.B. Checkout) zählen nicht als Talk – je Fach einblendbar, je Format eine eigene Spalte, Zeichen wie bei den Talks. 📚 Stationen zählen erst seit Einführung der Erfassung (kein Altbestand). Spaltenkopf anklicken sortiert (nochmal klicken dreht um, ein drittes Mal zurück auf alphabetisch), Zeile anklicken zeigt Details.</span>`, 'osk_legende_hj')}</div>
     ${sections}`;
 }
 
