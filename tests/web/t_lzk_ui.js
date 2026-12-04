@@ -330,7 +330,7 @@ function dialog(me, calData, calClassmates) {
     const ma = fn(person, 'mathe');
     pruefe('H2 im Mathe-Abschnitt nur die Lerntheken-LZK', ma.includes('🔥 LZK (1)') && ma.includes('Kreise und Zylinder') && !ma.includes('Erörterung'), ma);
     pruefe('H3 die Lernberatung hat keine LZK-Rubrik', !fn(person, 'lernberatung').includes('🔥 LZK'), '');
-    const tabelle = html.slice(html.indexOf('const lzkDesFachs = (b, subj)'), html.indexOf("const headCols ="));
+    const tabelle = html.slice(html.indexOf('const lzkDesFachs = (b, subj)'), html.indexOf('function hjDetailHtml('));
     pruefe('H4 die Tabelle zaehlt LZK je Fach', tabelle.includes('const fachLzk = lzkBestanden(b, subj);'), '');
     // Seit 2026-12-03 haengt die Spalte an "Anzeigen" (anzeige.lzk); die Lernberatung hat ihren
     // eigenen Kopf (nur Name + Teilgenommen).

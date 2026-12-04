@@ -6,10 +6,12 @@
 //    mit Bezeichnung) - NICHT in byHalbjahr: Zaehler, talkDetails und lastActivity bleiben, und das
 //    Tool bekommt fuer ein Halbjahr nur mit Checkouts keine Nullzeile. Ein Fachbuero mit zaehlt=false
 //    (gibt es nicht) bleibt draussen. Ein Format, das zaehlt, bleibt ein Talk.
-//  - Seite: "Anzeigen:" mit Haken (Talks, FaBue, LZK an; Stationen und jedes Format aus), je Geraet
-//    und Rolle gemerkt; eine Spalte je eingeblendetem Format nur in dem Fach, in dem es vorkommt,
-//    Marken wie bei den Talks; rot = in den angezeigten Spalten nichts; Detailfenster und "Mein
-//    Halbjahr" folgen derselben Wahl; Bezeichnungen sind escaped (auch im onchange).
+//  - Seite: "Anzeigen:" mit Haken (Talks, FaBue, LZK an; Stationen aus), je Geraet und Rolle gemerkt;
+//    andere Formate seit 2026-12-04 JE FACH ("Andere Formate:" unter dem Fachnamen, nur was es dort
+//    gibt, alle aus): eine Spalte nur, wo eingeblendet; Marken wie bei den Talks; rot = in den
+//    angezeigten Spalten nichts; sortiert wird je Abschnitt nur nach einer Spalte, die er zeigt;
+//    Detailfenster und "Mein Halbjahr" folgen derselben Wahl; Bezeichnungen escaped (auch im
+//    onchange); die alte fachuebergreifende Form im Speicher wird ueberlesen.
 import { PGlite } from '@electric-sql/pglite';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -106,8 +108,9 @@ seite.kontext.fetch = async (...a) => { offen++; try { return await serverFetch(
 const ruhe = async () => { do { await new Promise(r => setTimeout(r, 5)); } while (offen > 0); await new Promise(r => setTimeout(r, 5)); };
 await seite.lauf(`me = __werte.me; loadHalbjahr()`, { me: wer }); await ruhe();
 const inhalt = () => seite.element('hj-content').innerHTML;
-const teile = () => { const h = inhalt(); const e = h.indexOf('>Englisch<'), d = h.indexOf('>Deutsch<');
-  return { anwahl: h.slice(0, h.indexOf('hj-anwahl') > -1 ? h.indexOf('</div>', h.indexOf('hj-anwahl')) + 6 : 0), mathe: h.slice(0, e), englisch: h.slice(e, d > e ? d : undefined) }; };
+// oben = die Haken fuer alle Faecher; je Fach-Abschnitt (ab dem Fachnamen) die Format-Haken + Tabelle.
+const teile = () => { const h = inhalt(); const m = h.indexOf('>Mathe<'), e = h.indexOf('>Englisch<'), d = h.indexOf('>Deutsch<');
+  return { anwahl: h.slice(0, h.indexOf('</div>', h.indexOf('hj-anwahl')) + 6), mathe: h.slice(m, e), englisch: h.slice(e, d), deutsch: h.slice(d) }; };
 const kopf = teil => [...(teil.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/) || ['', ''])[1].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/ [▴▾]$/, ''));
 const zellen = (teil, n) => {
   const tr = teil.match(new RegExp(`<tr[^>]*openHjDetail\\(${P[n]},'[a-z]+'\\)[^>]*>([\\s\\S]*?)</tr>`));
@@ -118,12 +121,17 @@ const rot = (teil, n) => ((teil.match(new RegExp(`<tr[^>]*openHjDetail\\(${P[n]}
 const haken = (teil, text) => { const m = teil.match(new RegExp(`<label class="hj-anwahl-opt"[^>]*><input type="checkbox"( checked)? onchange="([^"]*)"> ${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</label>`)); return m ? { an: !!m[1], onchange: m[2] } : null; };
 const entities = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const QUIZ_ESC = 'Quiz &lt;i&gt;&quot;A&quot;&lt;/i&gt;';
+const gemerkt = () => JSON.parse(speicher.get('osk_hj_anzeige_lb') || '{}');
+const reihe = teil => [...teil.matchAll(/openHjDetail\((\d+),'[a-z]+'\)/g)].map(m => Object.keys(P).find(k => P[k] === +m[1])).join();
 
 let t = teile();
-pruefe('A1 Vorgabe: Talks, FaBü, LZK an; Stationen und beide Formate aus (Bezeichnung escaped)',
+pruefe('A1 Vorgabe oben: Talks, FaBü, LZK an, Stationen aus - und KEINE Format-Haken mehr oben',
   haken(t.anwahl, '🎤👂 Talks').an && haken(t.anwahl, '📘 FaBü-Teilnahmen').an && haken(t.anwahl, '🔥 LZK').an
-  && !haken(t.anwahl, '📚 Stationen').an && !haken(t.anwahl, '✨ Checkout').an && !haken(t.anwahl, '✨ ' + QUIZ_ESC).an
-  && !inhalt().includes('<i>"A"</i>'), t.anwahl);
+  && !haken(t.anwahl, '📚 Stationen').an && !t.anwahl.includes('✨'), t.anwahl);
+pruefe('A1b je Fach "Andere Formate:" nur mit dem, was es dort gibt (aus): Englisch Checkout, Mathe Checkout + Quiz (escaped), Deutsch nichts',
+  t.englisch.includes('Andere Formate:') && haken(t.englisch, '✨ Checkout') && !haken(t.englisch, '✨ Checkout').an && !haken(t.englisch, '✨ ' + QUIZ_ESC)
+  && haken(t.mathe, '✨ Checkout') && !haken(t.mathe, '✨ Checkout').an && haken(t.mathe, '✨ ' + QUIZ_ESC) && !haken(t.mathe, '✨ ' + QUIZ_ESC).an
+  && !t.deutsch.includes('Andere Formate') && !inhalt().includes('<i>"A"</i>'), [t.englisch.slice(0, 900), t.mathe.slice(0, 900)]);
 pruefe('A2 Vorgabe-Spalten: Mathe ohne Stationen, nirgends eine Format-Spalte (Zellen passen zum Kopf)',
   kopf(t.mathe).join() === 'Name,🎤 Gehalten,👂 Zugehört,📘 FaBü,🔥 LZK' && kopf(t.englisch).join() === 'Name,🎤 Gehalten,👂 Zugehört,📘 FaBü,🔥 LZK'
   && zellen(t.mathe, 'cleo').length === 5, [kopf(t.mathe), kopf(t.englisch), zellen(t.mathe, 'cleo')]);
@@ -131,40 +139,57 @@ pruefe('A3 rot = in den angezeigten Spalten nichts: cleo (nur Station) und fin (
   rot(t.mathe, 'cleo') && rot(t.mathe, 'fin') && !rot(t.mathe, 'ada') && rot(t.englisch, 'ada'), t.mathe.slice(0, 400));
 
 const klick = async (teil, text, an) => { const h = haken(teil, text); await seite.lauf(`(function () { ${entities(h.onchange)} }).call({ checked: ${an} })`); };
-await klick(t.anwahl, '✨ Checkout', true);
+await klick(t.englisch, '✨ Checkout', true);
 t = teile();
-pruefe('A4 Checkout eingeblendet: gemerkt (nur das Format, nur fuer die Lernbegleitung)',
-  JSON.parse(speicher.get('osk_hj_anzeige_lb')).formate.checkout === true && !speicher.has('osk_hj_anzeige_schueler')
-  && haken(t.anwahl, '✨ Checkout').an, [...speicher]);
-pruefe('A5 Spalte "✨ Checkout" in Englisch UND Mathe (dort hat eva einen), kein Quiz',
-  kopf(t.englisch).join() === 'Name,🎤 Gehalten,👂 Zugehört,📘 FaBü,🔥 LZK,✨ Checkout' && kopf(t.mathe).at(-1) === '✨ Checkout', [kopf(t.mathe), kopf(t.englisch)]);
-pruefe('A6 Marken wie bei den Talks: ada 🔥🔥🔥, bo 🔥🔥, cleo 👂 🔥, dan 📅1, eva (Mathe) ✗ · 🔥🔥, fin –',
+pruefe('A4 Checkout in ENGLISCH eingeblendet: gemerkt unter formate.englisch (nur fuer die Lernbegleitung), der Mathe-Haken bleibt aus',
+  gemerkt().formate.englisch.checkout === true && !gemerkt().formate.mathe && !speicher.has('osk_hj_anzeige_schueler')
+  && haken(t.englisch, '✨ Checkout').an && !haken(t.mathe, '✨ Checkout').an, [...speicher]);
+pruefe('A5 Spalte "✨ Checkout" nur in Englisch - in Mathe nicht, obwohl eva dort einen hat',
+  kopf(t.englisch).join() === 'Name,🎤 Gehalten,👂 Zugehört,📘 FaBü,🔥 LZK,✨ Checkout' && !kopf(t.mathe).includes('✨ Checkout')
+  && zellen(t.mathe, 'eva').length === kopf(t.mathe).length, [kopf(t.mathe), kopf(t.englisch)]);
+pruefe('A6 Marken wie bei den Talks: ada 🔥🔥🔥, bo 🔥🔥, cleo 👂 🔥, dan 📅1, fin –',
   zellen(t.englisch, 'ada').at(-1) === '🔥🔥🔥' && zellen(t.englisch, 'bo').at(-1) === '🔥🔥' && zellen(t.englisch, 'cleo').at(-1) === '👂 🔥'
-  && zellen(t.englisch, 'dan').at(-1) === '📅1' && zellen(t.mathe, 'eva').at(-1) === '✗ · 🔥🔥' && zellen(t.englisch, 'fin').at(-1) === '–',
-  ['ada', 'bo', 'cleo', 'dan', 'fin'].map(n => zellen(t.englisch, n)).concat([zellen(t.mathe, 'eva')]));
+  && zellen(t.englisch, 'dan').at(-1) === '📅1' && zellen(t.englisch, 'fin').at(-1) === '–',
+  ['ada', 'bo', 'cleo', 'dan', 'fin'].map(n => zellen(t.englisch, n)));
 pruefe('A7 ein eingeblendetes Format zaehlt als Aktivitaet: ada/bo/cleo in Englisch nicht mehr rot, dan (nur 📅) schon',
   !rot(t.englisch, 'ada') && !rot(t.englisch, 'bo') && !rot(t.englisch, 'cleo') && rot(t.englisch, 'dan'));
 
-await klick(t.anwahl, '✨ ' + QUIZ_ESC, true);
+await klick(t.mathe, '✨ Checkout', true);
+t = teile();
+pruefe('A7b ... jetzt auch in Mathe: eigene Spalte, eva ✗ · 🔥🔥, beide gemerkt',
+  kopf(t.mathe).at(-1) === '✨ Checkout' && zellen(t.mathe, 'eva').at(-1) === '✗ · 🔥🔥' && haken(t.mathe, '✨ Checkout').an
+  && gemerkt().formate.mathe.checkout === true && gemerkt().formate.englisch.checkout === true, [kopf(t.mathe), zellen(t.mathe, 'eva')]);
+await klick(t.mathe, '✨ ' + QUIZ_ESC, true);
 await klick(teile().anwahl, '📚 Stationen', true);
 t = teile();
 pruefe('A8 Quiz (Name mit Anfuehrungszeichen/HTML) ueber den echten onchange eingeblendet: Spalte nur in Mathe, escaped',
-  JSON.parse(speicher.get('osk_hj_anzeige_lb')).formate['quiz <i>"a"</i>'] === true
+  gemerkt().formate.mathe['quiz <i>"a"</i>'] === true
   && kopf(t.mathe).includes('✨ ' + QUIZ_ESC) && !kopf(t.englisch).includes('✨ ' + QUIZ_ESC), [kopf(t.mathe), kopf(t.englisch)]);
 pruefe('A9 Stationen eingeblendet: Spalte in Mathe, cleo und fin nicht mehr rot (fin: ○ im Quiz)',
   kopf(t.mathe).includes('📚 Stationen') && !kopf(t.englisch).includes('📚 Stationen') && zellen(t.mathe, 'cleo').length === kopf(t.mathe).length
   && !rot(t.mathe, 'cleo') && !rot(t.mathe, 'fin') && zellen(t.mathe, 'fin').at(-1) === '○', zellen(t.mathe, 'fin'));
 
-const reiheEn = () => [...teile().englisch.matchAll(/openHjDetail\((\d+),'englisch'\)/g)].map(m => Object.keys(P).find(k => P[k] === +m[1]));
 await seite.lauf(`hjSortieren('f:checkout')`);
-let reihe = reiheEn();
 pruefe('A10 nach einer Format-Spalte sortieren: aufsteigend erst, wer keinen stattgefundenen hat (Pfeil am Kopf)',
-  reihe.join() === 'dan,eva,fin,ada,bo,cleo' && /✨ Checkout ▴<\/th>/.test(teile().englisch), reihe);
+  reihe(teile().englisch) === 'dan,eva,fin,ada,bo,cleo' && /✨ Checkout ▴<\/th>/.test(teile().englisch), reihe(teile().englisch));
 await seite.lauf(`hjSortieren('f:checkout')`);
-reihe = reiheEn();
-pruefe('A10b ... absteigend umgekehrt', reihe.join() === 'ada,bo,cleo,dan,eva,fin' && /✨ Checkout ▾<\/th>/.test(teile().englisch), reihe);
-await klick(teile().anwahl, '✨ Checkout', false);
-pruefe('A11 die sortierte Spalte ausgeblendet: Standardreihenfolge', seite.lauf('hjSort') === null && !teile().englisch.includes('✨ Checkout'));
+t = teile();
+pruefe('A10b ... absteigend umgekehrt, Mathe ebenso (eva zuerst)', reihe(t.englisch) === 'ada,bo,cleo,dan,eva,fin'
+  && /✨ Checkout ▾<\/th>/.test(t.englisch) && reihe(t.mathe).startsWith('eva,'), [reihe(t.englisch), reihe(t.mathe)]);
+await klick(t.mathe, '✨ Checkout', false);
+t = teile();
+pruefe('A10c Checkout nur in Mathe ausgeblendet: Englisch bleibt sortiert, Mathe steht alphabetisch (nicht nach Unsichtbarem)',
+  seite.lauf('hjSort') === 'f:checkout' && /✨ Checkout ▾<\/th>/.test(t.englisch) && reihe(t.mathe) === 'ada,bo,cleo,dan,eva,fin'
+  && !/[▴▾]<\/th>/.test(t.mathe) && !gemerkt().formate.mathe.checkout, [reihe(t.mathe), gemerkt()]);
+await klick(t.englisch, '✨ Checkout', false);
+t = teile();
+pruefe('A11 ... auch in Englisch ausgeblendet: Standardreihenfolge, keine Checkout-Spalte mehr, nichts mehr gemerkt',
+  seite.lauf('hjSort') === null && !kopf(t.englisch).includes('✨ Checkout') && !kopf(t.mathe).includes('✨ Checkout')
+  && !gemerkt().formate.englisch, gemerkt());
+await seite.lauf(`hjSortieren('stationen')`);
+t = teile();
+pruefe('A11b nach Stationen sortiert: Mathe (cleo zuletzt), Englisch ohne die Spalte bleibt alphabetisch',
+  reihe(t.mathe) === 'ada,bo,dan,eva,fin,cleo' && reihe(t.englisch) === 'ada,bo,cleo,dan,eva,fin', [reihe(t.mathe), reihe(t.englisch)]);
 await seite.lauf(`hjSortieren('gehalten')`);
 await klick(teile().anwahl, '🎤👂 Talks', false);
 pruefe('A12 Talks aus: keine Talk-Spalten, Sortierung nach "gehalten" zurueckgesetzt',
@@ -172,27 +197,50 @@ pruefe('A12 Talks aus: keine Talk-Spalten, Sortierung nach "gehalten" zurueckges
 seite.lauf(`openHjDetail(${P.ada}, 'mathe')`);
 pruefe('A12b ... auch im Detailfenster keine Talk-Rubrik', !seite.element('hjd-content').innerHTML.includes('🎤👂 Talks')
   && seite.element('hjd-content').innerHTML.includes('📘 FaBü-Teilnahmen'));
-for (const x of ['📘 FaBü-Teilnahmen', '🔥 LZK', '📚 Stationen', '✨ ' + QUIZ_ESC]) await klick(teile().anwahl, x, false);
+for (const x of ['📘 FaBü-Teilnahmen', '🔥 LZK', '📚 Stationen']) await klick(teile().anwahl, x, false);
+await klick(teile().mathe, '✨ ' + QUIZ_ESC, false);
 t = teile();
-pruefe('A13 alles abgewaehlt: nur noch der Name, niemand rot, kein "ohne Aktivität"',
-  kopf(t.mathe).join() === 'Name' && !inhalt().includes('#fef2f2') && !inhalt().includes('ohne Aktivität'), kopf(t.mathe));
+pruefe('A13 alles abgewaehlt: nur noch der Name, niemand rot, kein "ohne Aktivität" (Format-Haken bleiben zum Einblenden)',
+  kopf(t.mathe).join() === 'Name' && kopf(t.englisch).join() === 'Name' && !inhalt().includes('#fef2f2') && !inhalt().includes('ohne Aktivität')
+  && haken(t.mathe, '✨ ' + QUIZ_ESC) && JSON.stringify(gemerkt().formate) === '{}', [kopf(t.mathe), gemerkt()]);
 speicher.set('osk_hj_anzeige_lb', '{kaputt');
 pruefe('A14 kaputter Speicher: wieder die Vorgabe', JSON.stringify(seite.lauf('hjAnzeige()'))
   === JSON.stringify({ talks: true, fabue: true, lzk: true, stationen: false, formate: {} }));
+// Die fachuebergreifende Form vom 03.12. ({checkout: true}) und andere Unformen gelten nicht; "__proto__"
+// als Fachname verbiegt nichts.
+speicher.set('osk_hj_anzeige_lb', JSON.stringify({ stationen: true, formate: { checkout: true, mathe: [true], englisch: { checkout: 'ja' } } }));
+await seite.lauf(`renderHalbjahr()`);
+t = teile();
+pruefe('A15 alte/kaputte Format-Angaben werden ueberlesen (keine Checkout-Spalte), der Rest gilt (Stationen an)',
+  !inhalt().includes('✨ Checkout</th>') && !inhalt().includes('✨ Checkout ▴') && kopf(t.mathe).includes('📚 Stationen')
+  && !haken(t.englisch, '✨ Checkout').an && JSON.stringify(seite.lauf('hjAnzeige()').formate) === '{}', [kopf(t.mathe), kopf(t.englisch)]);
+speicher.set('osk_hj_anzeige_lb', '{"formate":{"__proto__":{"checkout":true},"englisch":{"checkout":true}}}');
+pruefe('A16 "__proto__"/"constructor" als Namen: kein Objekt verbogen, ein Format "constructor" ist nicht von selbst an',
+  seite.lauf(`(() => { const a = hjAnzeige(); return [({}).checkout, hjFormatAn(a, 'englisch', 'checkout'), hjFormatAn(a, 'mathe', 'checkout'), hjFormatAn(a, 'englisch', 'constructor')].join(); })()`)
+  === ',true,false,false');
+speicher.delete('osk_hj_anzeige_lb');
+seite.lauf(`hjAnzeigeSetzen('f:checkout', true)`);
+pruefe('A17 ein Format-Haken ohne Fach aendert nichts', !speicher.has('osk_hj_anzeige_lb'));
 
 // ── D) Detailfenster + Mein Halbjahr ─────────────────────────────────────────
 speicher.delete('osk_hj_anzeige_lb');
 await seite.lauf(`renderHalbjahr()`);
 seite.lauf(`openHjDetail(${P.ada}, 'englisch')`);
 let d = seite.element('hjd-content').innerHTML;
-pruefe('D1 Detail in der Vorgabe: Talks, FaBü, LZK - kein Checkout', d.includes('🎤👂 Talks (0)') && d.includes('📘 FaBü-Teilnahmen')
-  && d.includes('🔥 LZK') && !d.includes('Checkout') && !d.includes('Rückblick'), d);
+pruefe('D1 Detail in der Vorgabe: Talks, FaBü, LZK - kein Checkout, keine Format-Haken im Fenster', d.includes('🎤👂 Talks (0)') && d.includes('📘 FaBü-Teilnahmen')
+  && d.includes('🔥 LZK') && !d.includes('Checkout') && !d.includes('Rückblick') && !d.includes('hj-anwahl'), d);
 seite.lauf(`openHjDetail(${P.cleo}, 'mathe')`);
 pruefe('D2 ... und ohne Stationen', !seite.element('hjd-content').innerHTML.includes('📚 Stationen'));
-await klick(teile().anwahl, '✨ Checkout', true);
+await klick(teile().mathe, '✨ Checkout', true);
+seite.lauf(`openHjDetail(${P.ada}, 'englisch')`);
+const adaEn = seite.element('hjd-content').innerHTML;
+seite.lauf(`openHjDetail(${P.eva}, 'mathe')`);
+pruefe('D3 Checkout nur in Mathe eingeblendet: im Englisch-Detail keine Rubrik, im Mathe-Detail "✨ Checkout (2)"',
+  !adaEn.includes('Checkout') && seite.element('hjd-content').innerHTML.includes('✨ Checkout (2)'), adaEn);
+await klick(teile().englisch, '✨ Checkout', true);
 seite.lauf(`openHjDetail(${P.ada}, 'englisch')`);
 d = seite.element('hjd-content').innerHTML;
-pruefe('D3 Checkout eingeblendet: eigene Rubrik "✨ Checkout (1)" mit Thema und Flammen',
+pruefe('D3b ... in Englisch eingeblendet: eigene Rubrik "✨ Checkout (1)" mit Thema und Flammen',
   d.includes('✨ Checkout (1)') && d.includes('Rückblick</strong> 🔥🔥🔥') && d.includes('mit bo'), d);
 seite.lauf(`openHjDetail(${P.cleo}, 'englisch')`);
 pruefe('D4 cleo: zugehoert bei ada', /👂 <strong>Rückblick<\/strong> 🔥 <span[^>]*>· zugehört bei ada/.test(seite.element('hjd-content').innerHTML), seite.element('hjd-content').innerHTML);
@@ -200,12 +248,15 @@ pruefe('D4 cleo: zugehoert bei ada', /👂 <strong>Rückblick<\/strong> 🔥 <sp
 wer = { userId: P.ada, username: 'ada', role: 'student', klasse: 'M3M4' };
 await seite.lauf(`me = __werte.me; hjData = { halbjahre: [], students: [] }; loadHalbjahr()`, { me: wer }); await ruhe();
 let m = inhalt();
-pruefe('M1 Mein Halbjahr: eigene Anwahl (Vorgabe, die der Lernbegleitung gilt hier nicht), Checkout als Haken, aus',
-  haken(m, '🎤👂 Talks').an && !haken(m, '✨ Checkout').an && !m.includes('✨ Checkout (') && !m.includes('openHjDetail'), m.slice(0, 1500));
-await klick(m, '✨ Checkout', true);
+const mEn = () => { const h = inhalt(); return h.slice(h.indexOf('>Englisch<'), h.indexOf('>Deutsch<') > -1 ? h.indexOf('>Deutsch<') : undefined); };
+pruefe('M1 Mein Halbjahr: eigene Anwahl (die der Lernbegleitung gilt hier nicht); Checkout-Haken unter Englisch, aus; oben keine Formate',
+  haken(m, '🎤👂 Talks').an && !m.slice(0, m.indexOf('</div>', m.indexOf('hj-anwahl'))).includes('✨')
+  && haken(mEn(), '✨ Checkout') && !haken(mEn(), '✨ Checkout').an && !m.includes('✨ Checkout (') && !m.includes('openHjDetail'), m.slice(0, 1500));
+await klick(mEn(), '✨ Checkout', true);
 m = inhalt();
-pruefe('M2 eingeblendet: "✨ Checkout (1)" in der eigenen Uebersicht, gemerkt unter dem Schlüssel fuer Schueler:innen',
-  m.includes('✨ Checkout (1)') && JSON.parse(speicher.get('osk_hj_anzeige_schueler')).formate.checkout === true, m.slice(0, 1500));
+pruefe('M2 eingeblendet: "✨ Checkout (1)" in der eigenen Uebersicht, gemerkt je Fach unter dem Schlüssel fuer Schueler:innen',
+  m.includes('✨ Checkout (1)') && haken(mEn(), '✨ Checkout').an
+  && JSON.parse(speicher.get('osk_hj_anzeige_schueler')).formate.englisch.checkout === true, m.slice(0, 1500));
 
 console.log(`\n${ok} Pruefungen ok`);
 process.exit(0);

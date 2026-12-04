@@ -437,6 +437,7 @@ body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
 .hj-anwahl-titel{font-weight:600;color:var(--md-on-surface-variant);}
 .hj-anwahl-opt{display:inline-flex;align-items:center;gap:6px;padding:5px 0;cursor:pointer;white-space:nowrap;}
 .hj-anwahl-opt input{margin:0;width:17px;height:17px;cursor:pointer;}
+.hj-anwahl-fach{margin:-2px 0 6px;font-size:12.5px;}
 /* Zusatzzeile (Ort · Lernbegleitung): kleiner und ruhiger, damit die Kachel nicht
    so dicht wirkt. Details, die nicht in die Kachel passen, stehen im Tooltip. */
 .lw-chip-sub{font-size:9.5px;color:var(--md-on-surface-variant);margin-top:1px;}
@@ -9371,25 +9372,41 @@ function hjNurEigene() { return !!me && me.role !== 'admin'; }
 // „Mein Halbjahr“, je Gerät und Rolle gemerkt. Vorgabe: Talks, FaBü-Teilnahmen und LZK; Stationen
 // und andere Formate (z.B. Checkout, zählen nicht als Talk) blendet man bei Bedarf ein. Gilt auch
 // fürs Detailfenster. Die Lernberatung (nur Teilnahmen) zeigt immer alles.
+// Andere Formate wählt man seit 2026-12-04 JE FACH (Wunsch des Users): z.B. Checkout in Englisch,
+// aber nicht in Mathe. Gespeichert als formate[fach][format] = true; die alte, fachübergreifende
+// Form formate[format] = true (gab es einen Tag lang) gilt nicht mehr und wird überlesen.
 const HJ_ANZEIGE_VORGABE = { talks: true, fabue: true, lzk: true, stationen: false };
 function hjAnzeigeSchluessel() { return 'osk_hj_anzeige_' + (hjNurEigene() ? 'schueler' : 'lb'); }
 function hjAnzeige() {
-  const a = { ...HJ_ANZEIGE_VORGABE, formate: {} };
+  // Ohne Prototyp: Fach- und Formatnamen kommen aus Daten ("constructor" darf ein Format heißen).
+  const a = { ...HJ_ANZEIGE_VORGABE, formate: Object.create(null) };
   let g = null;
   try { g = JSON.parse(localStorage.getItem(hjAnzeigeSchluessel()) || 'null'); } catch (e) { g = null; }
   if (!g || typeof g !== 'object') return a;
   Object.keys(HJ_ANZEIGE_VORGABE).forEach(k => { if (typeof g[k] === 'boolean') a[k] = g[k]; });
-  if (g.formate && typeof g.formate === 'object') Object.keys(g.formate).forEach(k => { if (g.formate[k] === true) a.formate[k] = true; });
+  if (g.formate && typeof g.formate === 'object') Object.keys(g.formate).forEach(fach => {
+    const m = g.formate[fach];
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+    Object.keys(m).forEach(k => { if (m[k] === true) (a.formate[fach] || (a.formate[fach] = Object.create(null)))[k] = true; });
+  });
   return a;
 }
-// art: 'talks' | 'fabue' | 'lzk' | 'stationen' | 'f:<format>'. Wer die Spalte ausblendet, nach der
-// gerade sortiert wird, bekommt wieder die Standardreihenfolge - sonst sortiert etwas Unsichtbares.
-function hjAnzeigeSetzen(art, an) {
+function hjFormatAn(a, fach, key) { return !!(a.formate[fach] && a.formate[fach][key]); }
+// art: 'talks' | 'fabue' | 'lzk' | 'stationen' | 'f:<format>' (dann mit fach). Wer die Spalte
+// ausblendet, nach der gerade sortiert wird, bekommt wieder die Standardreihenfolge - bei einem
+// Format erst, wenn es in keinem Fach mehr steht (sortiert wird ohnehin nur, wo die Spalte steht).
+function hjAnzeigeSetzen(art, an, fach) {
   const a = hjAnzeige();
-  if (art.startsWith('f:')) { if (an) a.formate[art.slice(2)] = true; else delete a.formate[art.slice(2)]; }
-  else a[art] = !!an;
+  const fmt = art.startsWith('f:') ? art.slice(2) : null;
+  if (fmt !== null) {
+    if (!fach) return;
+    const m = a.formate[fach] || (a.formate[fach] = Object.create(null));
+    if (an) m[fmt] = true;
+    else { delete m[fmt]; if (!Object.keys(m).length) delete a.formate[fach]; }
+  } else a[art] = !!an;
   const spalten = { talks: ['gehalten', 'zugehoert'], fabue: ['fabue'], lzk: ['lzk'], stationen: ['stationen'] };
-  if (!an && (hjSort === art || (spalten[art] || []).includes(hjSort))) { hjSort = null; hjSortAb = false; }
+  const nochIrgendwo = fmt !== null && Object.keys(a.formate).some(f => hjFormatAn(a, f, fmt));
+  if (!an && !nochIrgendwo && (hjSort === art || (spalten[art] || []).includes(hjSort))) { hjSort = null; hjSortAb = false; }
   try { localStorage.setItem(hjAnzeigeSchluessel(), JSON.stringify(a)); } catch (e) { /* dann nur bis zum Neuladen */ }
   renderHalbjahr();
 }
@@ -9402,18 +9419,27 @@ function hjFormatNamenAus(liste) {
   (liste || []).forEach(f => { const k = hjFormatKey(f.bezeichnung); if (k && !m.has(k)) m.set(k, String(f.bezeichnung).trim()); });
   return [...m].map(([key, name]) => ({ key, name })).sort((x, y) => x.name.localeCompare(y.name, 'de'));
 }
-// Alle Formate, die bei diesen Personen im gewählten Halbjahr vorkommen (fachübergreifend).
-function hjFormatNamen(personen) {
-  return hjFormatNamenAus((personen || []).flatMap(s => Object.values(((s && s.formate) || {})[hjSelected] || {}).flat()));
+// Ein Haken. Werte als JS-String (JSON) im Attribut - eine Format-Bezeichnung darf Anführungszeichen enthalten.
+function hjAnwahlBox(art, an, text, titel, fach) {
+  return `<label class="hj-anwahl-opt"${titel ? ` title="${escHtml(titel)}"` : ''}>`
+    + `<input type="checkbox"${an ? ' checked' : ''} onchange="hjAnzeigeSetzen(${escHtml(JSON.stringify(art))}, this.checked`
+    + `${fach ? ', ' + escHtml(JSON.stringify(fach)) : ''})"> ${escHtml(text)}</label>`;
 }
-function hjAnwahlHtml(personen) {
+// Haken für die anderen Formate eines Fachs - unter dem Fachnamen, nur wenn es dort welche gibt.
+function hjFormatAnwahlHtml(subj, namen) {
+  if (!namen || !namen.length) return '';
   const a = hjAnzeige();
-  const box = (art, an, text, titel) => `<label class="hj-anwahl-opt"${titel ? ` title="${escHtml(titel)}"` : ''}>`
-    + `<input type="checkbox"${an ? ' checked' : ''} onchange="hjAnzeigeSetzen(${escHtml(JSON.stringify(art))}, this.checked)"> ${escHtml(text)}</label>`;
+  return `<div class="hj-anwahl hj-anwahl-fach" role="group" aria-label="Andere Formate in ${escHtml(subj.name)}">
+      <span class="hj-anwahl-titel">Andere Formate:</span>
+      ${namen.map(f => hjAnwahlBox('f:' + f.key, hjFormatAn(a, subj.key, f.key), '✨ ' + f.name, 'zählt nicht als Talk', subj.key)).join('')}
+    </div>`;
+}
+// Die Haken für alle Fächer oben; die anderen Formate stehen je Fach (hjFormatAnwahlHtml).
+function hjAnwahlHtml() {
+  const a = hjAnzeige();
   return `<div class="hj-anwahl" role="group" aria-label="Was die Übersicht zeigt">
       <span class="hj-anwahl-titel">Anzeigen:</span>
-      ${box('talks', a.talks, '🎤👂 Talks')}${box('fabue', a.fabue, '📘 FaBü-Teilnahmen')}${box('lzk', a.lzk, '🔥 LZK')}${box('stationen', a.stationen, '📚 Stationen', 'nur Mathe')}
-      ${hjFormatNamen(personen).map(f => box('f:' + f.key, !!a.formate[f.key], '✨ ' + f.name, 'anderes Format – zählt nicht als Talk')).join('')}
+      ${hjAnwahlBox('talks', a.talks, '🎤👂 Talks')}${hjAnwahlBox('fabue', a.fabue, '📘 FaBü-Teilnahmen')}${hjAnwahlBox('lzk', a.lzk, '🔥 LZK')}${hjAnwahlBox('stationen', a.stationen, '📚 Stationen', 'nur Mathe')}
     </div>`;
 }
 
@@ -9442,7 +9468,7 @@ function renderHalbjahr() {
     const ich = hjData.students[0];
     el.innerHTML = (!ich || !hjSelected)
       ? '<div style="color:var(--md-on-surface-variant);font-size:13px;">Noch keine Aktivitäten erfasst. Sobald du einen Talk hältst, im Fachbüro warst oder eine LZK schreibst, steht das hier.</div>'
-      : `${hjAnwahlHtml([ich])}<div style="font-size:11px;color:var(--md-on-surface-variant);margin-bottom:8px;">
+      : `${hjAnwahlHtml()}<div style="font-size:11px;color:var(--md-on-surface-variant);margin-bottom:8px;">
            Alles, was im Halbjahr ${escHtml(hjSelected)} zusammengekommen ist. Oben das Halbjahr wechseln, um ältere anzusehen.
          </div>${hjDetailHtml(ich, null)}`;
     return;
@@ -9511,8 +9537,6 @@ function renderHalbjahr() {
   // umgekehrt falsch, die Person weiter als "nichts los" zu führen. Vergangene Halbjahre, in
   // denen sie aktiv dabei war, bleiben dagegen vollständig erhalten.
   const studentsInHj = hjData.students.filter(s => hjCountsForUser(hjSelected, s.firstHalbjahr, s.lastHalbjahr));
-  // Andere Formate (z.B. Checkout), die im Halbjahr vorkommen - eingeblendet je Haken unter "Anzeigen".
-  const formatNamen = hjFormatNamen(studentsInHj);
   // Wert einer Spalte für eine Person - zum Sortieren. LZK und Stationen sind fach-
   // unabhängig (gibt es nur für Mathe), stehen aber in derselben Zeile.
   const sortWert = (s, subj, spalte) => {
@@ -9548,13 +9572,32 @@ function renderHalbjahr() {
     const personen = nurTeilnahme
       ? studentsInHj.filter(s => hatTeilnahmeTermin(bucketOf(s).bySubject[subj.key] || emptySubj))
       : studentsInHj;
-    // Eingeblendete Formate - eine Spalte nur in dem Fach, in dem es sie im Halbjahr gibt.
-    const formateHier = nurTeilnahme ? [] : formatNamen.filter(f => anzeige.formate[f.key]
-      && personen.some(s => formatDerPerson(s, subj, f).length));
+    // Andere Formate (z.B. Checkout), die es in diesem Fach im Halbjahr gibt - je Fach ein Haken
+    // unter dem Fachnamen; eine Spalte bekommt nur, was hier eingeblendet ist.
+    const formateImFach = nurTeilnahme ? [] : hjFormatNamenAus(personen.flatMap(s => hjFormateVon(s, subj.key)));
+    const formateHier = formateImFach.filter(f => hjFormatAn(anzeige, subj.key, f.key));
     // Ist alles abgewählt, ist niemand "ohne Aktivität".
     const zeigtEtwas = anzeige.talks || anzeige.fabue || anzeige.lzk || (isMathe && anzeige.stationen) || formateHier.length > 0;
-    const sortiert = !hjSort ? personen : [...personen].sort((a, b) => {
-      const va = sortWert(a, subj, hjSort), vb = sortWert(b, subj, hjSort);
+
+    // Spaltenkopf zum Anklicken: erster Klick sortiert, zweiter dreht um, dritter
+    // stellt die Standardreihenfolge wieder her. Der Pfeil zeigt, was gerade gilt.
+    // Spalte als JS-String (JSON) im Attribut - eine Format-Bezeichnung darf Anführungszeichen enthalten.
+    const gezeigt = [];
+    const th = (spalte, text) => (gezeigt.push(spalte), `<th onclick="hjSortieren(${escHtml(JSON.stringify(spalte))})" style="cursor:pointer;user-select:none;white-space:nowrap;"`
+      + ` title="Nach ${escHtml(text)} sortieren">${escHtml(text)}${hjSort === spalte ? (hjSortAb ? ' ▾' : ' ▴') : ''}</th>`);
+    const headCols = () => (anzeige.talks ? th('gehalten', '🎤 Gehalten') + th('zugehoert', '👂 Zugehört') : '')
+      + (anzeige.fabue ? th('fabue', '📘 FaBü') : '')
+      + (anzeige.lzk ? th('lzk', '🔥 LZK') : '')
+      + (isMathe && anzeige.stationen ? th('stationen', '📚 Stationen') : '')
+      + formateHier.map(f => th('f:' + f.key, '✨ ' + f.name)).join('');
+    const kopf = nurTeilnahme
+          ? th('name', 'Name') + th('fabue', '✓ Teilgenommen')
+          : th('name', 'Name') + headCols();
+    // Sortiert wird nur nach einer Spalte, die dieser Abschnitt auch zeigt - sonst stünde er nach
+    // etwas Unsichtbarem sortiert (Checkout nur in Englisch eingeblendet, Stationen nur in Mathe).
+    const sortHier = gezeigt.includes(hjSort) ? hjSort : null;
+    const sortiert = !sortHier ? personen : [...personen].sort((a, b) => {
+      const va = sortWert(a, subj, sortHier), vb = sortWert(b, subj, sortHier);
       const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
       // Bei Gleichstand alphabetisch - sonst springen die Zeilen bei jedem Neuzeichnen.
       return (hjSortAb ? -cmp : cmp)
@@ -9589,35 +9632,24 @@ function renderHalbjahr() {
       </tr>`;
     }).join('');
 
-    // Spaltenkopf zum Anklicken: erster Klick sortiert, zweiter dreht um, dritter
-    // stellt die Standardreihenfolge wieder her. Der Pfeil zeigt, was gerade gilt.
-    // Spalte als JS-String (JSON) im Attribut - eine Format-Bezeichnung darf Anführungszeichen enthalten.
-    const th = (spalte, text) => `<th onclick="hjSortieren(${escHtml(JSON.stringify(spalte))})" style="cursor:pointer;user-select:none;white-space:nowrap;"`
-      + ` title="Nach ${escHtml(text)} sortieren">${escHtml(text)}${hjSort === spalte ? (hjSortAb ? ' ▾' : ' ▴') : ''}</th>`;
-    const headCols = (anzeige.talks ? th('gehalten', '🎤 Gehalten') + th('zugehoert', '👂 Zugehört') : '')
-      + (anzeige.fabue ? th('fabue', '📘 FaBü') : '')
-      + (anzeige.lzk ? th('lzk', '🔥 LZK') : '')
-      + (isMathe && anzeige.stationen ? th('stationen', '📚 Stationen') : '')
-      + formateHier.map(f => th('f:' + f.key, '✨ ' + f.name)).join('');
     return `
       <div style="display:flex;align-items:center;gap:8px;margin:18px 0 6px;">
         <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${subj.color};flex-shrink:0;"></span>
         <span style="font-weight:700;font-size:14px;">${escHtml(subj.name)}</span>
         ${nothingCount ? `<span style="color:var(--md-error);font-weight:600;font-size:12px;">– ${nothingCount} ohne Aktivität</span>` : ''}
       </div>
+      ${hjFormatAnwahlHtml(subj, formateImFach)}
       <div class="tbl-wrap"><table>
-        <thead><tr>${nurTeilnahme
-          ? th('name', 'Name') + th('fabue', '✓ Teilgenommen')
-          : th('name', 'Name') + headCols}</tr></thead>
+        <thead><tr>${kopf}</tr></thead>
         <tbody>${rows || (nurTeilnahme
           ? `<tr><td colspan="2" style="color:var(--md-on-surface-variant);font-style:italic;">Niemand war in diesem Halbjahr eingeteilt.</td></tr>`
           : '')}</tbody>
       </table></div>`;
   }).join('');
 
-  el.innerHTML = `${hjAnwahlHtml(studentsInHj)}
+  el.innerHTML = `${hjAnwahlHtml()}
     <div style="font-size:11px;color:var(--md-on-surface-variant);margin-bottom:4px;">
-      Halbjahr ${escHtml(hjSelected)} · „Anzeigen“ wählt die Spalten (merkt sich dieses Gerät); rot = in den angezeigten Spalten nichts. Talks nach zugewiesenem Halbjahr (Slot-Feld), Fachbüro/LZK/Stationen nach Datum. 🎤 Gehalten / 👂 Zugehört: je Talk die Flammen (neueste zuerst), ○ = ohne Flamme, ✗ = nicht gehalten bzw. nicht teilgenommen, ⏳ = vorbei, noch nicht bewertet, 📅 = angemeldet, steht noch an. 📘 FaBü bzw. ✓ Teilgenommen: Zahl = teilgenommen (wer eingetragen war), ✗ = unentschuldigt gefehlt, 📅 = steht noch an. ✨ Andere Formate (z.B. Checkout) zählen nicht als Talk – je Format eine eigene Spalte, Zeichen wie bei den Talks. 📚 Stationen zählen erst seit Einführung der Erfassung (kein Altbestand). Spaltenkopf anklicken sortiert (nochmal klicken dreht um, ein drittes Mal zurück auf alphabetisch), Zeile anklicken zeigt Details.
+      Halbjahr ${escHtml(hjSelected)} · „Anzeigen“ wählt die Spalten, andere Formate je Fach über der Tabelle (merkt sich dieses Gerät); rot = in den angezeigten Spalten nichts. Talks nach zugewiesenem Halbjahr (Slot-Feld), Fachbüro/LZK/Stationen nach Datum. 🎤 Gehalten / 👂 Zugehört: je Talk die Flammen (neueste zuerst), ○ = ohne Flamme, ✗ = nicht gehalten bzw. nicht teilgenommen, ⏳ = vorbei, noch nicht bewertet, 📅 = angemeldet, steht noch an. 📘 FaBü bzw. ✓ Teilgenommen: Zahl = teilgenommen (wer eingetragen war), ✗ = unentschuldigt gefehlt, 📅 = steht noch an. ✨ Andere Formate (z.B. Checkout) zählen nicht als Talk – je Fach einblendbar, je Format eine eigene Spalte, Zeichen wie bei den Talks. 📚 Stationen zählen erst seit Einführung der Erfassung (kein Altbestand). Spaltenkopf anklicken sortiert (nochmal klicken dreht um, ein drittes Mal zurück auf alphabetisch), Zeile anklicken zeigt Details.
     </div>
     ${sections}`;
 }
@@ -9690,9 +9722,12 @@ function hjDetailHtml(s, subjectKey) {
     // In der Gesamtübersicht der Schüler:innen taucht die Lernberatung nur auf, wenn
     // man dort auch eingeteilt war.
     if (subj.nurZugewiesen && !subjectKey && !(sd.inputDetails || []).length) return '';
-    // Andere Formate (z.B. Checkout), die eingeblendet sind: je Format eine Rubrik, Zeilen wie bei den Talks.
+    // Andere Formate (z.B. Checkout), die in diesem Fach eingeblendet sind: je Format eine Rubrik,
+    // Zeilen wie bei den Talks. In der eigenen Übersicht (ohne subjectKey) stehen die Haken dafür
+    // unter dem Fachnamen; im Detailfenster gilt, was über der Tabelle gewählt ist.
     const fListe = subj.nurZugewiesen ? [] : hjFormateVon(s, subj.key);
-    const formatRubriken = hjFormatNamenAus(fListe).filter(f => anzeige.formate[f.key])
+    const fNamen = hjFormatNamenAus(fListe);
+    const formatRubriken = fNamen.filter(f => hjFormatAn(anzeige, subj.key, f.key))
       .map(f => rubrik('✨ ' + escHtml(f.name), fListe.filter(x => hjFormatKey(x.bezeichnung) === f.key), talkRow, '')).join('');
     return `
       <div style="display:flex;align-items:center;gap:6px;margin:16px 0 4px;">
@@ -9700,6 +9735,7 @@ function hjDetailHtml(s, subjectKey) {
         <span class="admin-title" style="font-size:14px;">${escHtml(subj.name)}</span>
         ${kursMarke(subj)}
       </div>
+      ${subjectKey ? '' : hjFormatAnwahlHtml(subj, fNamen)}
       ${subj.nurZugewiesen
         ? rubrik('✓ Teilnahmen', sd.inputDetails, teilnahmeRow, 'Keine Termine in diesem Halbjahr.')
         : (anzeige.talks ? rubrik('🎤👂 Talks', sd.talkDetails, talkRow, 'Keine Talks in diesem Halbjahr.') : '')

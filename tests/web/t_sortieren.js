@@ -70,11 +70,13 @@ const schneide = k => { const a = html.indexOf(k); return html.slice(a, html.ind
   pruefe('V2 der Pfeil zeigt Richtung und Spalte',
     rh.includes("hjSort === spalte ? (hjSortAb ? ' ▾' : ' ▴') : ''"), '');
   pruefe('V3 ohne Sortierung bleibt die Reihenfolge des Servers',
-    rh.includes('!hjSort ? personen :'), '');
+    rh.includes('!sortHier ? personen :'), '');
   pruefe('V4 sortiert wird auf einer Kopie, nicht im Original',
     rh.includes('[...personen].sort('), '');
   pruefe('V5 jeder Fach-Abschnitt sortiert nach seinen eigenen Zahlen',
-    rh.includes('sortWert(a, subj, hjSort)'), '');
+    rh.includes('sortWert(a, subj, sortHier)'), '');
+  pruefe('V5b sortiert wird nur, wo die Spalte steht (sonst nach etwas Unsichtbarem)',
+    rh.includes('const sortHier = gezeigt.includes(hjSort) ? hjSort : null;'), '');
   pruefe('V6 der Hinweistext erklaert das Sortieren',
     rh.includes('Spaltenkopf anklicken sortiert'), '');
   pruefe('V7 die Zeile bleibt anklickbar (Details)', rh.includes('onclick="openHjDetail('));
