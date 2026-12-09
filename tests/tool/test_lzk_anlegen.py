@@ -185,7 +185,11 @@ pruefe("V8b online inzwischen anders bewertet: nichts senden, melden (beide geae
        a == [] and "beide geändert" in gruende(u), (a, u))
 k = D.Baustein(name="Kreise", lzk_online_1=verkn())
 a, u, _ = plan(person(k), [eintrag(70, "Kreise")])
-pruefe("V9 hier das Datum entfernt: online wird nichts geloescht", a == [] and "streichen nur in OSKlar" in gruende(u), (a, u))
+# Seit 2026-12-09: kein Auftrag (geloescht wird nie automatisch), aber das Synchronisieren bietet
+# das Loeschen online an (Posten mit Haken, siehe test_loeschen_sync).
+pruefe("V9 hier das Datum entfernt: nichts gesendet, online loeschen angeboten",
+       a == [] and len(u) == 1 and u[0].get("loeschen") == "online" and u[0].get("id") == 70
+       and "online löschen" in gruende(u), (a, u))
 k = D.Baustein(name="Kreise", lzk_datum_1=date(2026, 10, 2), lzk_ergebnis_1="1", lzk_online_1=verkn())
 a, _, _ = plan(person(k), [eintrag(70, "Kreise")])
 pruefe("V10 Datum und Ergebnis zugleich", a and a[0]["felder"] == {"datum": date(2026, 10, 2), "status": "bestanden", "pokale": 1}, a)

@@ -103,6 +103,9 @@ durchgereicht = ({f"lzk_online_{nr}" for nr in D.LZK_NUMMERN}
 # auf (eigene Bausteine) bzw. wird unveraendert durchgereicht (App-Zeilen).
 if 'werte["bausteinarbeit"] = self.__dict__.get("_bausteinarbeit", "")' in dialog:
     durchgereicht |= {"bausteinarbeit"}
+# Seit 2026-12-09: der zuletzt online gesehene Termin einer App-Zeile.
+if 'werte["lzk_app_stand"] = dict(self.__dict__.get("_app_stand") or {})' in dialog:
+    durchgereicht |= {"lzk_app_stand"}
 # Seit 2026-10-31 kein Eingabefeld mehr: die LZK-Note wird beim Uebernehmen aus den Punkten gesetzt.
 if 'werte[f"lzk_note_{nr}"] = a["note"] if a else ""' in dialog:
     durchgereicht |= {f"lzk_note_{nr}" for nr in D.LZK_NUMMERN}

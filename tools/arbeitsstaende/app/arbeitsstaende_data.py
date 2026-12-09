@@ -429,6 +429,10 @@ def lt_freie_lzk_abgleich(student, konto: dict, titel_je_key=None):
     zugeordnet = verknuepfte_lzk_ids([student])
     eintraege = lt_freie_lzk(konto) + [e for e in lzk_online_alle(konto)
                                        if e.get("lerntheke") and e.get("id") in zugeordnet]
+    # LZK eines hier entfernten Bausteins gehoeren keinem Platz mehr - auch der Titel ordnet
+    # sie nicht neu zu, solange das Synchronisieren anbietet, sie online zu loeschen.
+    weg = {g.get("id") for g in getattr(student, "lzk_geloescht", None) or []}
+    eintraege = [e for e in eintraege if e.get("id") not in weg]
     online_ids = {e.get("id") for e in eintraege}
 
     # Verknuepfte Plaetze: welche ID gehoert zu welchem Platz?
@@ -724,6 +728,8 @@ def lzk_zuordnungen(student, konto: dict, titel_je_key=None, ziele=None, vorgabe
     ziele = ziele or {}
     hand = [b for b in student.bausteine if not _ist_app_zeile(b)]
     verknuepft = {l["id"] for b in hand for l in lzk_links(b) if l and l.get("id")}
+    # LZK eines hier entfernten Bausteins: das Synchronisieren bietet an, sie online zu loeschen.
+    verknuepft |= {g.get("id") for g in getattr(student, "lzk_geloescht", None) or []}
     liste = []
     for e in sorted(lzk_online_alle(konto),
                     key=lambda x: (_to_date(x.get("datum")) or date.min, x.get("id") or 0)):
@@ -1254,6 +1260,13 @@ def lt_freie_lzk_senden(student, konto: dict, heute: Optional[date] = None, tite
     zuordnen = "über „Einzelne Schritte → Freie Mathe-LZK zuordnen…“"
     abruf = "„⟳ Synchronisieren“ („Ergebnisse abrufen…“) übernimmt das"
     auftraege, uebersprungen, vergangen = [], [], 0
+    online_je_id = {e.get("id"): e for e in konto.get("lzk") or [] if e.get("id")}
+    link_zahl = {}
+    for bb in student.bausteine:
+        if not _ist_app_zeile(bb):
+            for l in lzk_links(bb):
+                if l and l.get("id"):
+                    link_zahl[l["id"]] = link_zahl.get(l["id"], 0) + 1
 
     for b in student.bausteine:
         if _ist_app_zeile(b) or not (b.name or "").strip():
@@ -1266,8 +1279,10 @@ def lt_freie_lzk_senden(student, konto: dict, heute: Optional[date] = None, tite
             kopf = {"person": person, "alias": alias, "user_id": user_id, "baustein": b,
                     "nummer": nummer, "titel": b.name.strip(), "typ": typ}
 
-            def melde(grund):
-                uebersprungen.append({"person": person, "titel": b.name, "typ": typ, "grund": grund})
+            def melde(grund, **mehr):
+                # `mehr`: beim Loeschen ("loeschen": "hier"/"online") alles, was das
+                # Synchronisieren fuer seinen Posten braucht (Nutzerwunsch 2026-12-09).
+                uebersprungen.append({"person": person, "titel": b.name, "typ": typ, "grund": grund, **mehr})
 
             p = je_platz.get((id(b), nummer))
             if p is not None:
@@ -1286,7 +1301,18 @@ def lt_freie_lzk_senden(student, konto: dict, heute: Optional[date] = None, tite
                 # Datum
                 if lok_d != basis_d and on_d == basis_d:
                     if lok_d is None:
-                        melde(f"hier kein Termin mehr, online {_fmt_kurz(on_d)} – streichen nur in OSKlar")
+                        if on_e == basis_e:
+                            # Hier geloescht, online unveraendert: online loeschen bietet das
+                            # Synchronisieren an. Ein hier mit zurueckgenommenes Ergebnis geht
+                            # vorher NICHT als "ausstehend" hinaus (die Flammen blieben sonst weg,
+                            # auch wenn das Loeschen dann nicht angehakt wird).
+                            melde("hier gelöscht – online löschen über „⟳ Synchronisieren“",
+                                  loeschen="online", baustein=b, nummer=nummer, id=e.get("id"),
+                                  user_id=user_id, datum=on_d, online_erg=on_e, student=student)
+                        else:
+                            melde(f"hier kein Termin mehr, online inzwischen bewertet ({txt(on_e)}) – "
+                                  f"in OSKlar klären")
+                        continue
                     else:
                         felder["datum"] = lok_d
                         danach["datum"] = _iso(lok_d)
@@ -1326,7 +1352,15 @@ def lt_freie_lzk_senden(student, konto: dict, heute: Optional[date] = None, tite
                     auftraege.append({**kopf, "art": "verknuepfen", "link": None})
                     continue
                 if lok_d == _to_date(link.get("datum")):
-                    melde(f"online gelöscht – hier steht noch {_fmt_kurz(lok_d)}")
+                    if link.get("id") in online_je_id:
+                        # Online noch da, aber keinem Platz zuzuordnen - mit mehreren Bausteinen
+                        # verknuepft (meldet das Synchronisieren eigens) oder kein fester Termin mehr.
+                        if link_zahl.get(link.get("id"), 0) < 2:
+                            melde(f"online kein fester Termin mehr – hier steht noch {_fmt_kurz(lok_d)}")
+                        continue
+                    melde("online gelöscht – hier löschen über „⟳ Synchronisieren“",
+                          loeschen="hier", baustein=b, nummer=nummer, datum=lok_d,
+                          verlust=lzk_verlust(b, nummer), student=student)
                     continue
                 # Hier neu terminiert: das ist eine neue LZK.
             if lok_d is None:
@@ -1353,6 +1387,19 @@ def lt_freie_lzk_senden(student, konto: dict, heute: Optional[date] = None, tite
                 continue
             auftraege.append({**kopf, "art": "anlegen", "alt": None, "neu": lok_d,
                               "alt_erg": "", "neu_erg": lok_e})
+
+    # LZK hier entfernter Bausteine: online loeschen anbieten, solange sie dort unveraendert
+    # stehen (sonst raeumt lzk_geloescht_bereinigen sie beim Synchronisieren weg).
+    for g in getattr(student, "lzk_geloescht", None) or []:
+        e = online_je_id.get(g.get("id"))
+        if not _geloescht_unveraendert(g, e):
+            continue
+        uebersprungen.append({"person": person, "titel": g.get("titel") or "LZK",
+                              "typ": LZK_TYP_JE_NUMMER.get(g.get("nummer"), "LZK"),
+                              "grund": "Baustein hier entfernt – online löschen über „⟳ Synchronisieren“",
+                              "loeschen": "online", "baustein": None, "nummer": g.get("nummer"),
+                              "id": g.get("id"), "user_id": user_id, "datum": _to_date(e.get("datum")),
+                              "online_erg": lzk_ergebnis_von_server(e), "geloescht": g, "student": student})
     return auftraege, uebersprungen, vergangen
 
 
@@ -1457,12 +1504,33 @@ def lt_lzk_aenderungen(student, konto: dict, titel_je_key: dict):
                     "grund": f"online angefragt ({_fmt_kurz(auf_server) or 'ohne Datum'}) – erst in OSKlar entscheiden",
                 })
                 continue
+            stand = _to_date((getattr(b, "lzk_app_stand", None) or {}).get(str(nummer)))
             if lokal is None:
-                # Loeschen waere nicht rueckholbar -- das bleibt der
-                # Weboberflaeche vorbehalten, hier wird nur berichtet.
+                if stand is not None and auf_server == stand and (vorhanden or {}).get("id"):
+                    # Hier geloescht, online unveraendert: online loeschen bietet das
+                    # Synchronisieren an, mit Haken (Nutzerwunsch 2026-12-09).
+                    uebersprungen.append({
+                        "person": student.voller_name, "titel": b.name, "typ": typ,
+                        "grund": "hier gelöscht – online löschen über „⟳ Synchronisieren“",
+                        "loeschen": "online", "baustein": b, "nummer": nummer, "id": vorhanden["id"],
+                        "user_id": konto.get("id"), "datum": auf_server,
+                        "online_erg": lzk_ergebnis_von_server(vorhanden), "student": student,
+                    })
+                    continue
+                # Sonst (online inzwischen verschoben, oder noch kein gemerkter Stand) nur berichten.
                 uebersprungen.append({
                     "person": student.voller_name, "titel": b.name, "typ": typ,
                     "grund": f"lokal kein Termin, auf dem Server {_fmt_kurz(auf_server)}",
+                })
+                continue
+            if vorhanden is None and stand is not None and lokal == stand:
+                # Online geloescht, hier unveraendert: NICHT neu anlegen - bis 2026-12-09 legte das
+                # Senden sie still wieder an. Hier loeschen bietet das Synchronisieren an.
+                uebersprungen.append({
+                    "person": student.voller_name, "titel": b.name, "typ": typ,
+                    "grund": "online gelöscht – hier löschen über „⟳ Synchronisieren“",
+                    "loeschen": "hier", "baustein": b, "nummer": nummer, "datum": lokal,
+                    "verlust": lzk_verlust(b, nummer), "student": student,
                 })
                 continue
             aenderungen.append({
@@ -1477,8 +1545,18 @@ def lt_lzk_aenderungen(student, konto: dict, titel_je_key: dict):
                 "status": (vorhanden or {}).get("status") or "ausstehend",
                 "pokale": (vorhanden or {}).get("pokale") or 0,
                 "id": (vorhanden or {}).get("id"),
+                # Nach dem Senden steht online dieser Termin (siehe lzk_app_gesendet).
+                "baustein": b, "nummer": nummer,
             })
     return aenderungen, uebersprungen
+
+
+def lzk_app_gesendet(a: dict):
+    """Ein Termin einer App-Zeile ist online angekommen: das ist jetzt der gemerkte Stand."""
+    b = a.get("baustein")
+    stand = getattr(b, "lzk_app_stand", None) if b is not None else None
+    if isinstance(stand, dict) and a.get("neu"):
+        stand[str(a.get("nummer"))] = _iso(a["neu"])
 
 
 def lt_fb_besuche(by_halbjahr: dict, fach_key: str = "mathe") -> List[date]:
@@ -1531,6 +1609,27 @@ def lt_talk_zeile(bucket: dict, fach_key: str = "mathe") -> Optional[str]:
     return ", ".join(teile)
 
 
+def _app_lzk_abrufen(b, nr: int, online: Optional[date]):
+    """Termin einer App-Zeile beim Abruf - Drei-Wege-Abgleich (seit 2026-12-09).
+
+    Der Termin online kommt herein, AUSSER er wurde hier seit dem letzten Abruf geaendert
+    oder geloescht und online steht noch derselbe: dann bleibt es hier (geht beim Senden
+    hinaus bzw. wird zum Loeschen angeboten). Bis dahin holte jeder Abruf den Online-Termin
+    zurueck. Ohne gemerkten Stand (aeltere Datei) wie bisher: online gewinnt. Steht online
+    keine LZK (oder nur eine Anfrage), bleibt hier alles, wie es ist."""
+    if online is None:
+        return
+    stand = getattr(b, "lzk_app_stand", None)
+    if not isinstance(stand, dict):
+        stand = {}
+        b.lzk_app_stand = stand
+    vorher = _to_date(stand.get(str(nr)))
+    hier = _to_date(getattr(b, f"lzk_datum_{nr}"))
+    if not (vorher is not None and hier != vorher and online == vorher):
+        setattr(b, f"lzk_datum_{nr}", online)
+    stand[str(nr)] = online.isoformat()
+
+
 def lt_zeilen_aktualisieren(student, by_halbjahr: dict, progress: dict,
                             lzk_liste, lerntheken, stand: str = ""):
     """Traegt die App-Ergebnisse ein und meldet (neu, aktualisiert, fb_besuche).
@@ -1555,15 +1654,14 @@ def lt_zeilen_aktualisieren(student, by_halbjahr: dict, progress: dict,
                           and _ist_app_zeile(b)), None)
         if vorhanden:
             vorhanden.bemerkung = text
-            if lzk1 is not None:
-                vorhanden.lzk_datum_1 = lzk1
-            if lzk2 is not None:
-                vorhanden.lzk_datum_2 = lzk2
+            for nr, online in ((1, lzk1), (2, lzk2)):
+                _app_lzk_abrufen(vorhanden, nr, online)
             aktualisiert += 1
         else:
-            student.bausteine.append(Baustein(
-                name=name, status=status or "Sonstiges", halbjahr=halbjahr,
-                lzk_datum_1=lzk1, lzk_datum_2=lzk2, bemerkung=text))
+            b = Baustein(name=name, status=status or "Sonstiges", halbjahr=halbjahr,
+                         lzk_datum_1=lzk1, lzk_datum_2=lzk2, bemerkung=text)
+            b.lzk_app_stand = _app_stand_sauber({"1": lzk1, "2": lzk2})
+            student.bausteine.append(b)
             neu += 1
 
     aktuelles_hj = halbjahr_fuer_datum()
@@ -2463,6 +2561,12 @@ class Baustein:
     # HJ-Zusammenfassung, wie lange am Baustein gearbeitet wurde. Nur in der Arbeitsdatei.
     beginn: Optional[date] = None
     ende: Optional[date] = None
+    # Nur App-Zeilen (Lerntheken-LZK, seit 2026-12-09): der Termin, der beim letzten Abruf
+    # online stand, je LZK-Platz ({"1": "2026-12-12"}). Daran erkennt das Tool, ob ein Termin
+    # HIER geaendert oder geloescht wurde (dann holt der Abruf ihn nicht zurueck) oder ONLINE
+    # geloescht (dann legt das Senden ihn nicht still neu an). Wie lzk_online_N bei eigenen
+    # Bausteinen - siehe _app_lzk_abrufen, lt_lzk_aenderungen.
+    lzk_app_stand: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -2499,6 +2603,10 @@ class Student:
     # HJ-Note je Halbjahr ({"2627_1": "2-"}). `hj_note` bleibt die des LAUFENDEN
     # Halbjahres (Kopffeld, Excel) und wird ueber hj_note_setzen() mitgefuehrt.
     hj_noten: Dict[str, str] = field(default_factory=dict)
+    # Mit OSKlar verknuepfte LZK von Bausteinen, die hier entfernt wurden (seit 2026-12-09):
+    # {"id", "datum", "ergebnis", "titel", "nummer"}. Das Synchronisieren bietet an, sie online
+    # zu loeschen; bis dahin fragt es nicht, wohin sie gehoeren. Siehe lzk_geloescht_merken.
+    lzk_geloescht: List[dict] = field(default_factory=list)
 
     def fb_besuch_eintragen(self, tag: date):
         if tag not in self.fb_besuche:
@@ -2534,6 +2642,7 @@ def baustein_als_dict(b: Baustein) -> dict:
             daten[f"lzk_{nr}"] = lzk
     # Nur, wenn fuer diesen Baustein eigens gewaehlt (sonst gilt die Vorlage).
     daten["lzk_anzahl"] = b.lzk_anzahl
+    daten["lzk_app_stand"] = _app_stand_sauber(getattr(b, "lzk_app_stand", None))   # nur App-Zeilen
     return _ohne_leere(daten)
 
 
@@ -2591,6 +2700,141 @@ def lzk_erledigt(b, nr: int) -> bool:
                 or _alte_note_in(getattr(b, f"lzk_bem_{nr}")))
 
 
+# ---------------------------------------------------------------------------
+# Loeschen beim Synchronisieren (Nutzerwunsch 2026-12-09): online Geloeschtes laesst sich hier
+# loeschen, hier Geloeschtes online - beides nur, was in der Vorschau angehakt ist. Vorausgewaehlt
+# ist es nur, wenn dabei nichts verloren geht, was es nur noch an EINER Stelle gibt (lzk_verlust,
+# talk_verlust bzw. ein Ergebnis online).
+# ---------------------------------------------------------------------------
+
+def _app_stand_sauber(wert) -> Dict[str, str]:
+    """Gemerkter Online-Termin einer App-Zeile je LZK-Platz ({"1": "JJJJ-MM-TT"}), geprueft."""
+    if not isinstance(wert, dict):
+        return {}
+    stand = {}
+    for k, v in wert.items():
+        tag = _to_date(v)
+        if str(k) in ("1", "2") and tag:
+            stand[str(k)] = tag.isoformat()
+    return dict(sorted(stand.items()))
+
+
+def _geloescht_sauber(wert) -> Optional[dict]:
+    """Eine gemerkte LZK eines entfernten Bausteins, geprueft - ohne gueltige ID keine."""
+    if not isinstance(wert, dict) or isinstance(wert.get("id"), bool):
+        return None
+    try:
+        lzk_id = int(wert.get("id"))
+    except (TypeError, ValueError):
+        return None
+    try:
+        nummer = int(wert.get("nummer") or 1)
+    except (TypeError, ValueError):
+        nummer = 1
+    erg = str(wert.get("ergebnis") or "")
+    return {"id": lzk_id, "datum": _iso(wert.get("datum")),
+            "ergebnis": erg if erg in LZK_ERGEBNIS_WERTE else "",
+            "titel": str(wert.get("titel") or ""), "nummer": nummer if nummer in LZK_NUMMERN else 1}
+
+
+def lzk_verlust(b, nr: int) -> List[str]:
+    """Was an diesem LZK-Platz NUR hier steht und beim Leeren verloren ginge."""
+    teile = []
+    if getattr(b, f"lzk_ergebnis_{nr}", ""):
+        teile.append("Ergebnis")
+    if (getattr(b, f"lzk_punkte_{nr}", "") or "").strip() or (getattr(b, f"lzk_note_{nr}", "") or "").strip():
+        teile.append("Punkte/Note")
+    if (getattr(b, f"lzk_bem_{nr}", "") or "").strip():
+        teile.append("Bemerkung")
+    return teile
+
+
+def lzk_platz_leeren(b, nr: int):
+    """Einen LZK-Platz ganz leeren: online geloescht und hier bestaetigt."""
+    setattr(b, f"lzk_datum_{nr}", None)
+    setattr(b, f"lzk_online_{nr}", None)
+    for f in ("note", "bem", "ergebnis", "punkte", "max"):
+        setattr(b, f"lzk_{f}_{nr}", "")
+    stand = getattr(b, "lzk_app_stand", None)
+    if isinstance(stand, dict):
+        stand.pop(str(nr), None)
+
+
+def talk_verlust(t) -> List[str]:
+    """Was an einem online verschwundenen Talk NUR noch hier steht: Bewertung und Bemerkung."""
+    teile = []
+    if (t.status or "ausstehend") != "ausstehend" or t.flammen or t.emoji:
+        teile.append("Bewertung")
+    if (t.bemerkung or "").strip():
+        teile.append("Bemerkung")
+    return teile
+
+
+def lzk_verknuepft_anzahl(b) -> int:
+    """Wie viele LZK dieses eigenen Bausteins mit OSKlar verknuepft sind (App-Zeilen: keine)."""
+    if _ist_app_zeile(b):
+        return 0
+    return sum(1 for l in lzk_links(b) if _lzk_online_sauber(l))
+
+
+def lzk_geloescht_merken(student, b) -> int:
+    """Ein eigener Baustein wird entfernt: seine mit OSKlar verknuepften LZK merken, damit das
+    Synchronisieren anbieten kann, sie online zu loeschen. Rueckgabe: wie viele."""
+    if _ist_app_zeile(b):
+        return 0
+    liste = student.lzk_geloescht
+    schon = {g.get("id") for g in liste}
+    n = 0
+    for nr in LZK_NUMMERN:
+        link = _lzk_online_sauber(getattr(b, f"lzk_online_{nr}", None))
+        if not link or link["id"] in schon:
+            continue
+        liste.append({"id": link["id"], "datum": link.get("datum"), "ergebnis": link.get("ergebnis") or "",
+                      "titel": (b.name or "").strip(), "nummer": nr})
+        schon.add(link["id"])
+        n += 1
+    return n
+
+
+def _geloescht_unveraendert(g: dict, e: Optional[dict]) -> bool:
+    return (e is not None and _to_date(e.get("datum")) == _to_date(g.get("datum"))
+            and lzk_ergebnis_von_server(e) == (g.get("ergebnis") or ""))
+
+
+def lzk_geloescht_bereinigen(student, konto: dict) -> List[str]:
+    """Vor dem Synchronisieren: gemerkte LZK entfernter Bausteine, die online schon fehlen,
+    vergessen - ebenso online inzwischen geaenderte, die dann wieder normal zugeordnet werden
+    (Rueckgabe: Hinweise dazu). Uebrig bleibt, was das Synchronisieren zum Loeschen anbietet."""
+    online = {e.get("id"): e for e in konto.get("lzk") or [] if e.get("id")}
+    hinweise, bleiben = [], []
+    for g in student.lzk_geloescht:
+        e = online.get(g.get("id"))
+        if e is None:
+            continue                                   # online schon weg
+        if not _geloescht_unveraendert(g, e):
+            hinweise.append(f"{g.get('titel') or 'LZK'} (LZK {g.get('nummer')}): Baustein hier entfernt, "
+                            f"online inzwischen geändert – nicht gelöscht, wird wieder zugeordnet")
+            continue
+        bleiben.append(g)
+    student.lzk_geloescht[:] = bleiben
+    return hinweise
+
+
+def lzk_nach_online_loeschen(u: dict):
+    """Nach dem Loeschen online (Eintrag aus dem Senden-Plan, "loeschen": "online"): die
+    Verknuepfung bzw. den gemerkten Stand loesen, eine gemerkte LZK vergessen."""
+    st, b, nr = u.get("student"), u.get("baustein"), u.get("nummer")
+    if st is not None and u.get("geloescht") is not None:
+        st.lzk_geloescht[:] = [g for g in st.lzk_geloescht if g.get("id") != u.get("id")]
+    if b is not None:
+        if _ist_app_zeile(b):
+            stand = getattr(b, "lzk_app_stand", None)
+            if isinstance(stand, dict):
+                stand.pop(str(nr), None)
+        else:
+            setattr(b, f"lzk_online_{nr}", None)
+
+
 def bausteinarbeit_in_bemerkung(b) -> bool:
     """Das Feld "Bausteinarbeit" gibt es im Formular nicht mehr (Nutzerwunsch
     2026-10-04): sein Text haengt verlustfrei als eigene Zeile "Bausteinarbeit: ..."
@@ -2629,6 +2873,7 @@ def baustein_aus_dict(d: dict) -> Baustein:
         setattr(b, f"lzk_punkte_{nr}", str(lzk.get("punkte") if lzk.get("punkte") is not None else ""))
         setattr(b, f"lzk_max_{nr}", str(lzk.get("max_punkte") if lzk.get("max_punkte") is not None else ""))
     b.lzk_anzahl = _lzk_anzahl_lesen(d.get("lzk_anzahl"))
+    b.lzk_app_stand = _app_stand_sauber(d.get("lzk_app_stand"))
     bausteinarbeit_in_bemerkung(b)
     return b
 
@@ -2658,6 +2903,7 @@ def student_als_dict(s: "Student") -> dict:
         "fb_besuche": [d.isoformat() for d in s.fb_besuche],
         "bausteine": [baustein_als_dict(b) for b in s.bausteine],
         "mathe_talks": [talk_als_dict(t) for t in s.talks],
+        "lzk_geloescht": [g for g in (_geloescht_sauber(x) for x in getattr(s, "lzk_geloescht", None) or []) if g],
     })
 
 
@@ -2682,6 +2928,7 @@ def student_aus_dict(d: dict) -> "Student":
     s.fb_besuche = besuche
     s.letzter_besuch_fb = besuche[-1] if besuche else None
     s.talks = [talk_aus_dict(t) for t in d.get("mathe_talks") or [] if isinstance(t, dict)]
+    s.lzk_geloescht = [g for g in (_geloescht_sauber(x) for x in d.get("lzk_geloescht") or []) if g]
     noten = d.get("hj_noten") if isinstance(d.get("hj_noten"), dict) else {}
     s.hj_noten = {str(k): str(v).strip() for k, v in noten.items() if str(v or "").strip()}
     hj_noten_angleichen(s, alte_note="hj_noten" not in d)

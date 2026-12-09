@@ -219,6 +219,28 @@ Namen ändern sich.
   Steht eine LZK schon im Baustein eines anderen Halbjahres und sind dort noch
   Spuren einer früheren LZK (Note), bietet die Vorschau an, sie in einen eigenen
   Baustein ihres Halbjahres **umzuziehen**.
+- **Löschen** (seit 2026-12-09) – in beide Richtungen, aber nur, was du in der
+  Vorschau anhakst:
+  - **🗑 Online gelöscht – hier auch löschen**: ein Talk, der online nicht mehr da
+    ist (Termin gelöscht, Person ausgetragen, ausgefallen), und eine LZK, die online
+    gelöscht wurde (an einem eigenen Baustein oder in einer Lerntheken-Zeile). Bei
+    der LZK wird der LZK-Platz geleert; der Baustein bleibt.
+  - **⬆ … → online löschen**: eine LZK, deren Termin du hier geleert hast, und die
+    LZK eines Bausteins, den du hier entfernt hast (das Entfernen sagt dazu, dass
+    sie mit OSKlar verknüpft ist). Online gelöscht ist nicht zurückholbar.
+  - **Vorausgewählt** ist eine Zeile nur, wenn dabei nichts verloren geht. Steht
+    hier noch etwas, das es nur hier gibt (Ergebnis, Punkte/Note, Bemerkung,
+    Talk-Bewertung), oder ist die LZK online schon bewertet, sagt die Zeile das
+    und ist nicht angehakt. Nicht Angehaktes fragt das nächste Synchronisieren
+    wieder.
+  - Hat sich online inzwischen etwas geändert (verschoben, bewertet), wird nichts
+    gelöscht: Es steht als Hinweis da, die LZK eines entfernten Bausteins wird
+    dann wieder normal zugeordnet.
+  - **Lerntheken-Zeilen** merken sich dafür den zuletzt online gesehenen Termin.
+    Ein hier geänderter oder geleerter Termin wird beim Abruf nicht mehr vom
+    Online-Stand überschrieben, und eine online gelöschte Lerntheken-LZK legt das
+    automatische Senden nicht mehr neu an (bis 2026-12-09 tat es das). Das wirkt
+    ab dem ersten Abruf mit dieser Version.
 - **Einzelne Schritte → Ergebnisse abrufen…**: holt Talks, Fachbüro, Flammen,
   Stationen und LZK in die Bausteinlisten -- je Halbjahr eine Zeile pro
   bearbeiteter Lerntheke und eine für Talks/Fachbüro. Freie Mathe-LZK, die mit
@@ -413,7 +435,8 @@ Hochgeladen wird nur, was hier seit dem letzten Abruf geändert wurde, und nie
 „noch nicht bewertet" oder ein leeres Thema. Beim Abruf gilt umgekehrt: Was hier
 geändert und noch nicht hochgeladen ist, bleibt stehen. Haben sich beide Seiten
 verschieden geändert, bleibt der Stand hier und der Bericht nennt den Talk. Ein
-Talk, der online verschwunden ist, wird grau markiert, aber nicht gelöscht.
+Talk, der online verschwunden ist, wird grau markiert; löschen lässt er sich
+beim Synchronisieren (Gruppe „🗑 Online gelöscht“).
 
 **Andere Formate** (seit 2026-12-03): Hat die Lernbegleitung online statt „Talk“ ein
 anderes Format angelegt (z.B. „Checkout“), steht es hier mit seiner Bezeichnung

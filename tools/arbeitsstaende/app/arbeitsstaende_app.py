@@ -20,6 +20,8 @@ from arbeitsstaende_data import (
     halbjahr_fuer_datum, halbjahr_optionen, lt_zeilen_aktualisieren, ist_json_pfad,
     lt_lzk_aenderungen, lt_lzk_ergebnis_unterschiede, lzk_ergebnis_zum_server,
     lt_freie_lzk_abgleich, lt_freie_lzk_senden, lt_freie_lzk_uebernehmen, lzk_verknuepfung,
+    lzk_platz_leeren, talk_verlust, lzk_verknuepft_anzahl, lzk_geloescht_merken,
+    lzk_geloescht_bereinigen, lzk_nach_online_loeschen, lzk_app_gesendet,
     FREIE_LZK_FACH,
     LZK_ERGEBNIS_TEXT, LZK_ERGEBNIS_SYMBOL,
     MatheTalk, TALK_ROLLEN_TEXT, TALK_STATUS_WERTE, TALK_STATUS_TEXT, TALK_EMOJIS, talk_ergebnis,
@@ -240,6 +242,8 @@ class BausteinDialog(tk.Toplevel):
         # LZK online. Ginge sie beim Bearbeiten verloren, erkennte das Senden
         # nicht mehr, auf welcher Seite ein Termin geaendert wurde.
         self._verknuepfung = tuple(getattr(b, f"lzk_online_{nr}") for nr in LZK_NUMMERN)
+        # Ebenso der zuletzt online gesehene Termin einer App-Zeile (seit 2026-12-09).
+        self._app_stand = dict(getattr(b, "lzk_app_stand", None) or {})
         # "Bausteinarbeit" steht nicht mehr im Formular (Nutzerwunsch 2026-10-04): ihr
         # Text haengt an der Bemerkung (wie beim Laden, bausteinarbeit_in_bemerkung).
         # App-Zeilen behalten das Feld - ihre Bemerkung schreibt jeder Abruf neu.
@@ -639,6 +643,7 @@ class BausteinDialog(tk.Toplevel):
                 raise ValueError("Das Ende der Bearbeitung liegt vor ihrem Beginn.")
             for nr, link in zip(LZK_NUMMERN, self._verknuepfung):
                 werte[f"lzk_online_{nr}"] = link
+            werte["lzk_app_stand"] = dict(self.__dict__.get("_app_stand") or {})
             # Steht nicht im Formular: bei eigenen Bausteinen in der Bemerkung aufgegangen,
             # bei App-Zeilen unveraendert (siehe __init__).
             werte["bausteinarbeit"] = self.__dict__.get("_bausteinarbeit", "")
@@ -1157,10 +1162,12 @@ class SyncDialog(tk.Toplevel):
 
     `posten` sind dicts {"gruppe", "person", "text", "an"}; `hinweise` sind nur zum
     Lesen. `result` ist danach die Menge der gewaehlten Indizes (oder None bei Abbruch).
+    Geloescht wird nur Angehaktes (seit 2026-12-09: "🗑 Online gelöscht" und "online löschen").
     LZK aus OSKlar ohne Baustein fragt vorher LzkZuordnenDialog einzeln ab.
     """
 
-    GRUPPEN = (("herein", "⬇ Kommt in diese Liste"), ("raus", "⬆ Geht zum Server"))
+    GRUPPEN = (("herein", "⬇ Kommt in diese Liste"), ("weg", "🗑 Online gelöscht – hier auch löschen"),
+               ("raus", "⬆ Geht zum Server"))
 
     def __init__(self, parent, posten: list, hinweise: list, klasse: str, abruf_text: str):
         super().__init__(parent)
@@ -1215,7 +1222,8 @@ class SyncDialog(tk.Toplevel):
         self.baum.bind("<Button-1>", self._klick)
         self.baum.bind("<space>", lambda e: self._umschalten(self.baum.focus()))
 
-        ttk.Label(self, text="Ein Klick auf ☑/☐ wählt an oder ab. Nichts wird gelöscht.",
+        ttk.Label(self, text="Ein Klick auf ☑/☐ wählt an oder ab. Gelöscht wird nur, was angehakt ist – "
+                             "vorausgewählt nur, wenn dabei nichts verloren geht.",
                   foreground="#555", wraplength=860, justify="left").pack(anchor="w", padx=10)
         btns = ttk.Frame(self)
         btns.pack(pady=10)
@@ -3008,7 +3016,8 @@ class App(tk.Tk):
             text += (f"\n{warten} hier geänderte Bewertung(en) warten aufs Hochladen "
                      "(„⟳ Synchronisieren“ bietet sie an).")
         for titel, liste in (("Hier und online verschieden geändert -- hier bleibt", konflikte),
-                             ("Online nicht mehr vorhanden -- hier markiert, nicht gelöscht", fehlen),
+                             ("Online nicht mehr vorhanden -- hier markiert; löschen über „⟳ Synchronisieren“",
+                              fehlen),
                              ("Von online übernommen", uebernommen)):
             if liste:
                 text += f"\n\n{titel} ({len(liste)}):\n" + "\n".join(liste[:15])
@@ -4070,6 +4079,15 @@ class App(tk.Tk):
         je_konto = {(k.get("username") or "").lower(): k
                     for k in konten if k.get("aktiv", True)}
         lokal = False
+        # LZK hier entfernter Bausteine: was online schon fehlt oder inzwischen geaendert wurde,
+        # vergessen - Letzteres wird dann wieder normal zugeordnet (seit 2026-12-09).
+        vorab_hinweise = []
+        for st in self.az.students:
+            konto = je_konto.get(st.alias.strip().lower()) if st.alias.strip() else None
+            if konto and st.lzk_geloescht:
+                vorher = len(st.lzk_geloescht)
+                vorab_hinweise += [(st.voller_name, h) for h in lzk_geloescht_bereinigen(st, konto)]
+                lokal = lokal or len(st.lzk_geloescht) != vorher
         # Verknuepfungen, die nur hier entstehen (derselbe Termin hier und online),
         # sofort setzen - sonst stuende dieselbe LZK gleich noch einmal zur Auswahl.
         vorab, _, _ = self._lzk_frei_plan(konten, titel)
@@ -4095,7 +4113,7 @@ class App(tk.Tk):
         noch_offen = sum(1 for _, z in fragen if z["eintrag"].get("id") not in jetzt_verknuepft
                          and (ziele.get(z["schluessel"]) or {}).get("name") != LZK_ZIEL_NIE)
 
-        posten, hinweise = [], []
+        posten, hinweise = [], list(vorab_hinweise)
         for st in self.az.students:
             konto = je_konto.get(st.alias.strip().lower()) if st.alias.strip() else None
             if not konto:
@@ -4126,7 +4144,37 @@ class App(tk.Tk):
                            "text": f"{a['titel']} (LZK {a['nummer']}), {wie}: "
                                    f"{fmt_datum(a.get('alt')) or '—'} → {fmt_datum(a.get('neu'))}"})
         for u in uebersprungen + frei_uebersprungen:
-            hinweise.append((u["person"], f"{u['titel']} ({u['typ']}): {u['grund']}"))
+            # Geloeschtes (Nutzerwunsch 2026-12-09): als Posten mit Haken statt als Hinweis.
+            # Vorausgewaehlt nur, wenn dabei nichts verloren geht.
+            if u.get("loeschen") == "hier":
+                verlust = u.get("verlust") or []
+                posten.append({"gruppe": "weg", "art": "lzk_weg", "u": u, "person": u["person"],
+                               "an": not verlust,
+                               "text": f"{u['titel']} (LZK {u['nummer']}) am {fmt_datum(u['datum'])}: online gelöscht"
+                                       + (f" – hier steht noch: {', '.join(verlust)} (geht mit verloren)"
+                                          if verlust else "")})
+            elif u.get("loeschen") == "online":
+                erg = u.get("online_erg") or ""
+                wo = "Baustein hier entfernt" if u.get("geloescht") is not None else "hier gelöscht"
+                posten.append({"gruppe": "raus", "art": "lzk_loeschen", "u": u, "person": u["person"],
+                               "an": not erg,
+                               "text": f"{u['titel']} (LZK {u['nummer']}) am {fmt_datum(u['datum'])}: {wo} → online löschen"
+                                       + (f" – online bewertet ({LZK_ERGEBNIS_TEXT.get(erg, erg)}), geht verloren"
+                                          if erg else "")})
+            else:
+                hinweise.append((u["person"], f"{u['titel']} ({u['typ']}): {u['grund']}"))
+        # 3b) Online verschwundene Talks (Termin geloescht, Person ausgetragen, ausgefallen)
+        for st in self.az.students:
+            for t in st.talks:
+                if not t.online_fehlt:
+                    continue
+                verlust = talk_verlust(t)
+                posten.append({"gruppe": "weg", "art": "talk_weg", "st": st, "t": t, "person": st.voller_name,
+                               "an": not verlust,
+                               "text": f"{fmt_datum(t.datum)} {talk_titel(t)} ({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)}): "
+                                       f"online nicht mehr da"
+                                       + (f" – hier steht noch: {', '.join(verlust)} (geht mit verloren)"
+                                          if verlust else "")})
         # 4) Talk-Bewertungen
         for st in self.az.students:
             for t, was, hier, online in lt_talks_hochladen_liste(st):
@@ -4153,6 +4201,20 @@ class App(tk.Tk):
                 beruehrt.add((id(p["t"]["baustein"]), p["t"]["nummer"]))
                 erledigt.append(f"⬇ {p['person']} · {lzk_umziehen(p['st'], p['t'])}")
                 lokal = True
+        # weg: online Geloeschtes hier loeschen (nur Angehaktes)
+        for p in gewaehlt:
+            if p["art"] == "lzk_weg":
+                u = p["u"]
+                lzk_platz_leeren(u["baustein"], u["nummer"])
+                erledigt.append(f"🗑 {p['person']} · {u['titel']} (LZK {u['nummer']}) am "
+                                f"{fmt_datum(u['datum'])}: hier gelöscht")
+                lokal = True
+            elif p["art"] == "talk_weg":
+                t, st_ = p["t"], p["st"]
+                if any(x is t for x in st_.talks):
+                    st_.talks[:] = [x for x in st_.talks if x is not t]
+                    erledigt.append(f"🗑 {p['person']} · {fmt_datum(t.datum)} {talk_titel(t)}: hier gelöscht")
+                    lokal = True
         # raus: LZK -- einzeln, damit der Bericht genau sagt, was durchging. Was gerade
         # zugeordnet wurde, geht nicht mehr den alten Weg (sonst kaeme ein alter Termin mit).
         zugeordnet = verknuepfte_lzk_ids(self.az.students)
@@ -4173,6 +4235,23 @@ class App(tk.Tk):
             lokal = lokal or l
             if g:
                 erledigt.append(f"⬆ {a['person']} · {a['titel']} (LZK {a['nummer']}): {fmt_datum(a.get('neu'))}")
+        # raus: hier Geloeschtes online loeschen (nur Angehaktes, nicht rueckholbar)
+        for p in gewaehlt:
+            if p["art"] != "lzk_loeschen":
+                continue
+            u = p["u"]
+            try:
+                client.lzk_loeschen(u["id"])
+            except Exception as e:
+                fehler.append(f"{p['person']} · {u['titel']} (LZK {u['nummer']}): {e}")
+                continue
+            lzk_nach_online_loeschen(u)
+            for konto in self._lt_konten or []:
+                if konto.get("lzk"):
+                    konto["lzk"] = [e for e in konto["lzk"] if e.get("id") != u["id"]]
+            lokal = True
+            erledigt.append(f"⬆ {p['person']} · {u['titel']} (LZK {u['nummer']}) am "
+                            f"{fmt_datum(u['datum'])}: online gelöscht")
         # raus: Talks
         for p in gewaehlt:
             if p["art"] != "talk":
@@ -4263,6 +4342,7 @@ class App(tk.Tk):
                 fehler.append(f"{a['person']} · {a['titel']} ({a['typ']}): {e}")
                 continue
             gesendet += 1
+            lzk_app_gesendet(a)
             for konto in self._lt_konten or []:
                 if konto.get("id") != a["user_id"]:
                     continue
@@ -4633,9 +4713,17 @@ class App(tk.Tk):
         if not auswahl:
             return
         idx = int(auswahl[0])
-        name = self.aktueller_schueler.bausteine[idx].name
-        if not messagebox.askyesno("Wirklich entfernen?", f"Baustein „{name}“ entfernen?"):
+        b = self.aktueller_schueler.bausteine[idx]
+        frage = f"Baustein „{b.name}“ entfernen?"
+        n = lzk_verknuepft_anzahl(b)
+        if n:
+            # Seit 2026-12-09: beim Synchronisieren laesst sich die LZK online mitloeschen.
+            frage += ("\n\n" + ("Seine LZK ist" if n == 1 else f"{n} seiner LZK sind")
+                      + " mit OSKlar verknüpft. Beim nächsten „⟳ Synchronisieren“ kannst du "
+                      "sie dort mitlöschen (mit Haken).")
+        if not messagebox.askyesno("Wirklich entfernen?", frage):
             return
+        lzk_geloescht_merken(self.aktueller_schueler, b)
         del self.aktueller_schueler.bausteine[idx]
         self._markiere_ungespeichert()
         self._detail_anzeigen()

@@ -116,6 +116,11 @@ class AppClient:
         with self.opener.open(req, timeout=30) as antwort:
             return json.loads(antwort.read().decode("utf-8"))
 
+    def _delete(self, pfad: str) -> dict:
+        req = request.Request(self.base + pfad, method="DELETE")
+        with self.opener.open(req, timeout=30) as antwort:
+            return json.loads(antwort.read().decode("utf-8") or "{}")
+
     def _get(self, pfad: str) -> dict:
         req = request.Request(self.base + pfad, method="GET")
         with self.opener.open(req, timeout=60) as antwort:
@@ -195,6 +200,17 @@ class AppClient:
             except Exception:
                 grund = ""
             raise ValueError(grund or f"LZK ändern fehlgeschlagen (HTTP {e.code}).")
+
+    def lzk_loeschen(self, lzk_id) -> bool:
+        """Loescht eine LZK online - nicht rueckholbar. Nur fuer das, was beim Synchronisieren
+        angehakt wurde (Nutzerwunsch 2026-12-09). True = geloescht, False = war schon weg."""
+        try:
+            self._delete(f"/api/admin/lzk/{int(lzk_id)}")
+            return True
+        except error.HTTPError as e:
+            if e.code == 404:
+                return False
+            raise ValueError(self._fehlertext(e, "LZK löschen fehlgeschlagen"))
 
     def fach_id(self, key: str) -> int:
         """ID eines Fachs (z.B. "mathe") -- eine neue freie LZK braucht sie."""
