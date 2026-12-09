@@ -41,9 +41,10 @@ pruefe('Q2 13 % (1/8) und 13 % (2/15) stehen auf demselben Platz',
 
 // --- HTML ------------------------------------------------------------------
 const leute = Array.from({ length: 30 }, (_, i) => r('p' + i, 30 - i, 30));
-leute[16].username = 'ich';
+// Die eigene Zeile kommt seit 2026-12-09 mit `ich: true` (Schueler:innen bekommen keine Namen mehr).
+leute[16].ich = true;
 const h = api.ranglisteHtml(leute, { wert: s => s.pokale + '', balken: s => s.pokale, schluessel: s => s.pokale,
-  ichName: 'ich', farbe: () => '#000' });
+  farbe: () => '#000' });
 pruefe('H1 15 Zeilen, eine "⋯"-Luecke, am Ende "… und 11 weitere"',
   (h.match(/class="lb-row"/g) || []).length + (h.match(/lb-row lb-me"/g) || []).length === 15
   && (h.match(/lb-luecke/g) || []).length === 1 && h.includes('… und 11 weitere'), h.slice(-400));
@@ -51,8 +52,12 @@ pruefe('H2 die eigene Zeile ist markiert und heisst "Du", andere bleiben ohne Na
   h.includes('lb-row lb-me') && h.includes('<strong>Du</strong>') && !h.includes('p3'), '');
 pruefe('H3 der eigene Platz stimmt (17.)', /lb-me">\s*<span class="lb-rank">17\.<\/span>/.test(h), h);
 const kurz = api.ranglisteHtml(leute.slice(0, 8), { wert: () => '', balken: () => 0, schluessel: s => s.pokale,
-  ichName: 'niemand', farbe: () => '#000' });
-pruefe('H4 kurze Liste: keine Luecke, kein Rest-Hinweis', !kurz.includes('lb-luecke') && !kurz.includes('weitere'));
+  farbe: () => '#000' });
+pruefe('H4 kurze Liste: keine Luecke, kein Rest-Hinweis, niemand ist "Du"', !kurz.includes('lb-luecke') && !kurz.includes('weitere')
+  && !kurz.includes('lb-row lb-me'));
+const ohneMarke = api.ranglisteHtml(leute.map(s => ({ pokale: s.pokale, ownMax: s.ownMax, ich: s.ich ? 'ja' : undefined })),
+  { wert: () => '', balken: () => 0, schluessel: s => s.pokale, farbe: () => '#000' });
+pruefe('H5 nur `ich: true` markiert die eigene Zeile', !ohneMarke.includes('lb-row lb-me') && !ohneMarke.includes('<strong>Du</strong>'));
 
 // --- Halbjahr (2026-10-05) ---------------------------------------------------
 pruefe('J1 Halbjahr lesbar', api.hjText('2627_1') === '1. Halbjahr 2026/27' && api.hjText('2627_2') === '2. Halbjahr 2026/27');

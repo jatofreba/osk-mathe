@@ -170,7 +170,8 @@ pruefe('W2 Halbjahr: der Mit-Vortrag zaehlt als gehalten, nicht als zugehoert',
   && gilHj.talkDetails[0].role === 'gehalten' && gilHj.talkDetails[0].mit === 'dan', gilHj);
 pruefe('W3 bei der buchenden Person steht, mit wem', danHj.talksPresented === 1 && danHj.talkDetails[0].mit === 'gil', danHj);
 // Die Rangliste zaehlt seit 2026-10-05 ein Halbjahr - hier das der Termine oben.
-const rang = (await srv.rufe('get', '/api/leaderboard', { session: S(P.ada), query: { halbjahr: '2627_1' } })).body;
+// Namen stehen seit 2026-12-09 nur in der Liste der Lernbegleitung.
+const rang = (await srv.rufe('get', '/api/leaderboard', { session: A, query: { halbjahr: '2627_1' } })).body;
 const zeile = (rang.rows || rang).find(z => z.username === 'gil');
 pruefe('W4 Rangliste: die Flammen aus dem Mit-Vortrag zaehlen', zeile && zeile.pokale >= 3, zeile);
 m = await mine(P.gil);

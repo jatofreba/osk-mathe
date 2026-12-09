@@ -2177,11 +2177,33 @@ app.get('/api/leaderboard', requireLogin, async (req, res) => {
       pokale += fb;
       teile.fabue = { earned: fb, max: 0 };
       if (u.id === req.session.userId) ich = { pokale, ownMax, teile };
-      return { username: u.username, pokale, ownMax };
+      return { userId: u.id, username: u.username, pokale, ownMax, teile };
     });
 
     rows.sort((a, b) => b.pokale - a.pokale || a.username.localeCompare(b.username));
-    res.json({ rows, globalMax, halbjahr: hj, ich });
+    // Datenschutz (2026-12-09): Schueler:innen bekommen die Liste OHNE Namen, Ids und
+    // Aufschluesselung. Die Startseite zeigte die Namen nie, in der Antwort standen sie aber - im
+    // Browser fuer alle nachzulesen. Die eigene Zeile traegt `ich: true` (daran erkennt die Seite "Du").
+    if (req.session.role !== 'admin') {
+      return res.json({ rows: rows.map(r => (r.userId === req.session.userId
+        ? { pokale: r.pokale, ownMax: r.ownMax, ich: true } : { pokale: r.pokale, ownMax: r.ownMax })),
+        globalMax, halbjahr: hj, ich });
+    }
+    // Lernbegleitungen (Flammen-Rangliste unter "Uebersichten", Personen-Fenster): Namen, Id und
+    // Aufschluesselung jeder Zeile, dazu die Halbjahre zur Auswahl - das laufende und jedes, in dem
+    // im Tandem etwas zaehlen kann (Talk-Termine, LZK mit Datum, Fachbuero-Flammen).
+    const imTandem = new Set(usersRes.rows.map(u => u.id));
+    const hjGueltig = h => /^\d{4}_[12]$/.test(h);
+    const halbjahre = new Set([hj, halbjahrForDate(new Date())]);
+    tsHalbjahrRes.rows.forEach(r => {
+      const h = String(r.halbjahr || '').trim();
+      if (r.klasse === req.session.klasse && hjGueltig(h)) halbjahre.add(h);
+    });
+    lzkRes.rows.forEach(r => { if (r.datum && imTandem.has(r.user_id)) halbjahre.add(halbjahrForDate(r.datum)); });
+    fbFlammenRes.rows.forEach(r => {
+      if (imTandem.has(r.user_id)) halbjahre.add((r.halbjahr && String(r.halbjahr).trim()) || halbjahrForDate(r.datum));
+    });
+    res.json({ rows, globalMax, halbjahr: hj, ich, halbjahre: [...halbjahre].filter(hjGueltig).sort().reverse() });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 

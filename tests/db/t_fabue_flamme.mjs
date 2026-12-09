@@ -80,7 +80,7 @@ await pres(FBms, { status: 'erledigt', pokale: 1 });
 pruefe('S7 bevorstehendes Fachbuero: keine Flamme in der Uebersicht', (await hjVon('dan')).pokaleInput === 0 && (await hjVon('dan')).inputUpcoming === 1);
 
 const lb = (await srv.rufe('get', '/api/leaderboard', { session: S('bo') })).body;
-const zeileBo = b => b.rows.find(x => x.username === 'bo');
+const zeileBo = b => b.rows.find(x => x.ich === true);   // bos eigene Zeile (ohne Namen, seit 2026-12-09)
 pruefe('S8 Rangliste: bos Flamme zaehlt als Bonus (Flammen +1, Erreichbares gleich)',
   zeileBo(lb).pokale === zeileBo(lbVorher).pokale + 1 && zeileBo(lb).ownMax === zeileBo(lbVorher).ownMax
   && lb.ich.teile.fabue.earned === 1 && lb.ich.teile.fabue.max === 0, [zeileBo(lbVorher), zeileBo(lb), lb.ich.teile]);

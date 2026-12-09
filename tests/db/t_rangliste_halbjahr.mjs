@@ -1,7 +1,9 @@
 // Rangliste (Nutzerwunsch 2026-10-05, praezisiert 2026-10-06): Lerntheken zaehlen ABSOLUT
 // (egal, wann erledigt), LZK (nach Datum) und Talks nur im Halbjahr - und nur das eigene
-// Tandem. "ich" liefert die eigene Aufschluesselung fuer "Meine Flammen". Laeuft gegen die
-// ECHTE server.js (ganz geladen, pglite) und die echten Lerntheken-Dateien.
+// Tandem. "ich" liefert die eigene Aufschluesselung fuer "Meine Flammen". Seit 2026-12-09 ohne
+// Namen fuer Schueler:innen (Datenschutz); Lernbegleitungen bekommen Namen, Teile und Halbjahre
+// (Flammen-Rangliste). Laeuft gegen die ECHTE server.js (ganz geladen, pglite) und die echten
+// Lerntheken-Dateien.
 import { PGlite } from '@electric-sql/pglite';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -83,6 +85,14 @@ const slot = async (halbjahr, datum) => (await eins(`INSERT INTO talking_slots
 await db.query(`INSERT INTO talking_sessions (slot_id, presenter_id, thema, presented_status, pokale) VALUES
   ($1,$3,'Kreise','erledigt',3), ($2,$3,'Prozente','erledigt',2)`,
   [await slot('2627_1', '2026-09-15'), await slot('2526_2', '2026-04-20'), P.ana]);
+// Fremdes Tandem: ein Talk-Termin und eine LZK in Halbjahren, die M3M4 nicht kennt.
+await db.query(`INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema)
+  VALUES ('M1M2','2024-09-20','09:00','R1','2425_1',$1,'talk',45,$2,'')`, [LB, F.mathe]);
+await db.query(`INSERT INTO lzk (user_id, lerntheke, typ, datum, status, pokale, subject_id, thema) VALUES ($1,NULL,'LZK','2024-03-01','bestanden',1,$2,'Alt')`,
+  [P.fremd, F.mathe]);
+const fbFremd = (await eins(`INSERT INTO talking_slots (klasse, datum, uhrzeit, ort, halbjahr, admin_id, typ, dauer, subject_id, thema)
+  VALUES ('M1M2','2023-10-10','09:00','R1','',$1,'input',45,$2,'') RETURNING id`, [LB, F.mathe])).id;
+await db.query(`INSERT INTO talking_sessions (slot_id, presenter_id, thema, presented_status, pokale) VALUES ($1,$2,'FB','erledigt',1)`, [fbFremd, P.fremd]);
 for (const hj of ['2627_1', '2526_2'])
   await db.query(`INSERT INTO subject_halbjahr_targets (subject_id, halbjahr, pflicht_praesentieren, pflicht_zuhoeren)
                   VALUES ($1,$2,1,2)`, [F.mathe, hj]);
@@ -90,7 +100,8 @@ const TALK_SOLL = 4 * 1 + 2 * 2;   // 1 Vortrag bis 4 Flammen (seit 2026-10-14),
 
 // ── L) Lerntheken: absolut, egal wann erledigt ─────────────────────────────────
 let b = await rang(S(P.ana));
-const teil = name => b.rows && zeile(b, name);
+const bA = await rang(A);   // dieselbe Liste fuer die Lernbegleitung - mit Namen
+const teil = name => zeile(bA, name);
 pruefe('L0 die Antwort nennt das Halbjahr', b.halbjahr === '2627_1', b.halbjahr);
 const ich = b.ich;
 pruefe('L1 in diesem Halbjahr erledigt: die vollen 3 Flammen der Gruppe',
@@ -128,7 +139,11 @@ const summe = k => ich.teile.lerntheken[k] + ich.teile.lzk[k] + Object.values(ic
 pruefe('I1 die Teile ergeben die Summe', summe('earned') === ich.pokale && summe('max') === ich.ownMax, ich);
 pruefe('I2 und die Summe steht so in der Rangliste',
   teil('ana').pokale === ich.pokale && teil('ana').ownMax === ich.ownMax && ich.pokale === 3 + 2 + 3, teil('ana'));
-pruefe('I3 die Rangliste verraet keine Aufschluesselung anderer', !('teile' in teil('ben')) && !('teile' in teil('ana')), b.rows);
+pruefe('I3 Schueler:innen: Liste ohne Namen, Ids und Aufschluesselung - nur die eigene Zeile ist markiert',
+  b.rows.length === 4 && b.rows.every(z => !('username' in z) && !('userId' in z) && !('teile' in z))
+  && b.rows.filter(z => z.ich === true).length === 1 && b.rows.find(z => z.ich).pokale === ich.pokale
+  && b.rows[0].ich === true && !('halbjahre' in b)
+  && !['ben', 'cem', 'dia', 'lb_rang'].some(n => JSON.stringify(b).includes(n)), b);
 for (const n of ['ben', 'cem', 'dia']) {
   const e = await ichVon(n);
   const sum = k => e.teile.lerntheken[k] + e.teile.lzk[k] + Object.values(e.teile.talks).reduce((s, t) => s + t[k], 0);
@@ -137,14 +152,30 @@ for (const n of ['ben', 'cem', 'dia']) {
 }
 const adm = await rang(A);
 pruefe('I4 Lernbegleitung: kein "ich", aber die Liste des Tandems', adm.ich === null && adm.rows.length === 4, adm);
+pruefe('I5 ... mit Namen, Id und Aufschluesselung jeder Zeile (die Teile ergeben die Summe)',
+  adm.rows.every(z => z.userId === P[z.username] && z.teile && !('ich' in z)
+    && z.teile.lerntheken.earned + z.teile.lzk.earned + Object.values(z.teile.talks).reduce((s, t) => s + t.earned, 0) + z.teile.fabue.earned === z.pokale
+    && z.teile.lerntheken.max + z.teile.lzk.max + Object.values(z.teile.talks).reduce((s, t) => s + t.max, 0) === z.ownMax)
+  && JSON.stringify(zeile(adm, 'ana').teile) === JSON.stringify(ich.teile), adm.rows);
+const jetztHj = (() => { const d = new Date(), m = d.getMonth() + 1, y = d.getFullYear();
+  const s = m >= 8 ? y : y - 1; return String(s).slice(-2) + String(s + 1).slice(-2) + '_' + (m >= 8 || m === 1 ? 1 : 2); })();
+pruefe('I6 ... und die Halbjahre des Tandems, neueste zuerst (nichts aus dem fremden)',
+  JSON.stringify(adm.halbjahre) === JSON.stringify([...new Set([jetztHj, '2627_1', '2526_2'])].sort().reverse()), adm.halbjahre);
+const admFremd = await rang({ userId: LB, role: 'admin', klasse: 'M1M2' }, '2223_2');
+pruefe('I8 anderes Tandem: seine Halbjahre (Talk 2425_1, LZK 2324_2, FaBue 2324_1) + laufendes + gewaehltes, sortiert',
+  JSON.stringify(admFremd.halbjahre) === JSON.stringify([...new Set([jetztHj, '2425_1', '2324_2', '2324_1', '2223_2'])].sort().reverse())
+  && admFremd.rows.map(z => z.username).join() === 'fremd', admFremd);
+const admAlt = await rang(A, '2324_1');
+pruefe('I7 ein gewaehltes Halbjahr ohne Daten steht trotzdem in der Auswahl', admAlt.halbjahr === '2324_1'
+  && admAlt.halbjahre.includes('2324_1') && admAlt.halbjahre.includes('2627_1'), admAlt.halbjahre);
 
 // ── D) nur das eigene Tandem ───────────────────────────────────────────────────
 pruefe('D1 Rangliste von M3M4: nur die vier aus M3M4 - kein fremdes Tandem, keine Lernbegleitung',
-  b.rows.map(z => z.username).sort().join(',') === 'ana,ben,cem,dia', b.rows);
+  bA.rows.map(z => z.username).sort().join(',') === 'ana,ben,cem,dia', bA.rows);
 const fremd = await rang(S(P.fremd, 'M1M2'));
-pruefe('D2 im anderen Tandem steht nur, wer dort ist', fremd.rows.length === 1 && fremd.rows[0].username === 'fremd'
+pruefe('D2 im anderen Tandem steht nur, wer dort ist', fremd.rows.length === 1 && fremd.rows[0].ich === true
   && fremd.ich && fremd.ich.teile.lerntheken.earned === 3, fremd);
-pruefe('D3 sortiert nach Flammen', b.rows.map(z => z.username + ':' + z.pokale).join(' ') === 'ana:8 ben:3 cem:3 dia:1', b.rows);
+pruefe('D3 sortiert nach Flammen', bA.rows.map(z => z.username + ':' + z.pokale).join(' ') === 'ana:8 ben:3 cem:3 dia:1', bA.rows);
 
 // ── H) anderes Halbjahr ────────────────────────────────────────────────────────
 b = await rang(S(P.ana), '2526_2');
@@ -153,8 +184,9 @@ pruefe('H1 letztes Halbjahr: die Lerntheken zaehlen absolut wie immer',
 pruefe('H2 ... LZK und Talks dagegen die von damals',
   b.ich.teile.lzk.earned === 3 && b.ich.teile.lzk.max === 3 && b.ich.teile.talks.mathe.earned === 2, b.ich);
 b = await rang(S(P.ana), '2627_2');
+const bA2 = await rang(A, '2627_2');
 pruefe('H3 neues Halbjahr: LZK und Talks starten bei 0, die Lerntheken bleiben stehen',
-  b.rows.map(z => z.username + ':' + z.pokale).join(' ') === 'ana:3 ben:3 cem:3 dia:1'
+  bA2.rows.map(z => z.username + ':' + z.pokale).join(' ') === 'ana:3 ben:3 cem:3 dia:1'
   && b.ich.teile.lzk.earned === 0 && b.ich.teile.lzk.max === 0 && !(b.ich.teile.talks.mathe || {}).earned, b);
 
 // ── S) Standard: das laufende Halbjahr ─────────────────────────────────────────

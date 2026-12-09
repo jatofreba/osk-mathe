@@ -101,8 +101,9 @@ for (const datum of ['2026-10-05', '2026-10-06']) {
 const veraOhne = await einladung(s1, P.vera, 'zuhoeren', 'eingeladen');
 const ALS = uid => ({ userId: uid, role: 'student', klasse: 'M3M4' });
 const flammenVon = async uid => (await srv.rufe('get', '/api/talking-sessions/mine', { session: ALS(uid), query: { subject: 'mathe' } })).body.trophies;
-const rangVon = async (uid, name) => ((await srv.rufe('get', '/api/leaderboard', { session: ALS(uid), query: { halbjahr: '2627_1' } })).body.rows || [])
-  .find(z => z.username === name);
+// Die eigene Zeile (seit 2026-12-09 ohne Namen, mit `ich: true`).
+const rangVon = async uid => ((await srv.rufe('get', '/api/leaderboard', { session: ALS(uid), query: { halbjahr: '2627_1' } })).body.rows || [])
+  .find(z => z.ich === true);
 let fl = await flammenVon(P.vera);
 // Pflicht-Maximum je Halbjahr: 1 Vortrag x 4 + 2x Zuhoeren x 2 = 8
 pruefe('Z0 vorher: 2 Flammen aus den zugesagten Terminen, Pflicht-Maximum 8', fl.earned === 2 && fl.max === 8, fl);
@@ -110,7 +111,7 @@ await teilnahme(veraOhne, { status: 'erledigt', pokale: 2 });
 fl = await flammenVon(P.vera);
 pruefe('Z1 ohne Antwort, aber als "hat stattgefunden" bewertet: die 2 Flammen zaehlen bei "Meine Flammen"',
   fl.earned === 4 && fl.max === 10, fl);
-pruefe('Z2 ... und in der Rangliste', (await rangVon(P.vera, 'vera')).pokale === 4);
+pruefe('Z2 ... und in der Rangliste', (await rangVon(P.vera)).pokale === 4);
 const veraSt = await eins(`SELECT status FROM talking_invitations WHERE id=$1`, [veraOhne]);
 pruefe('Z3 die Einladung selbst bleibt unbeantwortet - umgeschrieben wird nichts', veraSt.status === 'eingeladen', veraSt);
 await teilnahme(veraOhne, { status: 'nicht_erledigt', pokale: 0 });
