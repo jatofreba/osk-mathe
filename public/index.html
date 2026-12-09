@@ -1403,11 +1403,11 @@ textarea.form-input{
   <nav class="tabs" id="app-tabs" aria-label="Bereiche">
     <!-- Eine Reihenfolge fuer beide Rollen, ausgeblendet wird je Rolle:
          Admin:   Kalender, Talks, LZK, Uebersichten (Lerntheken + Halbjahr), Plenum & Infos | rechts Tandem
-         Schueler:innen: Start, Kalender, Talks, Mathe-Lerntheken, Mein Halbjahr, Allgemeine Infos
+         Schueler:innen: Start, Kalender, Mathe-Lerntheken, Mein Halbjahr, Allgemeine Infos (Talks seit 2026-12-09 nicht mehr)
          Zusammengelegt (2026-12-04, nur Lernbegleitungen): siehe REITER_GRUPPEN. -->
     <button type="button" class="tab active" id="tab-home" onclick="showHome()">🏠 Start</button>
     <button type="button" class="tab" id="tab-calendar" onclick="showView('calendar')">📅 Mein Kalender<span class="tab-zahl" id="tab-zahl-calendar" style="display:none"></span></button>
-    <button type="button" class="tab" id="tab-talking" onclick="showSubjectTalking(defaultSubjectKey())">🗣️ Talks<span class="tab-zahl" id="tab-zahl-talking" style="display:none"></span></button>
+    <button type="button" class="tab" id="tab-talking" style="display:none" onclick="showSubjectTalking(defaultSubjectKey())">🗣️ Talks<span class="tab-zahl" id="tab-zahl-talking" style="display:none"></span></button>
     <button type="button" class="tab" id="tab-lzk" style="display:none" onclick="showView('lzk')">📝 LZK<span class="tab-zahl" id="tab-zahl-lzk" style="display:none"></span></button>
     <button type="button" class="tab" id="tab-lerntheke" onclick="showLerntheken()">📚 Mathe-Lerntheken</button>
     <button type="button" class="tab" id="tab-admin" style="display:none" onclick="reiterGruppeOeffnen('uebersichten')">📊 Übersichten</button>
@@ -1522,7 +1522,6 @@ textarea.form-input{
       </div>
       <div class="subject-switch" id="talking-subject-switch" role="group" aria-label="Fach wählen"></div>
     </div>
-    <div id="talking-student" style="display:none;"></div>
     <div id="talking-admin" style="display:none;"></div>
   </div>
 
@@ -1842,34 +1841,16 @@ textarea.form-input{
   </div>
 </div>
 
-<!-- ══ MODAL: Mathe-Talk buchen (Schüler:in) ═══════════════════════════════ -->
-<div class="overlay" id="modal-talking-book">
-  <div class="modal" style="max-width:440px;">
-    <div class="modal-title" id="tbook-title">Talk anmelden</div>
-    <div class="form-group">
-      <label class="form-label" for="tbook-slot">Termin</label>
-      <select class="form-input" id="tbook-slot" onchange="tbookAuswahlNeu()"></select>
-    </div>
-    <div class="form-group">
-      <label class="form-label" for="tbook-thema">Thema</label>
-      <input class="form-input" id="tbook-thema" placeholder="z.B. Wie funktioniert der Dreisatz?">
-    </div>
-    <div id="tbook-classmates"></div>
-    <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('modal-talking-book')">Abbrechen</button>
-      <button class="btn-act btn-blue" onclick="submitBookSession()">Anmelden</button>
-    </div>
-  </div>
-</div>
-
-<!-- ══ MODAL: Weitere Personen einladen (Schüler:in) ═════════════════════════════ -->
+<!-- ══ MODAL: Eigener Talk – wer ist dabei, einladen/ausladen (Schüler:in, 2026-12-09) ══ -->
 <div class="overlay" id="modal-talking-invite">
-  <div class="modal" style="max-width:400px;">
-    <div class="modal-title">Weitere Personen einladen</div>
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-title" id="tinvite-titel">👥 Dein Talk</div>
+    <div id="tinvite-info" style="font-size:12.5px;color:var(--md-on-surface-variant);margin:-6px 0 12px;"></div>
+    <div id="tinvite-dabei"></div>
     <div id="tinvite-classmates"></div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('modal-talking-invite')">Abbrechen</button>
-      <button class="btn-act btn-blue" onclick="submitInviteMore()">Einladen</button>
+      <button class="btn-cancel" onclick="closeModal('modal-talking-invite')">Schließen</button>
+      <button class="btn-act btn-blue" id="tinvite-ok" onclick="submitInviteMore()">Einladen</button>
     </div>
   </div>
 </div>
@@ -4816,6 +4797,9 @@ function mwAktion(s) {
   if (st === 'ausfall') return { hinweis: '🤒 Fällt aus – die Lernbegleitung ist krank.'
     + ((s.mineAsPresenter || s.mineAsListener) ? ' Such dir gern einen anderen Termin.' : '') };
   if (st === 'mine') {
+    // Der selbst gebuchte Talk: hier lädt man weitere Personen ein oder wieder aus (2026-12-09,
+    // vorher im Talks-Reiter).
+    if (eigenerTalkVerwaltbar(s)) return { text: '👥 Einladen / ausladen', ruf: `openEigenerTalk(${Number(s.session_id)}, ${Number(s.subjectId)})` };
     // Eingeteilt und noch nicht bestätigt: der einzige Fall, in dem an einem eigenen
     // Termin noch etwas zu tun ist. "Alles klar" ist keine Zusage - ablehnen kann man
     // eine Zuweisung nicht -, sondern sagt der Lernbegleitung, dass man Bescheid weiß.
@@ -5386,6 +5370,11 @@ async function showApp() {
   }
   const tabInfos = document.getElementById('tab-infos');
   if (tabInfos) tabInfos.style.display = (me.role === 'admin') ? 'none' : '';
+  // Den Talks-Reiter haben seit 2026-12-09 nur noch Lernbegleitungen. Schueler:innen buchen und
+  // antworten in "Meine Woche"/"Mein Kalender", den eigenen Talk verwalten sie am Termin
+  // (openEigenerTalk), ihren Stand sehen sie auf der Startseite und in "Mein Halbjahr".
+  const tabTalking = document.getElementById('tab-talking');
+  if (tabTalking) tabTalking.style.display = (me.role === 'admin') ? '' : 'none';
   // Zahlen an den Reitern: beim Start und alle 5 Minuten nachsehen (neue Anfragen, Einladungen).
   clearInterval(_reiterZahlenUhr);
   _reiterZahlenUhr = setInterval(() => { if (document.visibilityState !== 'hidden') reiterZahlenNachladen(); }, 5 * 60 * 1000);
@@ -6413,21 +6402,6 @@ function talkingGroupByHalbjahr(presenting, invitations) {
     listening: accepted.filter(i => i.halbjahr === hj).sort((a, b) => new Date(a.datum) - new Date(b.datum)),
   }));
 }
-// Wie talkingGroupByHalbjahr(), aber inkl. noch unbeantworteter Einladungen (status='eingeladen') -
-// für die Detailansicht im Mathe-Talks-Tab, wo "Meine Einladungen" direkt in die Zuhören-Tabelle
-// einsortiert wird (mit Annehmen/Ablehnen statt Bewertung). Abgelehnte bleiben weiterhin ausgeblendet.
-function talkingGroupByHalbjahrFull(presenting, invitations) {
-  // Offene Anfragen sind noch keine Teilnahme und gehören deshalb nicht in die Zuhören-Tabelle.
-  // Wer trotz Absage da war und bewertet ist, steht aber drin.
-  const relevant = (invitations || []).filter(i => (i.status !== 'abgelehnt' && i.status !== 'angefragt')
-    || i.attendedStatus === 'erledigt');
-  const halbjahre = [...new Set([...(presenting || []).map(s => s.halbjahr), ...relevant.map(i => i.halbjahr)])].sort();
-  return halbjahre.map(hj => ({
-    halbjahr: hj,
-    presenting: (presenting || []).filter(s => s.halbjahr === hj).sort((a, b) => new Date(a.datum) - new Date(b.datum)),
-    listening: relevant.filter(i => i.halbjahr === hj).sort((a, b) => new Date(a.datum) - new Date(b.datum)),
-  }));
-}
 // Tier-System wie bei den Lerntheken-Karten (grau/grün/blau/lila = t1-t4): grau = in Arbeit,
 // Pflicht erfüllt = grün, +1 Bonus-Talk = Rare (blau), +2 Bonus-Talks = Epic (lila).
 // Die Pflicht-Schwellen kommen seit 2026-09-04 aus den Fach-Einstellungen (subj), vorher fest 1/2.
@@ -6474,8 +6448,8 @@ const TALK_TIER_TEXT = { 1: '⏳ In Arbeit', 2: '✓ Pflicht erfüllt', 3: '⭐ 
 // pro Session, graues Feld = Pflicht, weißes Feld = Zusatz/Bonus) für Wiedererkennungswert.
 function buildTalkingPickerSummaryHtml(data, subject) {
   subject = subject || subjectByKey('mathe');
-  // Picker-Karte ist eine kompakte Übersicht - zeigt bewusst nur das aktuelle Halbjahr,
-  // nicht die volle Historie (die gibt es im Mathe-Talks-Tab, aktuelles Halbjahr + Rest kollabiert).
+  // Picker-Karte ist eine kompakte Übersicht - zeigt bewusst nur das aktuelle Halbjahr.
+  // Alle Halbjahre stehen in "Mein Halbjahr" (den Talks-Reiter gibt es seit 2026-12-09 nicht mehr).
   const currentHj = currentHalbjahrGuess();
   const allGroups = talkingGroupByHalbjahr(data.presenting, data.invitations);
   const groups = [allGroups.find(g => g.halbjahr === currentHj) || { halbjahr: currentHj, presenting: [], listening: [] }];
@@ -6546,12 +6520,12 @@ function buildTalkingPickerSummaryHtml(data, subject) {
         <div class="tsum-header-legend"><span class="tsum-legend-swatch grey"></span> graues Feld: Pflicht<br><span class="tsum-legend-swatch white"></span> weißes Feld: Zusatz-Punkte</div>
       </div>
       ${pendingCount ? `<div style="margin-bottom:12px;">
-        <span class="pill pill-yellow" style="font-size:12.5px;padding:5px 12px;font-weight:700;cursor:pointer;" onclick="showSubjectTalking('${subject.key}')">
-          📬 ${pendingCount} ausstehende Einladung${pendingCount > 1 ? 'en' : ''}
+        <span class="pill pill-yellow" style="font-size:12.5px;padding:5px 12px;font-weight:700;cursor:pointer;" onclick="showView('calendar')">
+          📬 ${pendingCount} ausstehende Einladung${pendingCount > 1 ? 'en' : ''} – im Kalender beantworten
         </span>
       </div>` : ''}
       ${blocks}
-      <button class="btn-sm" style="margin-top:12px;" onclick="showSubjectTalking('${subject.key}')">→ Zu den ${escHtml(subject.name)}-Talks</button>
+      <button class="btn-sm" style="margin-top:12px;" onclick="showView('halbjahr')">→ Alle Halbjahre in „Mein Halbjahr“</button>
     </div>`;
 }
 
@@ -6561,6 +6535,8 @@ function buildTalkingPickerSummaryHtml(data, subject) {
 // Vorher gab es je Fach einen eigenen Tab - das waren drei Menüeinträge für ein
 // Konzept, und jedes weitere Fach hätte einen vierten ergeben.
 function showSubjectTalking(key) {
+  // Schueler:innen haben keinen Talks-Reiter mehr (2026-12-09) - alte Wege fuehren zu "Mein Halbjahr".
+  if (!me || me.role !== 'admin') { showView('halbjahr'); return; }
   activeSubject = key;
   showView('talking');
   const subj = subjectByKey(key);
@@ -6585,18 +6561,11 @@ function renderSubjectSwitch() {
   }).join('');
 }
 
+// Die Talks-Ansicht gibt es seit 2026-12-09 nur noch fuer Lernbegleitungen.
 async function loadTalkingSessions() {
-  const stu = document.getElementById('talking-student');
-  const adm = document.getElementById('talking-admin');
-  if (me.role === 'admin') {
-    stu.style.display = 'none';
-    adm.style.display = 'block';
-    await loadTalkingAdmin();
-  } else {
-    adm.style.display = 'none';
-    stu.style.display = 'block';
-    await loadTalkingStudent();
-  }
+  if (!me || me.role !== 'admin') return;
+  document.getElementById('talking-admin').style.display = 'block';
+  await loadTalkingAdmin();
 }
 
 // ── Mein Kalender ─────────────────────────────────────────────────────────────
@@ -6658,7 +6627,7 @@ async function loadCalendar() {
     ? (me.defaultSubjectId != null
         ? 'Deine Termine und die aus deinem Fach – hier legst du Fachbüro-Termine und Deadlines an.'
         : 'Deine eigenen Termine – hier legst du Fachbüro-Termine und Deadlines an. (Setz oben ein Standard-Fach, dann siehst du auch die Termine dieses Fachs.)')
-    : 'Deine gebuchten Termine und offene Einladungen. Neue Termine buchst du unter „Start" in deiner Woche.';
+    : 'Deine gebuchten Termine und offene Einladungen. Neue Termine buchst du unter „Start" in deiner Woche. An deinem eigenen Talk lädst du mit „👥 Einladen / ausladen" weitere Personen ein.';
   renderAdminWeek(); renderCalendar(); renderCalDetail(); renderCalInvites();
   reiterZahlenSetzen(calData);
 }
@@ -7304,7 +7273,10 @@ function renderCalDetail() {
         : '';
       const kopf = [who ? `<strong>${who}</strong>${buchendWeg}` : '', escHtml(it.thema || '')].filter(Boolean).join(' · ');
       body = `<div>${kopf || 'Gebucht'}</div>` + calInviteeListHtml(it);
-      if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'eingeladen' && it.presentedStatus === 'ausstehend') {
+      if (!isAdmin && eigenerTalkVerwaltbar(it)) {
+        // Eigener Talk: weitere einladen oder ausladen (2026-12-09, vorher im Talks-Reiter).
+        actions = `<button class="btn-act btn-outline" onclick="openEigenerTalk(${Number(it.session_id)}, ${Number(it.subjectId)})">👥 Einladen / ausladen</button>`;
+      } else if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'eingeladen' && it.presentedStatus === 'ausstehend') {
         actions = `<button class="btn-act btn-green" onclick="calRespondInvite(${it.myInvitationId}, true)">Annehmen</button>
                    <button class="btn-cancel" onclick="calRespondInvite(${it.myInvitationId}, false)">Ablehnen</button>`;
       } else if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'angefragt') {
@@ -8235,7 +8207,7 @@ function renderCalInvites() {
       const dl = new Date(s.datum + 'T00:00:00').toLocaleDateString('de-DE', { weekday:'short', day:'2-digit', month:'2-digit' });
       return `<div class="stat-card" style="margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div>${icon} ${s.presenterUsername ? `<strong>${escHtml(s.presenterUsername)}</strong>${s.myInvitationRolle === 'vortrag' ? ' möchte mit dir zusammen vortragen' : ''} · ` : ''}${escHtml(s.thema || '')}<br>
+          <div>${icon} ${s.presenterUsername ? `<strong>${escHtml(s.presenterUsername)}</strong>${s.myInvitationRolle === 'vortrag' ? ' möchte mit dir zusammen vortragen' : ''}${s.typ === 'talk' && s.bezeichnung ? ' (' + escHtml(s.bezeichnung) + ')' : ''} · ` : ''}${escHtml(s.thema || '')}<br>
             <span style="color:var(--md-on-surface-variant);font-size:12px;">${dl} · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')}</span></div>
           <div style="display:flex;gap:6px;">
             <button class="btn-act btn-green" onclick="calRespondInvite(${s.myInvitationId}, true)">Annehmen</button>
@@ -10323,312 +10295,127 @@ function renderFlammen() {
     </table></div>`;
 }
 
-// ── Student ──────────────────────────────────────────────────────────────────
-let talkingClassmates = [];
-let talkingOpenSlots = [];
-let talkingMine = { presenting: [], invitations: [], trophies: { earned: 0, max: 0 } };
+// ── Eigener Talk (Schüler:innen) ─────────────────────────────────────────────
+// Seit 2026-12-09 gibt es fuer Schueler:innen keinen Talks-Reiter mehr: gebucht und geantwortet
+// wird in "Meine Woche" und "Mein Kalender", der Stand steht auf der Startseite und in "Mein
+// Halbjahr". Das Einzige, was nur der Reiter konnte - am selbst gebuchten Talk weitere Personen
+// einladen oder jemanden wieder ausladen -, sitzt jetzt am Termin selbst: "👥 Einladen / ausladen".
+// Die Daten kommen frisch aus /api/talking-sessions/mine: nur dort stehen die Einladungs-Ids und
+// die Absagen beim Mit-Vortrag, die der Kalender nicht mitliefert.
 
-async function loadTalkingStudent() {
-  const el = document.getElementById('talking-student');
-  el.innerHTML = '<div style="padding:20px;color:var(--md-on-surface-variant);">Lade…</div>';
-  try {
-    const [cmRes, slotsRes, mineRes] = await Promise.all([
-      fetch('/api/classmates'),
-      fetch('/api/talking-slots/open?subject=' + encodeURIComponent(activeSubject)),
-      fetch('/api/talking-sessions/mine?subject=' + encodeURIComponent(activeSubject))
-    ]);
-    talkingClassmates = cmRes.ok ? await cmRes.json() : [];
-    talkingOpenSlots = slotsRes.ok ? await slotsRes.json() : [];
-    talkingMine = mineRes.ok ? await mineRes.json() : { presenting: [], invitations: [], trophies: { earned: 0, max: 0 } };
-  } catch(e) {
-    el.innerHTML = '<div style="padding:20px;color:var(--md-error);">Fehler beim Laden.</div>';
-    return;
-  }
-  renderTalkingStudent();
+// Darf ich an diesem Termin (Eintrag aus /api/calendar) einladen und ausladen? Nur die buchende
+// Person, nur bei einem Talk (auch einem anderen Format wie Checkout), solange er nicht bewertet,
+// nicht ausgefallen und nicht vorbei ist. Was vorbei ist, gehoert der Lernbegleitung.
+function eigenerTalkVerwaltbar(s) {
+  return !!(s && s.mineAsPresenter && s.typ === 'talk' && s.booked && s.session_id
+    && s.presentedStatus === 'ausstehend' && !s.ausfall && !slotVorbei(s));
 }
-
-function renderTalkingStudent() {
-  const el = document.getElementById('talking-student');
-  const subj = subjectByKey(activeSubject);
-  // Eine Gruppierung für Kacheln UND Detail-Tabellen (jedes Halbjahr mit Beteiligung -
-  // Vortrag oder Einladung, auch noch unbeantwortet - bekommt beides). Aktuelles Halbjahr
-  // zuerst, ältere danach; nur Halbjahre mit echter Beteiligung tauchen überhaupt auf.
-  const currentHj = currentHalbjahrGuess();
-  const groupsFull = talkingGroupByHalbjahrFull(talkingMine.presenting, talkingMine.invitations);
-  // Ein Halbjahr, in dem jemand NUR im Fachbüro war, hatte bisher gar keine Kachel -
-  // dann sah es aus, als waere nichts passiert.
-  (talkingMine.fabue || []).forEach(f => {
-    const hj = fabueHalbjahr(f);
-    if (hj && !groupsFull.some(g => g.halbjahr === hj)) groupsFull.push({ halbjahr: hj, presenting: [], listening: [] });
-  });
-  groupsFull.sort((a, b) => {
-    if (a.halbjahr === currentHj) return -1;
-    if (b.halbjahr === currentHj) return 1;
-    return b.halbjahr.localeCompare(a.halbjahr);
-  });
-
-  const trophyCard = `
-    <div class="stat-card">
-      <div class="stat-lbl">🔥 ${escHtml(subj.name)}-Talk-Flammen</div>
-      <div style="margin-top:6px;font-size:18px;font-weight:700;">${talkingMine.trophies?.earned || 0} <span style="font-size:13px;font-weight:500;color:var(--ink2);">von ${talkingMine.trophies?.max || 0}</span></div>
-    </div>`;
-  const progressCards = groupsFull.length ? groupsFull.map(g => {
-    const pflichtP = subjPflichtP(subj, g.halbjahr), pflichtZ = subjPflichtZ(subj, g.halbjahr);
-    const p = g.presenting.filter(s => s.presentedStatus === 'erledigt').length;
-    const a = g.listening.filter(i => i.attendedStatus === 'erledigt').length;
-    const tier = talkTier(p, a, subj, g.halbjahr);
-    const hjTrophies = talkingMine.trophies?.byHalbjahr?.[g.halbjahr];
-    // Nur bestaetigte Teilnahmen - "gefehlt"/"offen" sind keine Leistung, die hier zaehlt.
-    const fabueDa = (talkingMine.fabue || [])
-      .filter(f => fabueHalbjahr(f) === g.halbjahr && f.status === 'erledigt').length;
-    const trophyLine = hjTrophies ? `<div style="margin-top:2px;font-size:14px;">🔥 ${hjTrophies.earned} von ${hjTrophies.max}</div>` : '';
-    return `
-      <div class="stat-card tt-tier-${tier}" title="${TALK_TIER_TEXT[tier]}">
-        <div class="stat-lbl">Halbjahr ${escHtml(g.halbjahr)}</div>
-        <div style="margin-top:6px;font-size:14px;">🎤 ${Math.min(p, pflichtP)}/${pflichtP} gehalten${p > pflichtP ? ` (+${p - pflichtP} freiwillig)` : ''}</div>
-        <div style="margin-top:2px;font-size:14px;">👂 ${Math.min(a, pflichtZ)}/${pflichtZ} angehört${a > pflichtZ ? ` (+${a - pflichtZ} freiwillig)` : ''}</div>
-        ${fabueDa ? `<div style="margin-top:2px;font-size:14px;">📘 ${fabueDa}x im Fachbüro</div>` : ''}
-        ${trophyLine}
-      </div>`;
-  }).join('') : `<div class="stat-card"><div class="stat-lbl">Noch kein ${escHtml(subj.name)}-Talk</div></div>`;
-
-  // Detail-Tabellen im selben Design wie der Picker/das PDF-Vorbild, nur mit vollem Detailgrad:
-  // Datum/Ort, Thema, Zuschauer:innen bzw. Von, sowie Bewertung/Aktionen pro Feld.
-  const presentDetailCell = (s, grey) => {
-    if (!s) return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}"><span class="tsum-empty">– frei für einen freiwilligen ${escHtml(subj.name)}-Talk –</span></div>`;
-    const invitees = s.invitees || [];
-    // Bei einem Talk, an dem man MIT vortraegt, verwaltet die buchende Person die Liste - hier nur lesen.
-    const mitVortrag = !!s.alsMitVortrag;
-    const offenBuchung = (mitVortrag ? s.buchungStatus : s.presentedStatus) === 'ausstehend';
-    const weitere = (s.coPresenters || []).filter(c => !(me && c.userId === me.userId));
-    const weitereList = weitere.map(c => {
-      const icon = c.status === 'angenommen' ? '✓' : '⏳';
-      const rating = c.attendedStatus === 'erledigt' ? ` ${talkingPokalStr(c.pokale || 0, talkMaxFlammen(s, true))}${c.qualityEmoji ? ' ' + c.qualityEmoji : ''}` : (c.attendedStatus === 'nicht_erledigt' ? ' ✗' : '');
-      const weg = !mitVortrag && offenBuchung && c.attendedStatus === 'ausstehend'
-        ? ` <span style="cursor:pointer;opacity:.55;" title="Ausladen" onclick="uninviteFromSession(${c.id})">✕</span>` : '';
-      return `<span class="pill pill-purple">🎤 ${escHtml(c.username)} ${icon}${rating}${weg}</span>`;
-    }).join(' ');
-    // Absagen sieht nur die buchende Person - mit ✕, damit sie die Person danach anders einladen kann.
-    const abgesagtList = (mitVortrag ? [] : (s.coPresentersAbgesagt || [])).map(c =>
-      `<span class="pill pill-purple" title="hat abgesagt">🎤 ${escHtml(c.username)} ✗${offenBuchung
-        ? ` <span style="cursor:pointer;opacity:.55;" title="Ausladen" onclick="uninviteFromSession(${c.id})">✕</span>` : ''}</span>`).join(' ');
-    const mitZeile = [weitereList, abgesagtList].filter(Boolean).join(' ');
-    const inviteeList = invitees.map(iv => {
-      const statusIcon = iv.status === 'angenommen' ? '✓' : iv.status === 'abgelehnt' ? '✗' : '⏳';
-      const rating = iv.attendedStatus === 'erledigt' ? ` ${talkingPokalStr(iv.pokale || 0, talkMaxFlammen(s, false))}${iv.qualityEmoji ? ' ' + iv.qualityEmoji : ''}` : (iv.attendedStatus === 'nicht_erledigt' ? ' ✗' : '');
-      const canRemove = !mitVortrag && s.presentedStatus === 'ausstehend' && iv.attendedStatus === 'ausstehend';
-      const removeBtn = canRemove ? ` <span style="cursor:pointer;opacity:.55;" title="Ausladen" onclick="uninviteFromSession(${iv.id})">✕</span>` : '';
-      return `<span class="pill pill-blue">${escHtml(iv.username)} ${statusIcon}${rating}${removeBtn}</span>`;
-    }).join(' ');
-    const quality = s.presentedStatus === 'erledigt'
-      ? `${talkingPokalStr(s.pokale || 0, talkMaxFlammen(s, true))}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
-      : s.presentedStatus === 'nicht_erledigt' ? '✗ nicht gehalten' : '⏳ ausstehend';
-    return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}">
-      ${talkFormatFeld(s)}<div class="tsum-field-label">Datum:</div>
-      <div class="tsum-field-value">${fmtTalkingDatum(s.datum)} · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')}</div>
-      <div class="tsum-field-label">Topic:</div>
-      <div class="tsum-field-value">${escHtml(s.thema)}</div>
-      ${mitVortrag ? `<div class="tsum-field-label">Gebucht von:</div>
-      <div class="tsum-field-value">${escHtml(s.gebuchtVon || '')}</div>
-      ` : ''}${mitZeile ? `<div class="tsum-field-label">Mit-Vortrag:</div>
-      <div class="tsum-field-value">${mitZeile}</div>
-      ` : ''}<div class="tsum-field-label">Zuschauer:innen:</div>
-      <div class="tsum-field-value">${inviteeList || '<span class="tsum-empty">Niemand eingeladen</span>'}</div>
-      <div class="tsum-field-label">Quality:</div>
-      <div class="tsum-field-value">${quality}</div>
-      ${!mitVortrag && s.presentedStatus === 'ausstehend' ? `<button class="btn-sm" onclick="openInviteMoreModal(${s.id})">+ weitere einladen</button>` : ''}
-    </div>`;
-  };
-  const listenDetailCell = (i, grey) => {
-    if (!i) return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}"><span class="tsum-empty">– frei zum freiwilligen Zuhören –</span></div>`;
-    // Annehmen/Ablehnen nur solange die TS des Presenters noch nicht bewertet wurde - danach
-    // entscheidet nur noch die Zuhören-Bewertung der Lernbegleitung (attendedStatus), ob teilgenommen wurde.
-    const pending = i.status === 'eingeladen' && i.presentedStatus === 'ausstehend';
-    const missed = i.attendedStatus === 'ausstehend' && new Date(i.datum) < new Date(new Date().toDateString());
-    return `<div class="tsum-cell tsum-cell-wide ${grey ? 'grey' : 'white'}">
-      ${talkFormatFeld(i)}<div class="tsum-field-label">Von:</div>
-      <div class="tsum-field-value">${[i.presenter_username, ...(i.coPresenterNames || [])].map(escHtml).join(' & ')}</div>
-      <div class="tsum-field-label">Datum:</div>
-      <div class="tsum-field-value">${fmtTalkingDatum(i.datum)} · ${escHtml(i.uhrzeit || '')} ${escHtml(i.ort || '')}</div>
-      <div class="tsum-field-label">Topic:</div>
-      <div class="tsum-field-value">${escHtml(i.thema)}</div>
-      ${pending ? `
-        <div class="tsum-field-label">Status:</div>
-        <div class="tsum-field-value" style="display:flex;gap:6px;">
-          <button class="btn-act btn-green" style="padding:4px 10px;font-size:12px;" onclick="respondTalkingInvitation(${i.id}, true)">Annehmen</button>
-          <button class="btn-cancel" style="padding:4px 10px;font-size:12px;" onclick="respondTalkingInvitation(${i.id}, false)">Ablehnen</button>
-        </div>` : `
-        <div class="tsum-field-label">Quality:</div>
-        <div class="tsum-field-value">${i.attendedStatus === 'erledigt'
-          ? `${talkingPokalStr(i.pokale || 0, talkMaxFlammen(i, false))}${i.qualityEmoji ? ' ' + i.qualityEmoji : ''}`
-          : i.attendedStatus === 'nicht_erledigt' ? '✗ nicht teilgenommen' : (missed ? 'Verpasst?' : '⏳ ausstehend')}</div>`}
-    </div>`;
-  };
-
-  const detailBlocks = groupsFull.map((g, idx) => {
-    // Spaltenzahl = Vorgaben des Fachs für DIESES Halbjahr (Pflicht grau + freiwillig weiß),
-    // genau wie auf der Picker-Karte - wächst dynamisch, wenn jemand mehr macht als vorgesehen.
-    const pflichtP = subjPflichtP(subj, g.halbjahr), pflichtZ = subjPflichtZ(subj, g.halbjahr);
-    const presentCols = Math.max(pflichtP + subjOptionalP(subj, g.halbjahr), g.presenting.length);
-    const listenCols = Math.max(pflichtZ + subjOptionalZ(subj, g.halbjahr), g.listening.length);
-    const presentRow = Array.from({ length: presentCols }, (_, idx) => presentDetailCell(g.presenting[idx], idx < pflichtP)).join('');
-    const listenRow = Array.from({ length: listenCols }, (_, idx) => listenDetailCell(g.listening[idx], idx < pflichtZ)).join('');
-    const body = `
-      <div class="tsum-block-title">🎤 Meine ${escHtml(subj.name)}-Talks:</div>
-      <div class="tsum-table">
-        <div class="tsum-label"><ol><li>Thema wählen</li><li>Vorbereiten (Fachbegriffe!)</li><li>Präsentieren &amp; Fragen beantworten</li></ol></div>
-        ${presentRow}
-      </div>
-      <div class="tsum-block-title">👂 ${escHtml(subj.name)}-Talks anderer:</div>
-      <div class="tsum-table">
-        <div class="tsum-label"><ol><li>Eingeladen werden</li><li>Aufmerksam zuhören</li><li>Fragen stellen</li></ol></div>
-        ${listenRow}
-      </div>`;
-    // Nur das aktuelle Halbjahr (Index 0 nach der Sortierung) offen anzeigen,
-    // alle anderen (vergangene) kollabiert per <details>.
-    if (idx === 0) {
-      return `<div class="tsum-hj-title">Halbjahr ${escHtml(g.halbjahr)}</div>${body}`;
-    }
-    return `<details style="margin-top:16px;">
-      <summary class="tsum-hj-title" style="cursor:pointer;display:list-item;margin:0;">Halbjahr ${escHtml(g.halbjahr)}</summary>
-      <div style="margin-top:8px;">${body}</div>
-    </details>`;
-  }).join('');
-
-  // Andere Formate, die nicht zaehlen (2026-12-03): eigener Abschnitt ohne Pflicht-Felder - dort
-  // kann man einladen, ausladen und antworten wie beim Talk, gezaehlt wird nichts davon.
-  const formate = talkingMine.formate || {};
-  const formatVortrag = formate.presenting || [];
-  const formatZuhoeren = talkingGroupByHalbjahrFull([], formate.invitations || []).flatMap(g => g.listening)
-    .sort((a, b) => new Date(b.datum) - new Date(a.datum));
-  const formatTabelle = (titel, schritte, zellen) => `
-      <div class="tsum-block-title">${titel}</div>
-      <div class="tsum-table"><div class="tsum-label">${schritte}</div>${zellen}</div>`;
-  const formatBlock = (formatVortrag.length || formatZuhoeren.length) ? `
-    <div class="tsum-hj-title" style="margin-top:16px;">Weitere Formate <span style="font-weight:500;font-size:13px;">· zählen nicht für die ${escHtml(subj.name)}-Talks</span></div>
-    ${formatVortrag.length ? formatTabelle('🎤 Ich trage vor:', 'Flammen stehen am Termin, zählen aber nicht.', formatVortrag.map(s => presentDetailCell(s, false)).join('')) : ''}
-    ${formatZuhoeren.length ? formatTabelle('👂 Ich höre zu:', 'Flammen stehen am Termin, zählen aber nicht.', formatZuhoeren.map(i => listenDetailCell(i, false)).join('')) : ''}` : '';
-
-  // Offene Einladungen, mit jemandem zusammen vorzutragen - oben, weil sie eine Antwort brauchen.
-  const mitOffen = talkingMine.mitVortragOffen || [];
-  const mitBanner = mitOffen.length ? `<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:12px 14px;margin-bottom:14px;">
-      <div style="font-weight:800;color:#6d28d9;margin-bottom:6px;">🎤 Gemeinsam vortragen – bitte antworten (${mitOffen.length})</div>
-      ${mitOffen.map(o => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
-        <div><strong>${escHtml(o.gebuchtVon || '')}</strong> möchte mit dir vortragen${o.bezeichnung ? ' (' + escHtml(o.bezeichnung) + ')' : ''}: „${escHtml(o.thema || '')}“<br>
-          <span style="color:var(--md-on-surface-variant);font-size:12px;">${fmtTalkingDatum(o.datum)} · ${escHtml(o.uhrzeit || '')} ${escHtml(o.ort || '')}</span></div>
-        <div style="display:flex;gap:6px;">
-          <button class="btn-act btn-green" onclick="respondTalkingInvitation(${o.meineEinladungId}, true)">Annehmen</button>
-          <button class="btn-cancel" onclick="respondTalkingInvitation(${o.meineEinladungId}, false)">Ablehnen</button>
-        </div></div>`).join('')}
-    </div>` : '';
-  el.innerHTML = mitBanner + `
-    <div class="stats-row">${trophyCard}${progressCards}</div>
-    <div class="admin-top" style="margin-top:16px;">
-      <div class="admin-title" style="font-size:16px;">🗣️ Meine ${escHtml(subj.name)}-Talks im Detail</div>
-      <button class="btn-act btn-subject" onclick="openBookSessionModal()"
-        style="${talkingOpenSlots.length ? `background:${subj.color};border-color:${subj.color};` : ''}"
-        ${!talkingOpenSlots.length ? 'disabled title="Keine offenen Termine verfügbar"' : ''}>+ ${escHtml(subj.name)}-Talk anmelden</button>
-    </div>
-    ${detailBlocks || `<div style="color:var(--md-on-surface-variant);font-size:13px;">Noch kein ${escHtml(subj.name)}-Talk.</div>`}${formatBlock}
-  `;
-}
-// Im Talks-Reiter: bei einem anderen Format (2026-12-03) steht oben in der Zelle, welches.
-function talkFormatFeld(s) {
-  if (!s || !s.bezeichnung) return '';
-  return `<div class="tsum-field-label">Format:</div>
-      <div class="tsum-field-value">${escHtml(s.bezeichnung)}${s.zaehlt === false ? ' <span class="tsum-empty">· zählt nicht</span>' : ''}</div>
-      `;
-}
-
-function openBookSessionModal() {
-  document.getElementById('tbook-title').textContent = subjectByKey(activeSubject).name + '-Talk anmelden';
-  // Ein anderes Format (2026-12-03) steht mit seiner Bezeichnung in der Liste.
-  document.getElementById('tbook-slot').innerHTML = talkingOpenSlots.map(s =>
-    `<option value="${s.id}">${s.bezeichnung ? escHtml(s.bezeichnung) + ' · ' : ''}${fmtTalkingDatum(s.datum)} · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')} (${escHtml(s.halbjahr)})</option>`
-  ).join('');
-  document.getElementById('tbook-thema').value = '';
-  _tbookGrenzen = null;
-  tbookAuswahlNeu();
-  openModal('modal-talking-book');
-}
-// Gewaehlter Termin im Talks-Reiter-Buchen (null, solange keiner gewaehlt ist).
-function tbookSlot() {
-  const id = parseInt(document.getElementById('tbook-slot').value);
-  return talkingOpenSlots.find(s => s.id === id) || null;
-}
-// Die Personen-Auswahl richtet sich nach dem Termin - ein anderes Format kann eigene Grenzen haben.
-// Neu gezeichnet wird nur, wenn sich die Grenzen aendern: sonst blieben die Haken stehen.
-let _tbookGrenzen = null;
-function tbookAuswahlNeu() {
-  const g = talkGrenzen(subjectByKey(activeSubject), tbookSlot());
-  if (_tbookGrenzen && JSON.stringify(g) === JSON.stringify(_tbookGrenzen)) return;
-  _tbookGrenzen = g;
-  document.getElementById('tbook-classmates').innerHTML = talkAuswahlHtml('tbook', talkingClassmates, g);
-}
-
-async function submitBookSession() {
-  const slotId = parseInt(document.getElementById('tbook-slot').value);
-  const thema = document.getElementById('tbook-thema').value.trim();
-  if (!slotId || !thema) { meldung('Bitte Termin und Thema angeben.', 'fehler'); return; }
-  const w = talkAuswahlLesen('tbook', talkGrenzen(subjectByKey(activeSubject), tbookSlot()), talkingClassmates.length);
-  if (w.fehler) { meldung(w.fehler, 'fehler'); return; }
-  const r = await fetch('/api/talking-sessions', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ slotId, thema, inviteeIds: w.zu, coPresenterIds: w.mit })
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { meldung(d.error || 'Fehler beim Buchen.', 'fehler'); return; }
-  closeModal('modal-talking-book');
-  loadTalkingStudent();
-}
-
-let _inviteMoreSessionId = null, _inviteMoreSchon = { mit: 0, zu: 0 }, _inviteMoreSession = null;
-function openInviteMoreModal(sessionId) {
-  _inviteMoreSessionId = sessionId;
-  // Auch ein anderes Format, das nicht zaehlt (talkingMine.formate, 2026-12-03).
-  const session = talkingMine.presenting.find(s => s.id === sessionId)
-    || ((talkingMine.formate || {}).presenting || []).find(s => s.id === sessionId);
-  _inviteMoreSession = session || null;
-  const invitees = session?.invitees || [];
-  const weitere = session?.coPresenters || [];
-  // Wie bei den Zuhoerenden: wer abgesagt hat, wird erst ausgeladen (✕), dann neu gefragt.
-  const alreadyInvited = new Set([...invitees.map(iv => iv.listenerId), ...weitere.map(c => c.userId),
-                                  ...(session?.coPresentersAbgesagt || []).map(c => c.userId)]);
-  const remaining = talkingClassmates.filter(c => !alreadyInvited.has(c.id));
-  // Fuer die Grenzen zaehlt, wer schon dabei ist - Absagen nicht.
-  _inviteMoreSchon = { mit: weitere.length, zu: invitees.filter(iv => iv.status !== 'abgelehnt').length };
-  document.getElementById('tinvite-classmates').innerHTML = remaining.length
-    ? talkAuswahlHtml('tinvite', remaining, talkGrenzen(subjectByKey(activeSubject), session), _inviteMoreSchon)
-    : '<div class="form-group" style="color:var(--md-on-surface-variant);font-size:13px;">Bereits alle Mitschüler:innen eingeladen.</div>';
+let _eigenerTalk = null;   // { sessionId, subjectId, session, mitschueler, rest, schon, grenzen }
+let _eigenerTalkLauf = 0;
+async function openEigenerTalk(sessionId, subjectId) {
+  const ok = await eigenerTalkLaden(sessionId, subjectId);
+  if (ok === 'alt') return;   // inzwischen wurde ein anderer Termin geoeffnet
+  if (!ok) { meldung('Dein Talk ließ sich gerade nicht laden.', 'fehler'); return; }
   openModal('modal-talking-invite');
+}
+// Laedt die Buchung und die Mitschueler:innen und zeichnet das Fenster neu.
+// true = geladen, false = Fehler/nicht (mehr) meine Buchung, 'alt' = ueberholt.
+async function eigenerTalkLaden(sessionId, subjectId) {
+  const lauf = ++_eigenerTalkLauf;
+  const subj = subjectById(subjectId);
+  let mine, mitschueler;
+  try {
+    const [mr, cr] = await Promise.all([
+      fetch('/api/talking-sessions/mine?subject=' + encodeURIComponent(subj.key)),
+      fetch('/api/classmates'),
+    ]);
+    if (!mr.ok || !cr.ok) return lauf === _eigenerTalkLauf ? false : 'alt';
+    [mine, mitschueler] = await Promise.all([mr.json(), cr.json()]);
+  } catch (e) { return lauf === _eigenerTalkLauf ? false : 'alt'; }
+  if (lauf !== _eigenerTalkLauf) return 'alt';
+  // Ein anderes Format, das nicht zaehlt, steht getrennt (formate, 2026-12-03). Wo ich nur MIT
+  // vortrage, verwaltet die buchende Person die Liste - das ist nicht "mein" Talk.
+  const session = [...(mine.presenting || []), ...((mine.formate || {}).presenting || [])]
+    .find(s => s.id === sessionId && !s.alsMitVortrag);
+  if (!session) return false;
+  _eigenerTalk = { sessionId, subjectId, session, mitschueler: Array.isArray(mitschueler) ? mitschueler : [] };
+  eigenerTalkRendern();
+  return true;
+}
+// Oben, wer dabei ist (🎤 trägt mit vor, 👂 hört zu; ✓ zugesagt, ⏳ offen, ✗ abgesagt) - mit ×
+// zum Ausladen nach denselben Regeln wie am Server. Darunter die Auswahl fuer weitere Personen,
+// begrenzt durch die Grenzen des Termins (talkGrenzen).
+function eigenerTalkRendern() {
+  const et = _eigenerTalk;
+  if (!et) return;
+  const s = et.session, subj = subjectById(et.subjectId);
+  const offen = s.presentedStatus === 'ausstehend';
+  const zeichen = st => st === 'angenommen' ? '✓' : st === 'abgelehnt' ? '✗' : '⏳';
+  const weg = c => ` <button type="button" class="aw-btn aw-btn-weg" onclick="uninviteFromSession(${Number(c.id)})" title="${escHtml(c.username)} ausladen" aria-label="${escHtml(c.username)} ausladen">×</button>`;
+  const mit = s.coPresenters || [], abgesagt = s.coPresentersAbgesagt || [], zu = s.invitees || [];
+  const pillsMit = [
+    ...mit.map(c => `<span class="pill pill-purple">🎤 ${escHtml(c.username)} ${zeichen(c.status)}${offen && c.attendedStatus === 'ausstehend' ? weg(c) : ''}</span>`),
+    // Absagen sieht nur die buchende Person - mit ×, damit sie die Person danach anders einladen kann.
+    ...abgesagt.map(c => `<span class="pill pill-purple" title="hat abgesagt">🎤 ${escHtml(c.username)} ✗${offen ? weg(c) : ''}</span>`)];
+  const pillsZu = zu.map(iv => `<span class="pill pill-blue">👂 ${escHtml(iv.username)} ${zeichen(iv.status)}${offen && iv.attendedStatus === 'ausstehend' ? weg(iv) : ''}</span>`);
+  const zeile = (titel, pills, leer) => `<div class="form-group">
+      <div class="form-label">${titel}</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">${pills.length ? pills.join(' ') : `<span style="font-size:13px;color:var(--md-on-surface-variant);">${leer}</span>`}</div>
+    </div>`;
+  document.getElementById('tinvite-titel').textContent = `👥 ${subj.name}-${talkName(s)}: ${s.thema || ''}`;
+  document.getElementById('tinvite-info').textContent =
+    `${fmtTalkingDatum(s.datum)} · ${s.uhrzeit || ''}${s.ort ? ' · ' + s.ort : ''}`;
+  const mitX = [...pillsMit, ...pillsZu].some(p => p.includes('uninviteFromSession('));
+  document.getElementById('tinvite-dabei').innerHTML =
+    (pillsMit.length ? zeile('🎤 Trägt mit dir vor', pillsMit, '') : '')
+    + zeile('👂 Hört zu', pillsZu, 'Noch niemand eingeladen.')
+    + (pillsMit.length || pillsZu.length ? `<div style="font-size:11.5px;color:var(--md-on-surface-variant);margin:-6px 0 12px;">✓ zugesagt · ⏳ noch keine Antwort · ✗ abgesagt${mitX ? ' · × lädt wieder aus' : ''}</div>` : '');
+  // Wer schon dabei ist oder abgesagt hat, steht nicht mehr zur Wahl (Absagen erst ausladen,
+  // dann neu fragen). Fuer die Grenzen zaehlt, wer dabei ist - Absagen nicht.
+  const schonDa = new Set([...zu.map(iv => iv.listenerId), ...mit.map(c => c.userId), ...abgesagt.map(c => c.userId)]);
+  et.rest = et.mitschueler.filter(c => !schonDa.has(c.id));
+  et.schon = { mit: mit.length, zu: zu.filter(iv => iv.status !== 'abgelehnt').length };
+  et.grenzen = talkGrenzen(subj, s);
+  const platz = et.grenzen.maxV - 1 - et.schon.mit > 0 || (et.grenzen.maxZ > 0 && et.grenzen.maxZ - et.schon.zu > 0);
+  document.getElementById('tinvite-classmates').innerHTML = !offen
+    ? '<div class="form-group" style="color:var(--md-on-surface-variant);font-size:13px;">Der Talk ist schon bewertet – ändern kann jetzt nur die Lernbegleitung.</div>'
+    : !platz
+    ? '<div class="form-group" style="color:var(--md-on-surface-variant);font-size:13px;">Mehr Personen passen nicht in diesen Termin.</div>'
+    : !et.rest.length
+    ? '<div class="form-group" style="color:var(--md-on-surface-variant);font-size:13px;">Bereits alle Mitschüler:innen eingeladen.</div>'
+    : talkAuswahlHtml('tinvite', et.rest, et.grenzen, et.schon);
+  document.getElementById('tinvite-ok').style.display = (offen && et.rest.length && platz) ? '' : 'none';
 }
 
 async function submitInviteMore() {
-  const w = talkAuswahlLesen('tinvite', talkGrenzen(subjectByKey(activeSubject), _inviteMoreSession), talkingClassmates.length, _inviteMoreSchon);
+  const et = _eigenerTalk;
+  if (!et) return;
+  const w = talkAuswahlLesen('tinvite', et.grenzen, et.mitschueler.length, et.schon);
   if (w.fehler) { meldung(w.fehler, 'fehler'); return; }
-  const r = await fetch(`/api/talking-sessions/${_inviteMoreSessionId}/invite`, {
+  const r = await fetch(`/api/talking-sessions/${et.sessionId}/invite`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ inviteeIds: w.zu, coPresenterIds: w.mit })
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { meldung(d.error || 'Fehler beim Einladen.', 'fehler'); return; }
   closeModal('modal-talking-invite');
-  loadTalkingStudent();
+  calReload();
 }
 
-async function respondTalkingInvitation(id, accept) {
-  await fetch(`/api/talking-invitations/${id}/respond`, {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ accept })
-  });
-  loadTalkingStudent();
-}
-
+// × im Fenster: ausladen, dann bleibt das Fenster offen und zeigt den neuen Stand.
 async function uninviteFromSession(invitationId) {
-  if (!(await rueckfrage('Diese Person wirklich wieder ausladen?', { ja: 'Ausladen', gefahr: true }))) return;
+  const et = _eigenerTalk;
+  const s = et && et.session;
+  const wer = s && [...(s.invitees || []), ...(s.coPresenters || []), ...(s.coPresentersAbgesagt || [])]
+    .find(c => c.id === invitationId);
+  if (!(await rueckfrage(`${wer ? wer.username : 'Diese Person'} wirklich wieder ausladen?`, { ja: 'Ausladen', gefahr: true }))) return;
   const r = await fetch(`/api/talking-invitations/${invitationId}`, { method: 'DELETE' });
   if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Ausladen.', 'fehler'); return; }
-  loadTalkingStudent();
+  if (et) {
+    const ok = await eigenerTalkLaden(et.sessionId, et.subjectId);
+    if (ok === false) closeModal('modal-talking-invite');
+  }
+  calReload();
 }
 
 // ── Admin ────────────────────────────────────────────────────────────────────

@@ -163,8 +163,8 @@ pruefe('Z8 drei Anstoesse kurz hintereinander: zwei Abfragen (eine laufende + ei
 seite.leere();
 wer = { userId: P.bo, username: 'bo', role: 'student', klasse: 'M3M4' };
 await lauf(`me = __werte.me; showApp()`, { me: wer }); await ruhe();
-pruefe('Z9 Schueler:in: Reiter wie bisher (Start, Kalender, Talks, Lerntheken, Mein Halbjahr, Allgemeine Infos)',
-  sicht(ADMIN_REITER) === '+home +calendar +talking -lzk +lerntheke -admin +halbjahr -plenum +infos -klasse', sicht(ADMIN_REITER));
+pruefe('Z9 Schueler:in: 5 Reiter (Start, Kalender, Lerntheken, Mein Halbjahr, Allgemeine Infos) - Talks nicht mehr (seit 2026-12-09)',
+  sicht(ADMIN_REITER) === '+home +calendar -talking -lzk +lerntheke -admin +halbjahr -plenum +infos -klasse', sicht(ADMIN_REITER));
 pruefe('Z10 bo: "Mein Kalender" zeigt 1 offene Einladung (Startseite laedt sie)', zahl('calendar') === '1 | 1 Einladung offen', zahl('calendar'));
 await lauf(`showView('halbjahr')`); await ruhe();
 pruefe('Z11 Schueler:innen: kein Umschalter (Mein Halbjahr bleibt eigener Reiter)', el('reiter-unter').hidden === true);

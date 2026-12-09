@@ -2775,8 +2775,8 @@ app.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
     // Die Einladung zum Mit-Vortrag braucht eine Antwort - auch bei einem Format, das nicht zaehlt.
     const mitVortragOffen = mitVortrag.rows.filter(r => r.meinStatus === 'eingeladen' && r.buchungStatus === 'ausstehend');
     // Anderes Format, das nicht zaehlt (2026-12-03): raus aus presenting/invitations - daran haengen
-    // Flammen, Pflicht-Felder und die Startseite. Es kommt getrennt als `formate` (zum Ansehen,
-    // Einladen und Antworten im Talks-Reiter).
+    // Flammen, Pflicht-Felder und die Startseite. Es kommt getrennt als `formate` (eigener Termin:
+    // "👥 Einladen / ausladen" in Woche/Kalender, openEigenerTalk).
     const zaehltR = r => r.zaehlt !== false;
     const mitDabei = mitDabeiAlle.filter(zaehltR);
     // Stabil sortiert: ohne Mit-Vortraege bleibt die Reihenfolge exakt die der Abfrage.

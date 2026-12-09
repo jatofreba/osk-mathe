@@ -205,7 +205,8 @@ pruefe('F1 Frage und Erklaerung: Leerzeile, sonst erstes "?" mit Text danach, so
   const fehlerZeilen = skript.split('\n').filter(z => /meldung\(/.test(z) && !z.trim().startsWith('//')
     && /\.error \|\||meldung\('(Fehler|Bitte)|\.fehler\)|\.fehler,/.test(z));
   const ohneArt = fehlerZeilen.filter(z => !z.includes(", 'fehler')"));
-  pruefe('S4 alle Fehlermeldungen als Fehler (mind. 45 Stellen)', fehlerZeilen.length >= 45 && ohneArt.length === 0,
+  // 42 seit 2026-12-09: mit dem Talks-Reiter der Schueler:innen fiel das Buchen-Fenster (3 Stellen) weg.
+  pruefe('S4 alle Fehlermeldungen als Fehler (mind. 42 Stellen)', fehlerZeilen.length >= 42 && ohneArt.length === 0,
     [fehlerZeilen.length, ohneArt.slice(0, 3)]);
   pruefe('S3 Rueckfrage-Fenster steht als letztes Fenster im Markup (liegt oben), Hinweis-Leiste mit aria-live',
     html.lastIndexOf('class="overlay"') === html.indexOf('<div class="overlay" id="modal-frage">') + '<div '.length

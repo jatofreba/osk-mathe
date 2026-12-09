@@ -34,7 +34,9 @@ for (const [name, text] of alle) {
 
 // --- 3) Die sichtbaren Stellen, die der Nutzer genannt hat ---------------
 // Talks
-pruefe('F3 Talk-Flammen in der Halbjahr-Uebersicht', html.includes('🔥 ${escHtml(subj.name)}-Talk-Flammen'));
+// Die Kachel "🔥 Mathe-Talk-Flammen" stand im Talks-Reiter der Schueler:innen (seit 2026-12-09 weg);
+// die Talk-Flammen je Fach stehen in "Meine Flammen" auf der Startseite.
+pruefe('F3 Talk-Flammen je Fach in "Meine Flammen"', html.includes("['🗣️', subj.name + '-Talks', talkingMineBySubject[subj.key]?.trophies?.earned || 0"));
 pruefe('F3b Talk-Bewertung vergibt Flammen',
   html.includes('selectTalkingRatePokal(${v})">${v} 🔥'), '');
 pruefe('F3c und die Beschriftung des Feldes heisst Flammen',

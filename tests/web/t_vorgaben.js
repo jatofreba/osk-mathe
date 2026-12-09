@@ -34,8 +34,8 @@ pruefe('V7b und ueberhaupt keine harte Soll-Zahl mehr in der Uebersicht',
 
 // --- 4: die uebrigen Anzeigen lasen die Einstellung schon vorher ----------
 // Die Admin-Uebersicht (renderTalkingOverview) gibt es seit 2026-10-14 nicht mehr.
-for (const [n, s] of [['Schueler-Karte', 'function buildTalkingPickerSummaryHtml'],
-                      ['Talks-Tab', 'function renderTalkingStudent']]) {
+// Den Talks-Reiter der Schueler:innen (renderTalkingStudent) gibt es seit 2026-12-09 nicht mehr.
+for (const [n, s] of [['Schueler-Karte', 'function buildTalkingPickerSummaryHtml']]) {
   const teil = schneide(s);
   pruefe('V8 ' + n + ' fragt die Einstellung ab',
     teil.includes('subjPflichtP(') && teil.includes('subjPflichtZ('), '');

@@ -394,41 +394,25 @@ lauf(`openCalBookModal(${normal})`);
 pruefe('S3 ... am normalen Talk wie bisher', el('calbook-title').textContent === '🎤 Mathe-Talk anmelden'
   && el('calbook-talk-auswahl').innerHTML.includes('👂 Wen lädst du zum Zuhören ein? <span style="font-weight:500;">(2–5)</span>'));
 lauf(`closeModal('modal-cal-book')`);
-wer = { userId: P.ada, username: 'ada', role: 'student', klasse: 'M3M4' };
-await lauf(`me = __werte.me; activeSubject = 'mathe'; loadTalkingStudent()`, { me: wer }); await ruhe();
-const tr = el('talking-student').innerHTML;
-const vorFormate = tr.split('Weitere Formate')[0];
-pruefe('S4 Talks-Reiter: der Checkout steht unter "Weitere Formate" (zaehlt nicht), oben nur der Talk (1/1 gehalten)',
-  tr.includes('Weitere Formate <span style="font-weight:500;font-size:13px;">· zählen nicht für die Mathe-Talks</span>')
-  && tr.includes('<div class="tsum-field-value">Checkout <span class="tsum-empty">· zählt nicht</span></div>')
-  && !vorFormate.includes('Rückblick') && tr.split('Weitere Formate')[1].includes('Rückblick')
-  && vorFormate.includes('🎤 1/1 gehalten') && vorFormate.includes('Brüche'), tr);
+// S4 (Talks-Reiter "Weitere Formate") und S7 (Buchen im Talks-Reiter) entfielen 2026-12-09 mit dem
+// Talks-Reiter fuer Schueler:innen; gebucht wird im Kalender (S1-S3), verwaltet am Termin (S5).
 wer = { userId: P.dan, username: 'dan', role: 'student', klasse: 'M3M4' };
-await lauf(`me = __werte.me; loadTalkingStudent()`, { me: wer }); await ruhe();
-lauf(`openInviteMoreModal(${offenS})`);
+await lauf(`me = __werte.me; loadCalendar()`, { me: wer }); await ruhe();
+const offenEintrag = JSON.parse(lauf(`JSON.stringify(calData.slots.find(s => s.id === ${offenC}))`));
+pruefe('S4 am eigenen Checkout (zaehlt nicht) gibt es "👥 Einladen / ausladen" wie am Talk',
+  lauf(`eigenerTalkVerwaltbar(__werte.s)`, { s: offenEintrag }) === true
+  && lauf(`mwAktion(__werte.s).ruf`, { s: offenEintrag }) === `openEigenerTalk(${offenS}, ${F.mathe})`, offenEintrag);
+await lauf(`openEigenerTalk(${offenS}, ${F.mathe})`); await ruhe();
 const nachlad = el('tinvite-classmates').innerHTML;
-pruefe('S5 Nachladen am eigenen Checkout (aus "Weitere Formate"): Grenzen des Termins - kein Zuhoeren, noch 1 weitere:r Vortragende:r',
-  !nachlad.includes('👂') && nachlad.includes('noch höchstens 1'), nachlad);
+pruefe('S5 Nachladen am eigenen Checkout: Grenzen des Termins - kein Zuhoeren, noch 1 weitere:r Vortragende:r; Titel nennt das Format',
+  !nachlad.includes('👂') && nachlad.includes('noch höchstens 1')
+  && el('tinvite-titel').textContent === '👥 Mathe-Checkout: Gemeinsam' && el('tinvite-dabei').innerHTML.includes('🎤 fin ⏳'),
+  [el('tinvite-titel').textContent, nachlad]);
 lauf(`closeModal('modal-talking-invite')`);
 wer = { userId: P.fin, username: 'fin', role: 'student', klasse: 'M3M4' };
-await lauf(`me = __werte.me; loadTalkingStudent()`, { me: wer }); await ruhe();
-pruefe('S6 offene Einladung zum Mit-Vortrag im Checkout: Banner nennt das Format',
-  el('talking-student').innerHTML.includes('<strong>dan</strong> möchte mit dir vortragen (Checkout): „Gemeinsam“'));
-// Talks-Reiter-Buchen: die Auswahl folgt dem gewaehlten Termin
-wer = { userId: P.eva, username: 'eva', role: 'student', klasse: 'M3M4' };
-await lauf(`me = __werte.me; loadTalkingStudent()`, { me: wer }); await ruhe();
-lauf('openBookSessionModal()');
-const optionen = el('tbook-slot').innerHTML;
-const vorher = el('tbook-classmates').innerHTML;
-el('tbook-slot').value = String(vier);
-lauf('tbookAuswahlNeu()');
-const nachher = el('tbook-classmates').innerHTML;
-el('tbook-slot').value = String(normal);
-lauf('tbookAuswahlNeu()');
-pruefe('S7 Talks-Reiter-Buchen: Checkout mit Bezeichnung in der Liste; Termin gewechselt -> Auswahl nach seinen Grenzen',
-  optionen.includes('>Checkout · ') && vorher.includes('(2–5)') && !nachher.includes('👂')
-  && el('tbook-classmates').innerHTML.includes('(2–5)'), [optionen, nachher]);
-lauf(`closeModal('modal-talking-book')`);
+await lauf(`me = __werte.me; loadCalendar()`, { me: wer }); await ruhe();
+pruefe('S6 offene Einladung zum Mit-Vortrag im Checkout: der Kasten im Kalender nennt das Format',
+  el('cal-invites').innerHTML.includes('<strong>dan</strong> möchte mit dir zusammen vortragen (Checkout) · Gemeinsam'), el('cal-invites').innerHTML);
 pruefe('S8 keine Fehlermeldung unterwegs', meldungen.length === 0, meldungen);
 
 // ── Q) Oeffentliche Tagesseite ───────────────────────────────────────────────

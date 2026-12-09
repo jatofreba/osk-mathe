@@ -2,6 +2,8 @@
 // Sandbox (seite_im_test.js) schickt ihre Anfragen an die echte server.js (server_im_test.js,
 // pglite). So laufen die Wege, die Schueler:innen und Lernbegleitung wirklich klicken: buchen mit
 // zweiter vortragender Person, annehmen, bewerten, Grenzen einstellen, nachladen, absagen.
+// Seit 2026-12-09 ohne Talks-Reiter fuer Schueler:innen: gebucht und geantwortet wird im Kalender,
+// der eigene Talk wird am Termin verwaltet (openEigenerTalk, "👥 Einladen / ausladen").
 import { PGlite } from '@electric-sql/pglite';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -86,68 +88,70 @@ const kalender = async (datum) => {
     calClassmates = await (await fetch('/api/classmates')).json(); calSelected = __werte.d; renderCalDetail(); renderCalInvites(); })()`, { d: datum });
 };
 
-// ── A) buchen mit zweiter vortragender Person (Talks-Reiter) ──────────────────
+// ── A) buchen mit zweiter vortragender Person (im Kalender - den Talks-Reiter haben ────
+//       Schueler:innen seit 2026-12-09 nicht mehr) ─────────────────────────────
 const t1 = tag(5);
 const s1 = await slot(t1);
 await als('dan');
-await lauf('loadTalkingStudent()'); await ruhe();
-lauf('openBookSessionModal()');
-liesKaestchen('tbook-classmates');
+await kalender(t1);
+lauf(`openCalBookModal(${s1})`);
+liesKaestchen('calbook-talk-auswahl');
+const fehlerImFenster = () => { const e = seite.element('calbook-error'); return e.style.display === 'none' ? '' : e.textContent; };
 pruefe('A1 beim Anmelden erst die Frage "Ich möchte nicht alleine vortragen" - die Liste dazu ist noch zu; darunter wer zuhoert (2-5)',
-  html('tbook-classmates').includes('Ich möchte nicht alleine vortragen') && !seite.element('tbook-nicht-allein').checked
-  && !sichtbar('tbook-mit-box') && html('tbook-classmates').includes('(2–5)')
-  && kaestchen.filter(k => k.klasse === 'tbook-mit-cb').length === 5 && kaestchen.filter(k => k.klasse === 'tbook-zu-cb').length === 5,
-  html('tbook-classmates'));
-schalte('tbook-nicht-allein', true);
-pruefe('A1b mit dem Haken erscheint "Mit wem trägst du vor? (höchstens 1)"', sichtbar('tbook-mit-box')
-  && html('tbook-classmates').includes('Mit wem trägst du vor? <span style="font-weight:500;">(höchstens 1)</span>'), html('tbook-classmates'));
-klick('tbook-mit-cb', 'gil');
+  html('calbook-talk-auswahl').includes('Ich möchte nicht alleine vortragen') && !seite.element('calbook-nicht-allein').checked
+  && !sichtbar('calbook-mit-box') && html('calbook-talk-auswahl').includes('(2–5)')
+  && kaestchen.filter(k => k.klasse === 'calbook-mit-cb').length === 5 && kaestchen.filter(k => k.klasse === 'calbook-zu-cb').length === 5,
+  html('calbook-talk-auswahl'));
+schalte('calbook-nicht-allein', true);
+pruefe('A1b mit dem Haken erscheint "Mit wem trägst du vor? (höchstens 1)"', sichtbar('calbook-mit-box')
+  && html('calbook-talk-auswahl').includes('Mit wem trägst du vor? <span style="font-weight:500;">(höchstens 1)</span>'), html('calbook-talk-auswahl'));
+klick('calbook-mit-cb', 'gil');
 pruefe('A2 wer mit vortraegt, ist bei den Zuhoerenden gesperrt - und mehr Mit-Vortragende gehen nicht',
-  kasten('tbook-zu-cb', 'gil').disabled && kasten('tbook-mit-cb', 'eli').disabled && !kasten('tbook-zu-cb', 'eli').disabled);
-schalte('tbook-nicht-allein', false);
+  kasten('calbook-zu-cb', 'gil').disabled && kasten('calbook-mit-cb', 'eli').disabled && !kasten('calbook-zu-cb', 'eli').disabled);
+schalte('calbook-nicht-allein', false);
 pruefe('A2b Haken wieder raus: Liste zu, gil nicht mehr gewaehlt und kann wieder zuhoeren',
-  !sichtbar('tbook-mit-box') && !kasten('tbook-mit-cb', 'gil').checked && !kasten('tbook-zu-cb', 'gil').disabled);
-schalte('tbook-nicht-allein', true);
-klick('tbook-zu-cb', 'eli'); klick('tbook-zu-cb', 'fay');
-seite.element('tbook-slot').value = String(s1);
-seite.element('tbook-thema').value = 'Pythagoras';
-await lauf('submitBookSession()'); await ruhe();
+  !sichtbar('calbook-mit-box') && !kasten('calbook-mit-cb', 'gil').checked && !kasten('calbook-zu-cb', 'gil').disabled);
+schalte('calbook-nicht-allein', true);
+klick('calbook-zu-cb', 'eli'); klick('calbook-zu-cb', 'fay');
+seite.element('calbook-thema').value = 'Pythagoras';
+await lauf('submitCalBook()'); await ruhe();
 pruefe('A2c Haken gesetzt, aber niemand gewaehlt: nachfragen statt allein buchen',
-  /Wähle, mit wem du vorträgst/.test(meldungen.pop() || '') && !(await eins(`SELECT 1 FROM talking_sessions WHERE slot_id=$1`, [s1])));
-klick('tbook-mit-cb', 'gil');
-klick('tbook-zu-cb', 'fay');
-await lauf('submitBookSession()'); await ruhe();
+  /Wähle, mit wem du vorträgst/.test(fehlerImFenster()) && !(await eins(`SELECT 1 FROM talking_sessions WHERE slot_id=$1`, [s1])), fehlerImFenster());
+klick('calbook-mit-cb', 'gil');
+klick('calbook-zu-cb', 'fay');
+await lauf('submitCalBook()'); await ruhe();
 pruefe('A3 nur eine Zuhoerende: die Seite sagt es, bevor etwas gebucht wird',
-  /mindestens 2 Personen zum Zuhören/.test(meldungen.pop() || '') && !(await eins(`SELECT 1 FROM talking_sessions WHERE slot_id=$1`, [s1])));
-klick('tbook-zu-cb', 'fay');
-await lauf('submitBookSession()'); await ruhe();
+  /mindestens 2 Personen zum Zuhören/.test(fehlerImFenster()) && !(await eins(`SELECT 1 FROM talking_sessions WHERE slot_id=$1`, [s1])), fehlerImFenster());
+klick('calbook-zu-cb', 'fay');
+await lauf('submitCalBook()'); await ruhe();
 const sess1 = (await eins(`SELECT id FROM talking_sessions WHERE slot_id=$1`, [s1])).id;
 const gilE = await einladungVon(sess1, 'gil'), eliE = await einladungVon(sess1, 'eli');
 pruefe('A4 gebucht: gil traegt mit vor (noch ohne Zusage), eli und fay hoeren zu',
   gilE.rolle === 'vortrag' && gilE.status === 'eingeladen' && eliE.rolle === 'zuhoeren' && (await einladungVon(sess1, 'fay')).rolle === 'zuhoeren');
-pruefe('A5 danach im Talks-Reiter: Mit-Vortrag "gil ⏳" mit ✕ zum Ausladen, gil nicht bei den Zuschauer:innen',
-  html('talking-student').includes('Mit-Vortrag:') && html('talking-student').includes('🎤 gil ⏳')
-  && html('talking-student').includes(`uninviteFromSession(${gilE.id})`)
-  && !/pill pill-blue">gil /.test(html('talking-student')), html('talking-student'));
+await kalender(t1);
+pruefe('A5 am eigenen Talk im Kalender: "👥 Einladen / ausladen"',
+  html('cal-detail').includes(`openEigenerTalk(${sess1}, ${F.mathe})">👥 Einladen / ausladen</button>`), html('cal-detail'));
+await lauf(`openEigenerTalk(${sess1}, ${F.mathe})`); await ruhe();
+pruefe('A6 im Fenster: Mit-Vortrag "gil ⏳" mit × zum Ausladen, gil nicht bei den Zuhoerenden; eli und fay hoeren zu',
+  html('tinvite-dabei').includes('🎤 gil ⏳') && html('tinvite-dabei').includes(`uninviteFromSession(${gilE.id})`)
+  && !html('tinvite-dabei').includes('👂 gil') && html('tinvite-dabei').includes('👂 eli ⏳')
+  && html('tinvite-dabei').includes('👂 fay ⏳'), html('tinvite-dabei'));
+lauf(`closeModal('modal-talking-invite')`);
 
 // ── B) die zweite Person antwortet ───────────────────────────────────────────
 await als('gil');
-await lauf('loadTalkingStudent()'); await ruhe();
-pruefe('B1 gil sieht oben die Anfrage von dan - mit Annehmen/Ablehnen',
-  html('talking-student').includes('Gemeinsam vortragen – bitte antworten (1)')
-  && html('talking-student').includes('<strong>dan</strong> möchte mit dir vortragen')
-  && html('talking-student').includes(`respondTalkingInvitation(${gilE.id}, true)`), html('talking-student'));
 await kalender(t1);
-pruefe('B2 im Kalender: "dan & Du ⏳" mit Annehmen/Ablehnen',
+pruefe('B1 im Kalender: "dan & Du ⏳" mit Annehmen/Ablehnen - verwalten kann gil den Talk nicht (gebucht hat dan)',
   html('cal-detail').includes('<strong>dan & Du <span title="noch keine Antwort">⏳</span>')
-  && html('cal-detail').includes(`calRespondInvite(${gilE.id}, true)`), html('cal-detail'));
-pruefe('B3 im Einladungs-Kasten: "dan moechte mit dir zusammen vortragen"',
-  html('cal-invites').includes('<strong>dan</strong> möchte mit dir zusammen vortragen'), html('cal-invites'));
-await lauf(`respondTalkingInvitation(${gilE.id}, true)`); await ruhe();
-pruefe('B4 angenommen: der Talk steht bei gil unter den eigenen Vortraegen - gebucht von dan, ohne Verwalten',
-  html('talking-student').includes('Gebucht von:') && html('talking-student').includes('Pythagoras')
-  && !html('talking-student').includes('bitte antworten') && !html('talking-student').includes(`openInviteMoreModal(${sess1})`)
-  && !html('talking-student').includes(`uninviteFromSession(${eliE.id})`), html('talking-student'));
+  && html('cal-detail').includes(`calRespondInvite(${gilE.id}, true)`) && !html('cal-detail').includes('openEigenerTalk'), html('cal-detail'));
+pruefe('B2 im Einladungs-Kasten: "dan moechte mit dir zusammen vortragen" mit Annehmen',
+  html('cal-invites').includes('<strong>dan</strong> möchte mit dir zusammen vortragen · Pythagoras')
+  && html('cal-invites').includes(`calRespondInvite(${gilE.id}, true)`), html('cal-invites'));
+await lauf(`calRespondInvite(${gilE.id}, true)`); await ruhe();
+pruefe('B3 angenommen', (await einladungVon(sess1, 'gil')).status === 'angenommen');
+await lauf(`openEigenerTalk(${sess1}, ${F.mathe})`); await ruhe();
+pruefe('B4 das Verwalten-Fenster gibt es fuer gil nicht (nur dans Buchung) - Hinweis statt fremder Liste',
+  /ließ sich gerade nicht laden/.test(meldungen.pop() || ''));
 await kalender(t1);
 pruefe('B5 im Kalender: "dan & Du" und "🎤 Du traegst mit vor"',
   html('cal-detail').includes('<strong>dan & Du</strong>') && html('cal-detail').includes('🎤 Du trägst mit vor'), html('cal-detail'));
@@ -158,8 +162,7 @@ await kalender(t1);
 pruefe('C1 eli sieht beide Vortragenden: "dan & gil"', html('cal-detail').includes('<strong>dan & gil</strong>'), html('cal-detail'));
 pruefe('C2 und eine ganz normale Einladung zum Zuhoeren', html('cal-invites').includes('<strong>dan</strong> · Pythagoras')
   && !html('cal-invites').includes('zusammen vortragen'), html('cal-invites'));
-await lauf('loadTalkingStudent()'); await ruhe();
-pruefe('C3 im Talks-Reiter bei den Einladungen: "Von: dan & gil"', html('talking-student').includes('dan & gil'), html('talking-student'));
+pruefe('C3 und nichts zum Verwalten (nur dan bucht)', !html('cal-detail').includes('openEigenerTalk'), html('cal-detail'));
 
 // ── D) die Lernbegleitung bewertet ───────────────────────────────────────────
 await als('lb');
@@ -223,8 +226,7 @@ pruefe('E3c beim naechsten Oeffnen: laufendes Halbjahr "abweichend", mit der eig
   && feld('ssettings-reset').style.display === '', [feld('ssettings-pp').value, html('ssettings-hj')]);
 
 await als('dan');
-await lauf('loadTalkingStudent()'); await ruhe();
-lauf(`openInviteMoreModal(${sess1})`);
+await lauf(`openEigenerTalk(${sess1}, ${F.mathe})`); await ruhe();
 liesKaestchen('tinvite-classmates');
 const mitWerte = kaestchen.filter(k => k.klasse === 'tinvite-mit-cb').map(k => +k.value).sort();
 pruefe('E4 weitere einladen: nur wer noch nicht dabei ist; Mit-Vortrag noch hoechstens 1, Zuhoeren noch hoechstens 3',
@@ -232,21 +234,26 @@ pruefe('E4 weitere einladen: nur wer noch nicht dabei ist; Mit-Vortrag noch hoec
   && html('tinvite-classmates').includes('noch höchstens 3'), html('tinvite-classmates'));
 pruefe('E4b es traegt schon jemand mit vor - dann ohne die Frage "nicht alleine", die Liste steht gleich da',
   !html('tinvite-classmates').includes('nicht alleine') && !seite.element('tinvite-mit-box'), html('tinvite-classmates'));
+pruefe('E4c gils Vortrag ist bewertet: "🎤 gil ✓" ohne × (ausladen geht dann nicht mehr)',
+  html('tinvite-dabei').includes('🎤 gil ✓</span>') && !html('tinvite-dabei').includes(`uninviteFromSession(${gilE.id})`), html('tinvite-dabei'));
 klick('tinvite-mit-cb', 'hal');
 await lauf('submitInviteMore()'); await ruhe();
 const halE = await einladungVon(sess1, 'hal');
 pruefe('E5 hal ist als Vortragende eingeladen', halE && halE.rolle === 'vortrag' && halE.status === 'eingeladen', halE);
 await als('hal');
-await lauf(`respondTalkingInvitation(${halE.id}, false)`); await ruhe();
+await lauf(`calRespondInvite(${halE.id}, false)`); await ruhe();
 await als('dan');
-await lauf('loadTalkingStudent()'); await ruhe();
+await lauf(`openEigenerTalk(${sess1}, ${F.mathe})`); await ruhe();
 pruefe('E6 dan sieht die Absage ("🎤 hal ✗") und kann die Zeile ausladen',
-  html('talking-student').includes('🎤 hal ✗') && html('talking-student').includes(`uninviteFromSession(${halE.id})`), html('talking-student'));
-lauf(`openInviteMoreModal(${sess1})`);
+  html('tinvite-dabei').includes('🎤 hal ✗') && html('tinvite-dabei').includes(`uninviteFromSession(${halE.id})`), html('tinvite-dabei'));
 liesKaestchen('tinvite-classmates');
 pruefe('E7 und wird nicht gleich noch einmal gefragt (erst ausladen)', !kaestchen.some(k => k.value === String(P.hal)));
 await lauf(`uninviteFromSession(${halE.id})`); await ruhe();
-pruefe('E8 ausgeladen: die Zeile ist weg', !(await einladungVon(sess1, 'hal')));
+liesKaestchen('tinvite-classmates');
+pruefe('E8 ausgeladen: die Zeile ist weg - das Fenster bleibt offen, zeigt es und bietet hal wieder an',
+  !(await einladungVon(sess1, 'hal')) && !html('tinvite-dabei').includes('hal')
+  && kaestchen.some(k => k.klasse === 'tinvite-mit-cb' && k.value === String(P.hal)), html('tinvite-dabei'));
+lauf(`closeModal('modal-talking-invite')`);
 
 // ── K) im Kalender buchen: Fach verlangt zwei Vortragende, Fachbuero wie bisher ──
 await srv.rufe('post', '/api/admin/subjects/:id', { session: { userId: LB, role: 'admin', klasse: 'M3M4' }, params: { id: F.englisch },
@@ -369,8 +376,9 @@ await lauf('talkBuchendeSetzen()'); await ruhe();
 pruefe('P3 zurueck zu dan, diesmal ohne "weiter mit vortragen": eli ist ganz raus, dans Mit-Vortrags-Zeile weg',
   (await praesentierend()) === P.dan && !(await einladungVon(sess1, 'eli')) && !(await einladungVon(sess1, 'dan')));
 await als('dan');
-await lauf('loadTalkingStudent()'); await ruhe();
-pruefe('P4 dan verwaltet den Talk wieder (weitere einladen)', html('talking-student').includes(`openInviteMoreModal(${sess1})`));
+await kalender(t1);
+pruefe('P4 dan verwaltet den Talk wieder (👥 Einladen / ausladen am Termin)',
+  html('cal-detail').includes(`openEigenerTalk(${sess1}, ${F.mathe})`), html('cal-detail'));
 await als('lb');
 await lauf('loadTalkingAdmin()'); await ruhe();
 lauf(`openTalkBeteiligte(${sess1}, 'talks')`);

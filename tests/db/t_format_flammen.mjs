@@ -218,23 +218,8 @@ pruefe('P12 Anzeige: ohne erreichbare Flammen "✓", mehr als erlaubt (alt) werd
   lauf(`talkingPokalStr(0, 0)`).includes('✓') && (lauf(`talkingPokalStr(4, 2)`).match(/🔥/g) || []).length === 4
   && (lauf(`talkingPokalStr(1, 2)`).match(/🔥/g) || []).length === 2);
 
-// Schueler:innen sehen es unter "Weitere Formate": die Zelle des Checkouts (07:00) zeigt so viele
-// Flammen, wie es dort hoechstens gibt - ada 2 von 2, bo (Mit-Vortrag) 2 von 2, cleo (Zuhoeren 0) "✓".
-const formatZelle = async (name, uhrzeit) => {
-  wer = { userId: P[name], username: name, role: 'student', klasse: 'M3M4' };
-  await lauf(`me = __werte.me; activeSubject = 'mathe'; loadTalkingStudent()`, { me: wer }); await ruhe();
-  const html = el('talking-student').innerHTML;
-  const block = html.slice(html.indexOf('Weitere Formate'));
-  return block.split('tsum-cell tsum-cell-wide').find(z => z.includes(uhrzeit)) || '';
-};
-const flammen = z => (z.match(/🔥/g) || []).length;
-const adaZ = await formatZelle('ada', '07:00');
-pruefe('P13 Schueler-Ansicht Vortrag: Checkout 2/0 zeigt ada 2 + bo 2 Flammen, cleo "✓" (ohne Flammen)',
-  flammen(adaZ) === 4 && adaZ.includes('ohne Flammen') && !adaZ.includes('opacity:.18'), [flammen(adaZ), adaZ.slice(0, 200)]);
-const cleoZ = await formatZelle('cleo', '07:00');
-const cleoAlt = await formatZelle('cleo', '08:00');
-pruefe('P14 Schueler-Ansicht Zuhoeren: Checkout 2/0 nur "✓"; alter Checkout ohne Werte 2 von 2 wie beim Talk',
-  flammen(cleoZ) === 0 && cleoZ.includes('ohne Flammen') && flammen(cleoAlt) === 2, [flammen(cleoZ), flammen(cleoAlt)]);
+// P13/P14 (Zellen unter "Weitere Formate" im Talks-Reiter der Schueler:innen) entfielen 2026-12-09
+// mit dem Reiter. Die Hoechstzahl je Person pruefen P9-P12 oben (Bewerten, Anzeige talkingPokalStr).
 
 console.log(`\n${ok} Pruefungen ok`);
 process.exit(0);

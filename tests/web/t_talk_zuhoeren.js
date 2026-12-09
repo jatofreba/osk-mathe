@@ -6,8 +6,8 @@ const html = lies('public/index.html');
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 const schneide = k => { const a = html.indexOf(k); if (a < 0) throw new Error('fehlt: ' + k); return html.slice(a, html.indexOf('\n}\n', a) + 2); };
-const api = new Function(schneide('function talkingGroupByHalbjahr(') + schneide('function talkingGroupByHalbjahrFull(')
-  + '\nreturn { talkingGroupByHalbjahr, talkingGroupByHalbjahrFull };')();
+// talkingGroupByHalbjahrFull (Detailtabelle im Talks-Reiter der Schueler:innen) entfiel 2026-12-09.
+const api = new Function(schneide('function talkingGroupByHalbjahr(') + '\nreturn { talkingGroupByHalbjahr };')();
 
 const e = (name, status, attendedStatus) => ({ name, status, attendedStatus, halbjahr: '2627_1', datum: '2026-10-0' + (name.length % 9 + 1) });
 const einladungen = [
@@ -23,9 +23,6 @@ const namen = gruppen => gruppen.flatMap(g => g.listening.map(i => i.name)).sort
 pruefe('Z1 Flammen-Zaehlung: zugesagt + nachweislich da (auch ohne Antwort oder trotz Absage)',
   namen(api.talkingGroupByHalbjahr([], einladungen)) === 'abgesagt-doch-da,ohne-antwort-da,zugesagt',
   namen(api.talkingGroupByHalbjahr([], einladungen)));
-pruefe('Z2 Detailtabelle: alle ausser Absagen - wer trotz Absage da war, steht drin',
-  namen(api.talkingGroupByHalbjahrFull([], einladungen)) === 'abgesagt-doch-da,ohne-antwort-da,ohne-antwort-nicht-da,ohne-antwort-offen,zugesagt',
-  namen(api.talkingGroupByHalbjahrFull([], einladungen)));
-pruefe('Z3 eine offene Anfrage bleibt draussen', !namen(api.talkingGroupByHalbjahrFull([], [e('anfrage', 'angefragt', 'ausstehend')])));
+pruefe('Z2 die Detailtabelle des alten Talks-Reiters ist weg', !html.includes('function talkingGroupByHalbjahrFull('));
 
 console.log('\n' + ok + ' Pruefungen bestanden.');

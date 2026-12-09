@@ -52,7 +52,7 @@ const basis = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {
             + schneide('function lwBuchbar(s) {') + schneide('function lwPlaetzeFrei(s) {')
             + schneide('function lwFreiKlasse(s) {') + schneide('function lwStandText(s, sonst) {')
             + schneide('function mwSelbstAustragbar(s) {') + schneide('function mwEigen(s) {')
-            + schneide('function mwState(s) {');
+            + schneide('function mwState(s) {') + schneide('function eigenerTalkVerwaltbar(s) {');
 
 const mach = (name, extra) =>
   new Function('FAECHER', stubs + basis + extra + '\nreturn ' + name + ';')(FAECHER);
