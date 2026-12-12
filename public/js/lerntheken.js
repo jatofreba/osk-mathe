@@ -8,23 +8,6 @@ function effectiveKurs(ltKey) {
   return accessData['_kurs_' + ltKey] || accessData['_kursDefault'] || me?.kurs || 'E';
 }
 
-async function syncStations() {
-  if (!ltMeta.length) return;
-  const btn = document.getElementById('btn-sync');
-  const orig = btn.textContent;
-  btn.disabled = true; btn.textContent = '⟳ Synchronisiere…';
-  const results = [];
-  for (const lt of ltMeta) {
-    const r = await fetch(`/api/admin/sync-stations/${lt.id}`, { method: 'POST' });
-    const d = await r.json();
-    results.push(r.ok ? `${lt.title}: ${d.stations} Stationen ✓` : `${lt.title}: ${d.error}`);
-  }
-  btn.disabled = false; btn.textContent = orig;
-  Object.keys(ltMetaCache || {}).forEach(k => delete ltMetaCache[k]);
-  ltMeta = []; // force reload on next admin open
-  meldung('Sync abgeschlossen:\n' + results.join('\n'));
-}
-
 function toggleAdminView() {
   adminViewMode = adminViewMode === 'groups' ? 'matrix' : 'groups';
   const btn = document.getElementById('btn-view-toggle');
