@@ -1,8 +1,8 @@
 // Prueft die Kursung je Fach in der Kopfzeile.
 const fs = require('fs');
-const { lies, liesSeite } = require('../lib/quelle');
+const { liesSeite, liesServer } = require('../lib/quelle');
 const html = liesSeite();
-const srv = lies('server.js');
+const srv = liesServer();
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 

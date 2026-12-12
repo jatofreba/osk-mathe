@@ -1,6 +1,9 @@
-// Laedt server.js als GANZES Modul gegen ein pglite-Postgres - mit Attrappen fuer Express, pg,
-// Sessions, bcrypt und git. So laufen die echten Routen samt aller Helfer, und initDB() baut bzw.
-// migriert die Datenbank genau wie beim Serverstart.
+// Laedt den GANZEN Server (server.js und alles, was es aus server/ laedt) gegen ein pglite-Postgres -
+// mit Attrappen fuer Express, pg, Sessions, bcrypt und git. So laufen die echten Routen samt aller
+// Helfer, und initDB() baut bzw. migriert die Datenbank genau wie beim Serverstart.
+// Eigene Module (require('./...')) liest der Test wie Node von der Platte, jedes einmal; Pakete
+// (express, pg ...) sind Attrappen. express.Router() zeichnet in dieselbe Routenliste auf - in der
+// Reihenfolge, in der server/app.js die Router einbindet.
 //
 //   const srv = await ladeServer(quelltext, db);          // db = new PGlite()
 //   const r = await srv.rufe('get', '/api/calendar', { session: { userId: 3, role: 'student', klasse: 'M3M4' } });
@@ -10,6 +13,7 @@
 // Lerntheken-HTML neu schreiben) - sie werden nur gezaehlt: srv.dateiSchreibversuche.
 const realFs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { poolAus, WURZEL } = require('./quelle');
 
 const SCHREIBEND = ['writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'renameSync', 'rename',
@@ -23,10 +27,14 @@ async function ladeServer(quelltext, db) {
     use() {}, set() {},
     listen(port, cb) { if (cb) cb(); gestartet(); return { close() {} }; },
   };
-  for (const m of ['get', 'post', 'patch', 'put', 'delete']) {
-    app[m] = (pfad, ...handler) => { if (typeof pfad === 'string') routen.push({ m, pfad, handler }); };
-  }
+  const METHODEN = ['get', 'post', 'patch', 'put', 'delete'];
+  const zeichneAuf = ziel => {
+    for (const m of METHODEN) ziel[m] = (pfad, ...handler) => { if (typeof pfad === 'string') routen.push({ m, pfad, handler }); };
+    return ziel;
+  };
+  zeichneAuf(app);
   const express = () => app;
+  express.Router = () => zeichneAuf({ use() {} });
   express.json = () => (q, r, n) => n && n();
   express.urlencoded = () => (q, r, n) => n && n();
   express.static = () => (q, r, n) => n && n();
@@ -52,7 +60,19 @@ async function ladeServer(quelltext, db) {
     path,
     child_process: { execSync: () => 'test' },
   };
-  const req = name => {
+  const PARAMETER = ['require', 'module', 'exports', '__filename', '__dirname'];
+  const geladen = new Map();
+  const requireAus = dir => name => {
+    if (name.startsWith('./') || name.startsWith('../')) {
+      let datei = path.resolve(dir, name);
+      if (!datei.endsWith('.js')) datei += '.js';
+      if (geladen.has(datei)) return geladen.get(datei).exports;
+      const mod = { exports: {} };
+      geladen.set(datei, mod);
+      vm.compileFunction(realFs.readFileSync(datei, 'utf8'), PARAMETER, { filename: datei })(
+        requireAus(path.dirname(datei)), mod, mod.exports, datei, path.dirname(datei));
+      return mod.exports;
+    }
     if (name in attrappen) return attrappen[name];
     throw new Error('server_im_test: unbekanntes Modul ' + name);
   };
@@ -62,8 +82,8 @@ async function ladeServer(quelltext, db) {
   const alterLog = console.log, alterWarn = console.warn;
   console.log = () => {}; console.warn = () => {};
   try {
-    new Function('require', 'module', 'exports', '__filename', '__dirname', quelltext)(
-      req, module, module.exports, path.join(WURZEL, 'server.js'), WURZEL);
+    vm.compileFunction(quelltext, PARAMETER, { filename: path.join(WURZEL, 'server.js') })(
+      requireAus(WURZEL), module, module.exports, path.join(WURZEL, 'server.js'), WURZEL);
     // Die Sicherheits-Uhr wird danach abgeraeumt: sonst hielt sie jeden Test, der nicht selbst
     // process.exit ruft, noch eine Minute am Leben (die Suite brauchte dadurch ueber 10 Minuten).
     let uhr;

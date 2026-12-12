@@ -74,9 +74,9 @@ pruefe('C1 kein Name in zwei Dateien', !doppelt.length, doppelt.join('; '));
 pruefe('C2 die Suche sieht die Funktionen (Gegenprobe)', wo.get('showApp') === 'rahmen.js' && wo.get('meldung') === 'kern.js' && wo.size > 600, wo.size);
 
 // ── D) Stand an den Adressen (Server) ────────────────────────────────────────
-const server = lies('server.js');
+const server = lies('server/app.js');
 const a = server.indexOf('function sendeIndexHtml(');
-const sende = new Function('fs', 'path', '__dirname', 'GIT_HASH',
+const sende = new Function('fs', 'path', 'WURZEL', 'GIT_HASH',
   'let indexHtmlCache = null;\n' + server.slice(a, server.indexOf('\n}\n', a) + 2) + '\nreturn sendeIndexHtml;')(fs, path, WURZEL, 'abc1234');
 let gesendet = '';
 const kopf = {};

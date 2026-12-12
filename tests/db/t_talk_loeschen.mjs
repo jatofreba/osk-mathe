@@ -10,7 +10,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesServer } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -129,7 +129,7 @@ pruefe('E3 Termin eines anderen Tandems: nicht gefunden, bleibt', r.code === 404
   const b = await loesche(t.s);
   pruefe('R2 einmal geloescht, beim zweiten Mal nicht gefunden', a.code === 200 && b.code === 404 && !(await bestand(t)).slot, [a, b]);
   pruefe('R2b die Route sperrt den Termin bis zum Loeschen',
-    /FROM talking_slots sl LEFT JOIN talking_sessions ts ON ts.slot_id = sl.id\s+WHERE sl.id=\$1 AND sl.klasse=\$2 FOR UPDATE OF sl/.test(lies('server.js')));
+    /FROM talking_slots sl LEFT JOIN talking_sessions ts ON ts.slot_id = sl.id\s+WHERE sl.id=\$1 AND sl.klasse=\$2 FOR UPDATE OF sl/.test(liesServer()));
 }
 
 console.log(`\n${ok} Pruefungen ok`);

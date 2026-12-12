@@ -1,8 +1,8 @@
 // Prueft die Serverseite von "Fachbuero fuer weitere Anmeldungen schliessen":
 // Migration, Endpunkt, Riegel beim Buchen/Anfragen und der Kalender-Filter.
 const fs = require('fs');
-const { lies } = require('../lib/quelle');
-const srv = lies('server.js');
+const { liesServer } = require('../lib/quelle');
+const srv = liesServer();
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
@@ -32,7 +32,7 @@ function handler(marke, parameter) {
 
 // --- 2) Der Endpunkt -----------------------------------------------------
 {
-  const marke = "app.post('/api/admin/talking-slots/:id/geschlossen'";
+  const marke = "router.post('/api/admin/talking-slots/:id/geschlossen'";
   pruefe('G2 es gibt den Endpunkt', srv.includes(marke));
   const teil = srv.slice(srv.indexOf(marke), srv.indexOf('\n});\n', srv.indexOf(marke)));
   pruefe('G2b er ist admin-geschuetzt', teil.includes('requireAdmin'), teil.slice(0, 120));
@@ -97,28 +97,28 @@ function handler(marke, parameter) {
     })
     .then(() => {
       // --- 3) Riegel beim Buchen und Anfragen ---------------------------
-      const buchen = srv.slice(srv.indexOf("app.post('/api/talking-sessions',"),
-                               srv.indexOf("app.post('/api/talking-sessions/:id/invite'"));
+      const buchen = srv.slice(srv.indexOf("router.post('/api/talking-sessions',"),
+                               srv.indexOf("router.post('/api/talking-sessions/:id/invite'"));
       pruefe('G5 Buchen holt die Spalte', buchen.includes('sl.geschlossen'), '');
       pruefe('G5b und lehnt geschlossene Termine fuer Schueler:innen ab',
         /if \(slotCheck\.rows\[0\]\.geschlossen && req\.session\.role !== 'admin'\)/.test(buchen), '');
       pruefe('G5c die Lernbegleitung darf weiterhin eintragen',
         buchen.includes("req.session.role !== 'admin'"), '');
 
-      const anfrage = srv.slice(srv.indexOf("app.post('/api/talking-slots/:id/request'"),
-                                srv.indexOf("app.post('/api/talking-invitations/:id/withdraw'"));
+      const anfrage = srv.slice(srv.indexOf("router.post('/api/talking-slots/:id/request'"),
+                                srv.indexOf("router.post('/api/talking-invitations/:id/withdraw'"));
       pruefe('G6 Anfragen holt die Spalte', anfrage.includes('sl.geschlossen'), '');
       pruefe('G6b und wird bei geschlossenen Terminen abgelehnt',
         /if \(s\.geschlossen\) return res\.status\(409\)/.test(anfrage), '');
 
-      const offen = srv.slice(srv.indexOf("app.get('/api/talking-slots/open'"),
-                              srv.indexOf("app.get('/api/talking-sessions/mine'"));
+      const offen = srv.slice(srv.indexOf("router.get('/api/talking-slots/open'"),
+                              srv.indexOf("router.get('/api/talking-sessions/mine'"));
       pruefe('G7 die Liste freier Termine laesst geschlossene aus',
         offen.includes('s.geschlossen = false'), '');
 
       // --- 4) Der Kalender-Filter ---------------------------------------
-      const kal = srv.slice(srv.indexOf("app.get('/api/calendar'"),
-                            srv.indexOf('// ── Halbjahr-Übersicht'));
+      const kal = srv.slice(srv.indexOf("router.get('/api/calendar'"),
+                            srv.indexOf('\n});\n', srv.indexOf("router.get('/api/calendar'")));
       pruefe('G8 der Kalender liefert den Zustand mit', kal.includes('s.geschlossen,'), '');
 
       const a = kal.indexOf('    })).filter(s => {');

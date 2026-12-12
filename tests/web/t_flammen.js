@@ -2,11 +2,11 @@
 // die die Nutzer:innen wirklich sehen (Talks, LZK, Ranglisten, Uebersichten),
 // steht die Flamme mit grammatisch richtiger Beschriftung daneben.
 const fs = require('fs');
-const { lies, liesSeite } = require('../lib/quelle');
+const { lies, liesSeite, liesServer } = require('../lib/quelle');
 const html = liesSeite();
 const js   = lies('public/lerntheken/lerntheke.js');
 const css  = lies('public/lerntheken/lerntheke.css');
-const srv  = lies('server.js');
+const srv  = liesServer();
 const py   = ['tools/arbeitsstaende/app/arbeitsstaende_app.py',
               'tools/arbeitsstaende/app/arbeitsstaende_data.py',
               'tools/arbeitsstaende/app/osk_sync.py',
@@ -16,7 +16,7 @@ const py   = ['tools/arbeitsstaende/app/arbeitsstaende_app.py',
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 
-const alle = [['index.html', html], ['lerntheke.js', js], ['lerntheke.css', css], ['server.js', srv], ...py];
+const alle = [['index.html', html], ['lerntheke.js', js], ['lerntheke.css', css], ['server', srv], ...py];
 
 // --- 1) Keine Reste ------------------------------------------------------
 for (const [name, text] of alle) {

@@ -3,8 +3,11 @@
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'fs';
 import quelle from '../lib/quelle.js';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { ladeServer } = require('../lib/server_im_test.js');
 
-const src = quelle.lies('server.js');
+const src = quelle.liesServer();
 const html = quelle.liesSeite();
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -12,11 +15,8 @@ const pruefe = (n, b, e) => {
   ok++; console.log('OK  ' + n);
 };
 
-const a0 = src.indexOf('async function initDB() {');
-const s0 = src.indexOf('`', src.indexOf('await pool.query(', a0)) + 1;
 const db = new PGlite();
-await db.exec(src.slice(s0, src.indexOf('\n  `);', s0)));
-const pool = quelle.poolAus(db);
+const srv = await ladeServer(quelle.lies('server.js'), db);
 const eins = async (sql, p) => (await db.query(sql, p || [])).rows[0];
 const alle = async (sql, p) => (await db.query(sql, p || [])).rows;
 
@@ -24,14 +24,17 @@ const MATHE = (await eins(`SELECT id FROM subjects WHERE key='mathe'`)).id;
 const neu = async (name, rolle, klasse = 'M3M4') =>
   (await eins(`INSERT INTO users (username, password_hash, klasse, role) VALUES ($1,'x',$2,$3) RETURNING id`, [name, klasse, rolle])).id;
 const GABRIEL = await neu('ga.em', 'student');
-const HERF = await neu('herf', 'admin');
+const HERF = await neu('lb.test', 'admin');
 
-// Der echte Handler, herausgeschnitten wie in t_lzk_mehrere
-const hilfen = src.slice(src.indexOf("const LZK_STATUS = "), src.indexOf("app.get('/api/lzk',"));
-const marke = "app.post('/api/admin/lzk/eintrag', requireAdmin";
-const roh = src.slice(src.indexOf(marke), src.indexOf('\n});\n', src.indexOf(marke)));
-const H = new Function('pool', hilfen + '\nreturn async function (req, res) '
-  + roh.slice(roh.indexOf('{', roh.indexOf('async (req, res)'))) + '\n};')(pool);
+// Die echten Handler aus dem ganzen Server (server_im_test) - die Marke nennt Methode und Pfad.
+// Wie frueher nur der eigentliche Handler: die Rechtepruefung davor ersetzt die Session.
+function handler(marke) {
+  const [, m, pfad] = marke.match(/^router\.(\w+)\('([^']+)'/);
+  const r = srv.routen.find(x => x.m === m && x.pfad === pfad);
+  if (!r) throw new Error('nicht gefunden: ' + marke);
+  return r.handler[r.handler.length - 1];
+}
+const H = handler("router.post('/api/admin/lzk/eintrag', requireAdmin");
 const rufe = async body => {
   const r = { code: 200, body: null };
   r.status = c => { r.code = c; return r; };

@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-npm install --prefix tests   # einmalig: pglite (Postgres im Prozess) für die db-Tests
+npm install --prefix tests   # einmalig: pglite (Postgres im Prozess) für die db-Tests, eslint
 npm test                     # alles
 node tests/run.js lzk        # nur Suiten, deren Dateiname "lzk" enthält
 ```
@@ -12,16 +12,18 @@ sich auch einzeln starten, z. B. `node tests/web/t_lzk_ui.js`.
 
 | Ordner  | prüft | wie |
 |---------|-------|-----|
-| `web/`  | Oberfläche (`public/index.html` mit `public/js`/`public/css`, `lerntheke.js`/`.css`, `tag.html`, Lerntheken-Seiten) und Teile von `server.js` | Funktionen werden aus dem Quelltext herausgeschnitten und mit Attrappen (DOM, `fetch`, Daten) ausgeführt |
-| `db/`   | Routen und Migrationen aus `server.js` | gegen ein echtes Postgres 16 im Prozess ([pglite](https://pglite.dev)); die Datenbank entsteht aus `initDB()` wie beim Serverstart |
+| `lint/` | `server.js`, `server/**`, `public/js/*` (als ein Skript) und die `onclick`-Aufrufe in `index.html` | ESLint, nur Fehler-Regeln (`no-undef`, `no-redeclare` …) – vor allem: kein Name ohne Herkunft |
+| `web/`  | Oberfläche (`public/index.html` mit `public/js`/`public/css`, `lerntheke.js`/`.css`, `tag.html`, Lerntheken-Seiten) und Teile des Servers | Funktionen werden aus dem Quelltext herausgeschnitten und mit Attrappen (DOM, `fetch`, Daten) ausgeführt |
+| `db/`   | Routen und Migrationen des Servers (`server/routes`, `server/schema.js`) | gegen ein echtes Postgres 16 im Prozess ([pglite](https://pglite.dev)); die Datenbank entsteht aus `initDB()` wie beim Serverstart |
 | `tool/` | das Python-Tool in `tools/arbeitsstaende/app` | braucht Python 3 mit `openpyxl` und `tkinter`; dazu läuft der eigene Test des Tools |
 
-Fehlt pglite oder Python, wird der Teil übersprungen und gemeldet (auf GitHub zählt das als Fehler).
+Fehlt pglite, eslint oder Python, wird der Teil übersprungen und gemeldet (auf GitHub zählt das als Fehler).
 
 ### Zwei Hilfen in `lib/`
 
-- `server_im_test.js` – lädt die **ganze** `server.js` gegen pglite (Express, Sessions, bcrypt
-  sind Attrappen; Dateischreiben wird nur gezählt). `srv.rufe('post', '/api/talking-sessions', { session, body })`
+- `server_im_test.js` – lädt den **ganzen** Server (`server.js` und alles, was er aus `server/`
+  lädt) gegen pglite (Express, Sessions, bcrypt sind Attrappen; Dateischreiben wird nur gezählt;
+  `express.Router()` zeichnet in dieselbe Routenliste auf). `srv.rufe('post', '/api/talking-sessions', { session, body })`
   ruft die echte Route, `srv.rufeUrl` dasselbe mit einer fertigen URL.
 - `seite_im_test.js` – lädt die **ganze** Startseite in eine Sandbox: `public/index.html` mit allen
   Stylesheets aus `public/css` und Skripten aus `public/js`, zusammengesetzt von `liesSeite()`
@@ -35,7 +37,9 @@ Fehlt pglite oder Python, wird der Teil übersprungen und gemeldet (auf GitHub z
 
 - **Immer die echten Dateien lesen**: `lies()` aus `lib/quelle.js`, in Python `pfade.py`.
   Eine Kopie prüft irgendwann einen alten Stand, ohne dass es auffällt. Für die Startseite
-  `liesSeite()` statt `lies('public/index.html')` – die Datei selbst ist nur noch Markup.
+  `liesSeite()` statt `lies('public/index.html')` – die Datei selbst ist nur noch Markup. Für
+  Textprüfungen am Server `liesServer()` (alle Server-Dateien hintereinander; Routen heißen dort
+  `router.get(...)`). Lieber noch: die Route im ganzen Server aufrufen (`srv.rufe`).
 - `lies()` liefert LF-Zeilenenden. Unter Windows checkt Git CRLF aus; die Schnittmarken
   (`'\n}\n'`) fänden sonst nichts.
 - Suiten schneiden Funktionen über ihre **genaue Signatur** heraus, z. B.
