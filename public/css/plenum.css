@@ -1,0 +1,66 @@
+/* Plenums-Ansicht (Beamer): Woche/Heute, Namenssuche, Vollbild. */
+
+/* ── Plenums-Ansicht ─────────────────────────────────────────────────────
+   Dasselbe Raster wie sonst, nur zum Zeigen: groessere Schrift, keine
+   Bearbeiten-Knoepfe, Namen erst auf Klick. */
+#view-plenum .lw-grid{gap:7px;min-width:760px;}
+#view-plenum .lw-chip{font-size:13px;padding:7px 10px;border-left-width:4px;}
+#view-plenum .lw-chip-time{font-size:14px;}
+#view-plenum .lw-chip-subj{width:18px;height:18px;font-size:11px;}
+#view-plenum .lw-ico{width:15px;height:15px;}
+#view-plenum .lw-blockhead{font-size:13px;}
+#view-plenum .lw-cell{min-height:60px;}
+.pl-wrap{max-width:1500px;margin:0 auto;padding:18px;}
+.pl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px;}
+.pl-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.pl-suche{width:210px;}
+.pl-btn{
+  border:1px solid var(--md-outline-variant);background:var(--md-surface);
+  color:var(--md-on-surface);border-radius:999px;padding:6px 14px;
+  font-size:13px;font-weight:600;cursor:pointer;
+}
+.pl-btn:hover{background:var(--md-surface-container-low);}
+.pl-btn.active{background:var(--md-primary);border-color:var(--md-primary);color:#fff;}
+.pl-hinweis{font-size:13px;color:var(--md-on-surface-variant);margin-bottom:10px;min-height:18px;}
+.pl-thema{font-weight:600;margin-top:2px;}
+.pl-zahl{color:var(--md-on-surface-variant);margin-top:2px;}
+/* Namenssuche: Treffer bleiben, alles andere tritt zurueck - nicht ausblenden,
+   damit der Termin im Raster an seinem Platz sichtbar bleibt. */
+.pl-blass{opacity:.25;}
+.pl-treffer{box-shadow:0 0 0 2px var(--md-primary);}
+.pl-detail{
+  margin-top:16px;padding:16px 18px;border-radius:14px;
+  background:var(--md-surface-container-low);border:1px solid var(--md-outline-variant);
+}
+.pl-detail-kopf{font-size:17px;font-weight:800;margin-bottom:2px;}
+.pl-detail-meta{font-size:13.5px;color:var(--md-on-surface-variant);margin-bottom:12px;}
+.pl-namen{display:flex;flex-wrap:wrap;gap:8px;}
+.pl-name{
+  background:var(--md-surface);border:1px solid var(--md-outline-variant);
+  border-radius:999px;padding:6px 14px;font-size:15px;font-weight:600;
+}
+.pl-name-haupt{border-color:var(--md-primary);color:var(--md-primary);}
+.pl-name-treffer{background:var(--md-primary);border-color:var(--md-primary);color:#fff;}
+/* Vollbild: echtes Fullscreen, falls der Browser es kann - sonst blendet die
+   Klasse am body Kopf- und Tableiste aus. */
+#view-plenum:fullscreen{background:var(--md-surface);overflow:auto;}
+#view-plenum:fullscreen .pl-wrap{padding:26px;}
+body.plenum-voll .topbar,body.plenum-voll #app-tabs{display:none !important;}
+.lw-typ{
+  margin-left:4px;font-size:8.5px;font-weight:800;letter-spacing:.4px;
+  text-transform:uppercase;color:var(--md-on-surface-variant);
+}
+.lw-chip-meta{color:var(--md-on-surface-variant);}
+/* Piktogramme (Mikrofon = Talk, Buch = Fachbüro): erben per currentColor die Fach-Farbe,
+   anders als Emoji, die sich nicht einfärben lassen. */
+.lw-ico{
+  width:12px;height:12px;vertical-align:-1.5px;margin-right:2px;
+  /* Gefüllt statt gestrichelt: eine Silhouette trägt in dieser Größe weiter
+     als eine Strichzeichnung mit 1,5 px. */
+  fill:currentColor;stroke:currentColor;stroke-width:1.6;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.lw-empty{font-size:13px;color:var(--md-on-surface-variant);font-style:italic;}
+.lw-legend{margin-top:12px;font-size:10.5px;color:var(--md-on-surface-variant);}
+.lw-extra{margin-top:12px;padding-top:10px;border-top:1px solid var(--md-outline-variant);}
+.lw-extra-title{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--md-on-surface-variant);margin-bottom:5px;}

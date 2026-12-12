@@ -13,7 +13,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesSeite } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -256,11 +256,11 @@ pruefe('W2 "+ FaBü-Termin" ebenso - und ohne Vorbelegung bleibt die Uhrzeit lee
 lauf(`_wunschFuerTermin = 77`);
 await lauf(`openInputSlotModal(null, { subjectId: __werte.f, thema: 'Brüche', ausWunsch: true })`, { f: F.mathe }); await ruhe();
 pruefe('W3 aus dem Wunsch heraus bleibt er dran', lauf('_wunschFuerTermin') === 77 && wert('islot-thema') === 'Brüche');
-pruefe('W4 und der Wunsch-Weg gibt das mit', lies('public/index.html').includes(
+pruefe('W4 und der Wunsch-Weg gibt das mit', liesSeite().includes(
   "openInputSlotModal(null, { subjectId: w.subjectId, thema: w.titel, ausWunsch: true });"));
 
 // ── S) Schliessen ────────────────────────────────────────────────────────────
-const quelle = lies('public/index.html');
+const quelle = liesSeite();
 pruefe('S1 das Menue geht bei Escape, Tippen daneben und Scrollen zu',
   quelle.includes("if (menue && !menue.hidden && !menue.contains(e.target)) awSchnellZu();")
   && quelle.includes("document.addEventListener('keydown', e => { if (e.key === 'Escape') awSchnellZu(); });")

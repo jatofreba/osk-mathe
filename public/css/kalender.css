@@ -1,0 +1,157 @@
+/* Mein Kalender, LZK-Übersicht, Terminplanung, Talks bewerten, Fach-Einstellungen, Knöpfe. */
+
+/* ── Mein Kalender (alles Mathe = blau) ────────────────────────────────────── */
+.cal-wrap{max-width:940px;margin:0 auto;}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
+.cal-title{font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px;color:#1d4ed8;}
+.cal-subtitle{font-size:12.5px;color:var(--md-on-surface-variant);margin-top:2px;}
+.cal-gridnav{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 6px;flex-wrap:wrap;}
+.cal-nav-btn{width:36px;height:36px;border-radius:50%;border:1px solid var(--md-outline-variant);background:var(--md-surface);font-size:18px;font-weight:700;color:#1d4ed8;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s;}
+.cal-nav-btn:hover{background:#eff6ff;border-color:#93c5fd;}
+.cal-month{font-size:18px;font-weight:800;min-width:160px;text-align:center;}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+/* LZK-Uebersicht der Lernbegleitung (Reiter "LZK") */
+.lzk-ue-filter{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+.lzk-ue-filter select.form-input{width:auto;}
+.lzk-ue-filter input.form-input{flex:1 1 220px;width:auto;min-width:0;}
+.lzk-ue-kopf{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;margin:20px 0 2px;}
+.lzk-ue-erkl{font-size:12.5px;color:var(--md-on-surface-variant);margin-bottom:6px;}
+.lzk-ue-tag{font-size:12.5px;font-weight:700;color:var(--md-on-surface-variant);margin:12px 0 6px;}
+.lzk-ue-leer{font-size:13px;color:var(--md-on-surface-variant);padding:2px 0 6px;}
+.lzk-ue-doppelt{font-size:12px;color:#b45309;margin:0 0 3px 4px;}
+/* Terminplanung (2026-10-31): Frist-Hinweis in den Terminfenstern, Terminverwaltung */
+.plan-frist{font-size:12px;color:var(--md-on-surface-variant);margin:-6px 0 12px;}
+.tv-filterzeile{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;}
+.tv-filterzeile .form-input{width:auto;max-width:100%;}
+.tv-check{display:inline-flex;align-items:center;gap:6px;font-size:13px;}
+.tv-liste{max-height:50vh;overflow-y:auto;border:1px solid var(--md-outline-variant);border-radius:var(--md-r-sm);}
+.tv-zeile{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;padding:7px 10px;font-size:13px;
+  border-bottom:1px solid var(--md-outline-variant);cursor:pointer;}
+.tv-zeile:last-child{border-bottom:none;}
+.tv-zeile.an{background:var(--md-surface-container);}
+.tv-zeile.gesperrt{cursor:default;color:var(--md-on-surface-variant);}
+.tv-wann{font-weight:700;min-width:118px;}
+.tv-art{min-width:140px;display:inline-flex;align-items:center;gap:4px;}
+.tv-wer{min-width:70px;color:var(--md-on-surface-variant);}
+.tv-was{flex:1 1 150px;min-width:0;}
+.tv-leiste{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:13px;}
+.tv-frage{margin-top:10px;padding:10px 12px;border:1px solid var(--md-outline-variant);border-radius:var(--md-r-sm);
+  background:var(--md-surface-container);font-size:13px;}
+.tv-frage .tv-leiste{margin-top:8px;}
+.tv-meldung{font-size:13px;margin:8px 0 0;}
+/* Talks bewerten - je Person eine Zeile (2026-10-14): "Noch zu bewerten" und Terminkarten */
+.tzb-talk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;text-align:left;margin:0 0 6px;
+  padding:8px 10px;border:1px solid var(--md-outline-variant);border-radius:var(--md-r-sm);
+  background:var(--md-surface);color:inherit;font:inherit;cursor:pointer;}
+.tzb-talk:hover{background:var(--md-surface-container);}
+.tzb-talk.aktiv{border-color:var(--md-primary);background:var(--md-surface-container);}
+.tzb-wann{font-weight:700;font-size:13px;}
+.tzb-was{flex:1 1 200px;min-width:0;font-size:13px;}
+.tzb-personen{margin:-2px 0 10px 12px;padding:4px 0 4px 10px;border-left:3px solid var(--md-primary);}
+.tzb-karte{margin-top:6px;}
+.tzb-person{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:3px 0;}
+.tzb-name{font-size:13px;min-width:150px;}
+.tzb-zusatz{font-size:11px;color:var(--md-on-surface-variant);}
+.tzb-knoepfe{display:flex;gap:4px;flex-wrap:wrap;align-items:center;}
+.tzb-hinweis{font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;}
+.tzb-pille{border:none;cursor:pointer;font-family:inherit;}
+.tzb-aktionen{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;}
+.tzb-aktionen .loeschen{color:var(--md-error);}
+/* Talk buchen/nachladen: wer traegt mit vor, wer hoert zu */
+.talk-auswahl{max-height:180px;overflow-y:auto;}
+.talk-auswahl input:disabled + span{opacity:.45;}
+/* Fach-Einstellungen: Grenzen je Talk als min/max-Paar */
+.ssettings-minmax{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.ssettings-minmax .form-input{width:76px;}
+.ssettings-minmax .form-label{margin:0;min-width:92px;}
+.ssettings-minmax.fmt-flammen{margin-bottom:2px;}
+.ssettings-minmax.fmt-flammen .form-input{width:60px;}
+/* summary bleibt list-item - mit display:flex verschwaende der Aufklapp-Pfeil */
+.lzk-ue-bewertet > summary{font-size:16px;font-weight:800;margin:20px 0 2px;cursor:pointer;}
+.cal-dow{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--md-on-surface-variant);text-align:center;padding:4px 0;}
+.cal-cell{min-height:80px;border:1px solid var(--md-outline-variant);border-radius:8px;padding:4px 5px;background:var(--md-surface);display:flex;flex-direction:column;gap:3px;cursor:pointer;transition:background .12s;overflow:hidden;}
+.cal-cell:hover{background:#f5f8ff;}
+.cal-cell.cal-other{opacity:.4;}
+.cal-cell.cal-today{border-color:#2563eb;border-width:2px;}
+.cal-cell.cal-sel{background:#eff6ff;border-color:#2563eb;}
+.cal-daynum{font-size:12px;font-weight:700;align-self:flex-end;color:var(--md-on-surface-variant);}
+.cal-cell.cal-today .cal-daynum{color:#1d4ed8;}
+.cal-ev{font-size:10px;font-weight:600;line-height:1.25;padding:2px 5px;border-radius:5px;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cal-ev.cal-ev-open{background:#fff;color:#2563eb;border:1px solid #93c5fd;}
+.cal-ev.cal-ev-mine{background:#2563eb;color:#fff;border-color:#1d4ed8;}
+.cal-ev.cal-ev-deadline{background:#fff;color:#1d4ed8;border-style:dashed;}
+.cal-more{font-size:10px;color:var(--md-on-surface-variant);padding-left:4px;}
+.cal-detail{margin-top:18px;background:var(--md-surface);border:1px solid var(--md-outline-variant);border-radius:12px;padding:16px;}
+.cal-detail-empty{color:var(--md-on-surface-variant);font-size:13px;}
+.cal-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--md-on-surface-variant);margin-top:10px;}
+.cal-legend span{display:inline-flex;align-items:center;gap:5px;}
+.cal-legend i{width:11px;height:11px;border-radius:3px;display:inline-block;}
+@media(max-width:600px){.cal-cell{min-height:60px;}.cal-ev{font-size:9px;padding:1px 3px;}.cal-daynum{font-size:11px;}}
+
+.admin-top{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:24px;}
+.admin-title{
+  font-size:22px;       /* Title Large */
+  font-weight:500;
+  letter-spacing:0;
+  flex:1;
+}
+
+.stats-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,220px));gap:12px;margin-bottom:24px;}
+.stat-card{
+  background:var(--md-surface);
+  border-radius:var(--md-r);
+  padding:16px 20px;
+  border:1px solid var(--md-outline-variant);
+}
+.stat-val{
+  font-size:36px;       /* Display Small */
+  font-weight:400;
+  letter-spacing:-.5px;
+  color:var(--md-on-surface);
+  line-height:1.1;
+}
+.stat-lbl{
+  font-size:12px;       /* Label Medium */
+  font-weight:500;
+  letter-spacing:.5px;
+  color:var(--md-on-surface-variant);
+  margin-top:4px;
+  text-transform:uppercase;
+}
+
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;}
+.search{
+  flex:1;
+  min-width:180px;
+  padding:9px 14px;
+  border:1px solid var(--md-outline-variant);
+  border-radius:var(--md-r-sm);
+  font-size:14px;
+  font-family:inherit;
+  outline:none;
+  background:var(--md-surface);
+  color:var(--md-on-surface);
+  transition:border-color .15s;
+}
+.search:focus{border-color:var(--md-primary);border-width:2px;}
+.btn-act{
+  padding:9px 16px;
+  border-radius:var(--md-r-sm);
+  font-size:13px;       /* Label Large */
+  font-weight:500;
+  letter-spacing:.1px;
+  border:none;
+  transition:opacity .15s;
+  white-space:nowrap;
+}
+/* All primary actions = black */
+.btn-green,.btn-blue{background:var(--md-primary);color:var(--md-on-primary);}
+.btn-green:hover,.btn-blue:hover{opacity:.88;}
+.btn-red{background:var(--md-error);color:#fff;}
+.btn-red:hover{opacity:.88;}
+.btn-outline{
+  background:var(--md-surface);
+  border:1px solid var(--md-outline-variant);
+  color:var(--md-on-surface);
+}
+.btn-outline:hover{background:var(--md-surface-container-low);}

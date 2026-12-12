@@ -1,8 +1,8 @@
 // "Termin löschen" in der Aktionsleiste der Wochenuebersicht: nur am
 // unbebuchten Termin, weil der Server einen gebuchten ablehnt (409).
 const fs = require('fs');
-const { lies } = require('../lib/quelle');
-const html = lies('public/index.html');
+const { lies, liesSeite } = require('../lib/quelle');
+const html = liesSeite();
 const srv = lies('server.js');
 
 let ok = 0;

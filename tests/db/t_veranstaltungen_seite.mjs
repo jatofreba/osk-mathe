@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesSeite } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -166,7 +166,7 @@ lauf('openVeranstaltungen()');
 const liste = html('vstl-inhalt');
 pruefe('L1 Liste in Mein Kalender: alle anstehenden mit ✎', ['ILePs', 'Laienreanimation', 'Sporttag!', 'Schulkonzert'].every(t => liste.includes('📌 ' + t))
   && liste.includes(`openVeranstaltung(${ilepsId})`) && liste.includes('ada, bo'), liste);
-pruefe('L2 der Knopf steht in Mein Kalender', lies('public/index.html').includes(`<button class="btn-act btn-outline" onclick="openVeranstaltungen()">📌 Veranstaltungen</button>`));
+pruefe('L2 der Knopf steht in Mein Kalender', liesSeite().includes(`<button class="btn-act btn-outline" onclick="openVeranstaltungen()">📌 Veranstaltungen</button>`));
 await lauf(`calYear = new Date(__werte.d + 'T00:00:00').getFullYear(); calMonth = new Date(__werte.d + 'T00:00:00').getMonth(); calSelected = __werte.d; renderCalendar(); renderCalDetail();`, { d: T[0] });
 pruefe('L3 Monat: ILePs am Tag', html('cal-grid').includes('<div class="cal-ev cal-ev-vst" title="ILePs · ganzer Tag">📌 ILePs</div>'), html('cal-grid').slice(0, 200));
 pruefe('L4 Tag: ILePs mit ✎', html('cal-detail').includes('📌 <strong>ILePs</strong>') && html('cal-detail').includes(`onclick="openVeranstaltung(${ilepsId})"`), html('cal-detail'));

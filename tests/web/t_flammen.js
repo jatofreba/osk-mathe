@@ -2,8 +2,8 @@
 // die die Nutzer:innen wirklich sehen (Talks, LZK, Ranglisten, Uebersichten),
 // steht die Flamme mit grammatisch richtiger Beschriftung daneben.
 const fs = require('fs');
-const { lies } = require('../lib/quelle');
-const html = lies('public/index.html');
+const { lies, liesSeite } = require('../lib/quelle');
+const html = liesSeite();
 const js   = lies('public/lerntheken/lerntheke.js');
 const css  = lies('public/lerntheken/lerntheke.css');
 const srv  = lies('server.js');

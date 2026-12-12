@@ -2,8 +2,8 @@
 // dass da etwas laeuft), ist dort aber nicht mehr buchbar. Aus dem Tagesdetail
 // faellt es weiter heraus, weil es dort keinen Knopf mehr gibt.
 const fs = require('fs');
-const { lies } = require('../lib/quelle');
-const html = lies('public/index.html');
+const { lies, liesSeite } = require('../lib/quelle');
+const html = liesSeite();
 const srv = lies('server.js');
 
 let ok = 0;

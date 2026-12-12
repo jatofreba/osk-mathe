@@ -1,12 +1,12 @@
 // Tippen neben ein Fenster (Nutzerwunsch 2026-12-02): am iPad ging das Buchungsfenster samt
 // Eingaben verloren, wenn man daneben tippte (z.B. um die Tastatur wegzubekommen). Fenster mit
 // Eingabefeldern schliessen seither nur "Abbrechen"/Escape; reine Info-Fenster weiter auch daneben.
-const { lies } = require('../lib/quelle');
+const { liesSeite } = require('../lib/quelle');
 const { ladeSeite } = require('../lib/seite_im_test');
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 
-const html = lies('public/index.html');
+const html = liesSeite();
 const markup = html.replace(/<script[\s\S]*?<\/script>/g, '');
 const fenster = markup.split('<div class="overlay" id="').slice(1).map(t => {
   const id = t.slice(0, t.indexOf('"'));

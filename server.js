@@ -737,6 +737,19 @@ app.get('/lerntheken/:file.html', (req, res) => {
   res.send(html);
 });
 
+// Die Startseite bindet ihre Stylesheets (public/css) und Skripte (public/js) mit ?v=dev ein. Die
+// liegen eine Stunde im Browser-Cache (express.static) - mit dem Stand (Git-Hash) an jeder Adresse
+// bekommt nach einem Update niemand alte Skripte zur neuen Seite. Die Seite selbst nie cachen.
+let indexHtmlCache = null;
+function sendeIndexHtml(req, res) {
+  if (!indexHtmlCache) indexHtmlCache = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
+    .replace(/(\/(?:css|js)\/[\w.-]+\.(?:css|js))\?v=[^"']*/g, `$1?v=${GIT_HASH}`);
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  res.send(indexHtmlCache);
+}
+app.get('/', sendeIndexHtml);
+app.get('/index.html', sendeIndexHtml);
+
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '1h',
   setHeaders: (res, filePath) => {
@@ -777,7 +790,7 @@ const requireSuperAdmin = async (req, res, next) => {
 // Wie weit Lernbegleitungen vorausplanen duerfen (Nutzerwunsch 2026-10-31): 8 Wochen ab heute,
 // fuer alle - auch Super-Admins. Gilt beim Anlegen (einzeln und als Reihe) und beim Verschieben;
 // schon weiter entfernte Termine bleiben bearbeitbar, solange ihr Datum bleibt.
-// Dieselbe Zahl steht als PLAN_WOCHEN in public/index.html (Datumsfelder, Hinweis).
+// Dieselbe Zahl steht als PLAN_WOCHEN in public/js/termine.js (Datumsfelder, Hinweis).
 const PLAN_WOCHEN = 8;
 const isoTagLokal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function planStichtag(heute = new Date()) {
@@ -888,7 +901,7 @@ const TALKING_QUALITY_EMOJIS = ['🤩','🌟','👍','🙂','🤔','💡','🎯'
 const TALKING_STATUS_VALUES = ['ausstehend', 'erledigt', 'nicht_erledigt'];
 // Hoechstzahl Flammen je Person und Talk: Vortrag 4 (seit 2026-10-14, vorher 3) - fuer die
 // buchende Person und Mit-Vortragende gleich -, Zuhoeren 2. Dieselben Werte stehen in
-// public/index.html (TALK_MAX_*) und im Arbeitsstaende-Tool (TALK_MAX_* in arbeitsstaende_data.py).
+// public/js/talks.js (TALK_MAX_*) und im Arbeitsstaende-Tool (TALK_MAX_* in arbeitsstaende_data.py).
 const TALK_MAX_VORTRAG = 4;
 const TALK_MAX_ZUHOEREN = 2;
 // Ergebnis einer Talk-Bewertung (Nutzerwunsch 2026-10-14, wie bei den LZK): Flammen heissen
@@ -989,7 +1002,7 @@ async function studentOccupiedIntervals(uid, excludeSlotId) {
 
 // ── Veranstaltungen (Nutzerwunsch 2026-11-18) ──────────────────────────────────
 // Zeitfenster einer Veranstaltung an jedem ihrer Tage in Minuten, [von, bis); ohne Zeiten der
-// ganze Tag. Dieselbe Regel steht als vstFenster/vstTrifft in public/index.html.
+// ganze Tag. Dieselbe Regel steht als vstFenster/vstTrifft in public/js/veranstaltungen.js.
 function veranstaltungFenster(v) {
   const von = parseUhrzeitMin(v.von), bis = parseUhrzeitMin(v.bis);
   return (von === null || bis === null) ? [0, 24 * 60] : [von, bis];
@@ -4466,7 +4479,7 @@ app.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => {
 // "Allgemeine Infos" (bleibt). Jede Lernbegleitung des Tandems darf alles bearbeiten (Wahl des
 // Users: ein gemeinsames Brett). Schueler:innen bekommen nur, was heute sichtbar ist.
 // Texte bleiben reiner Text - die Seite setzt sie escaped ein und macht nur http(s)-Adressen
-// klickbar. Dieselben Farbnamen stehen als INFO_FARBEN in public/index.html.
+// klickbar. Dieselben Farbnamen stehen als INFO_FARBEN in public/js/infos.js.
 const INFO_ARTEN = ['news', 'karte'];
 const INFO_FARBEN = ['blau', 'tuerkis', 'gruen', 'gelb', 'orange', 'rot', 'lila', 'grau'];
 const INFO_MAX_LINKS = 10;
@@ -4991,7 +5004,7 @@ app.get('/api/my-halbjahr', requireLogin, async (req, res) => {
 // später durch einen validierten Query-Parameter ersetzen.
 const PUBLIC_WEEK_KLASSE = 'M3M4';
 // Montag der angezeigten Woche als 'YYYY-MM-DD'. Ab Samstag schon die KOMMENDE Woche -
-// identische Regel wie lwMonday() in index.html und monday() in tag.html. Bewusst in JS
+// identische Regel wie lwMonday() in public/js/woche.js und monday() in tag.html. Bewusst in JS
 // gerechnet statt per date_trunc('week', CURRENT_DATE), damit die Regel an einer lesbaren
 // Stelle steht und nicht zwischen SQL und Frontend auseinanderlaufen kann.
 function publicWeekMonday() {
@@ -5078,9 +5091,7 @@ app.get(['/montag','/dienstag','/mittwoch','/donnerstag','/freitag'], (req, res)
 });
 
 // ── Catch-all ─────────────────────────────────────────────────────────────────
-app.get('*', (req, res) =>
-  res.sendFile(path.join(__dirname, 'public', 'index.html'))
-);
+app.get('*', sendeIndexHtml);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 initDB().then(() => {

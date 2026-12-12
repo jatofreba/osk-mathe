@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesSeite } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -104,7 +104,7 @@ lauf(`me = __werte.me`, { me: wer });
 const schueler = ['ana', 'ben', 'cem', 'dia'].map((n, i) => ({ id: P[n], username: n, kurs: 'E', aktiv: true, created_at: `2026-09-0${i + 1}` }));
 lauf(`allStudents = __werte.s`, { s: schueler });
 const reihen = () => [...html('klasse-tbl').matchAll(/<tr data-name="([^"]+)"/g)].map(m => m[1]).sort().join(',');
-pruefe('T0 das Suchfeld steht ueber der Tabelle', lies('public/index.html').includes('id="klasse-suche"'));
+pruefe('T0 das Suchfeld steht ueber der Tabelle', liesSeite().includes('id="klasse-suche"'));
 lauf('renderKlasseTable()');
 pruefe('T1 ohne Suche: alle', reihen() === 'ana,ben,cem,dia', html('klasse-tbl'));
 seite.element('klasse-suche').value = 'A';
@@ -119,7 +119,7 @@ pruefe('T4 kein Treffer: Hinweis statt leerer Tabelle', html('klasse-tbl').inclu
 seite.element('klasse-suche').value = '';
 
 // ── P) Personenlisten der Termine ────────────────────────────────────────────
-const quelle = lies('public/index.html');
+const quelle = liesSeite();
 pruefe('P0 versteckte Zeilen bleiben versteckt, obwohl sie display:flex im style tragen',
   quelle.includes('label[data-name][hidden]{display:none !important;}'));
 const leute = schueler.map(s => ({ id: s.id, username: s.username }));

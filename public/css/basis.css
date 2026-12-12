@@ -1,0 +1,68 @@
+/* Grundlagen: Reset, Farben und Abstände (MD3-Tokens), Schriftgrößen. */
+
+/* ── MD3 Reset ───────────────────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0;}
+
+/* ── MD3 Tokens ──────────────────────────────────────────────────────────── */
+:root{
+  /* Surface & Background */
+  --md-background:#f4f4f4;
+  --md-surface:#ffffff;
+  --md-surface-container-low:#f7f7f7;
+  --md-surface-container:#f0f0f0;
+
+  /* Text */
+  --md-on-surface:#1c1b1f;
+  --md-on-surface-variant:#49454f;
+
+  /* Borders */
+  --md-outline:#c9c6ca;
+  --md-outline-variant:#e4e2e6;
+
+  /* Primary = black */
+  --md-primary:#1c1b1f;
+  --md-on-primary:#ffffff;
+
+  /* Error */
+  --md-error:#b3261e;
+
+  /* Success (kept for completion states) */
+  --md-success:#16a34a;
+  --md-success-container:#f0fdf4;
+
+  /* MD3 Elevation / Shape */
+  --md-r:12px;
+  --md-r-sm:8px;
+  --md-elevation-1:0 1px 2px rgba(0,0,0,.06),0 1px 3px rgba(0,0,0,.04);
+  --md-elevation-2:0 2px 6px rgba(0,0,0,.07),0 1px 4px rgba(0,0,0,.05);
+  --md-elevation-3:0 4px 12px rgba(0,0,0,.09),0 2px 6px rgba(0,0,0,.06);
+
+  /* Legacy aliases (kept for JS compat) */
+  --blue:#1c1b1f;
+  --blue-lt:#f0f0f0;
+  --green:#16a34a;
+  --green-lt:#f0fdf4;
+  --ink:var(--md-on-surface);
+  --ink2:var(--md-on-surface-variant);
+  --border:var(--md-outline-variant);
+  --bg:var(--md-background);
+  --white:var(--md-surface);
+  --r:var(--md-r);
+  --shadow:var(--md-elevation-1);
+}
+
+/* ── MD3 Typography Scale ────────────────────────────────────────────────── */
+body{
+  font-family:'Roboto','Segoe UI',system-ui,sans-serif;
+  background:var(--md-background);
+  min-height:100vh;
+  color:var(--md-on-surface);
+  font-size:14px;          /* Body Medium */
+  line-height:1.5;
+  letter-spacing:.15px;
+  -webkit-font-smoothing:antialiased;
+}
+button{cursor:pointer;font-family:inherit;}
+h1{font-size:32px;font-weight:400;line-height:1.25;letter-spacing:0;}   /* Headline Large */
+h2{font-size:28px;font-weight:400;line-height:1.29;letter-spacing:0;}   /* Headline Medium */
+h3{font-size:22px;font-weight:500;line-height:1.27;letter-spacing:0;}   /* Title Large */

@@ -5,8 +5,8 @@
 //   calImKalenderZeigen(s) - WAS steht im Kalender
 //   calGehoertMir(it)      - gehoert der Termin mir persoenlich
 const fs = require('fs');
-const { lies } = require('../lib/quelle');
-const html = lies('public/index.html');
+const { liesSeite } = require('../lib/quelle');
+const html = liesSeite();
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };

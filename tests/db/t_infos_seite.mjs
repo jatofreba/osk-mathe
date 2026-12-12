@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesSeite } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -80,11 +80,11 @@ lauf(`infoAufklappen(${nBoese})`);
 pruefe('H8 "mehr …" klappt auf', !html('home-news').includes('info-text zu') && html('home-news').includes('>weniger<'), html('home-news'));
 lauf('homeNewsAlle()');
 pruefe('H9 "+ 2 weitere": alle fuenf', karten(html('home-news')) === 5 && html('home-news').includes('weniger anzeigen'), html('home-news'));
-pruefe('H10 die Startseite laedt die Infos mit', /async function showHome\(\) \{[\s\S]*?loadInfos\(\)[\s\S]*?\n\}/.test(lies('public/index.html'))
-  && lies('public/index.html').indexOf('id="home-news"') < lies('public/index.html').indexOf('id="home-wuensche"'));
+pruefe('H10 die Startseite laedt die Infos mit', /async function showHome\(\) \{[\s\S]*?loadInfos\(\)[\s\S]*?\n\}/.test(liesSeite())
+  && liesSeite().indexOf('id="home-news"') < liesSeite().indexOf('id="home-wuensche"'));
 
 // ── B) Reiter "Allgemeine Infos" (Schueler:innen) ────────────────────────────
-const quelle = lies('public/index.html');
+const quelle = liesSeite();
 pruefe('B0 Reiter fuer beide Rollen, vor der Tandem-Uebersicht',
   /<button type="button" class="tab" id="tab-infos" onclick="showView\('infos'\)">ℹ️ Allgemeine Infos<\/button>/.test(quelle)
   && quelle.indexOf('id="tab-infos"') < quelle.indexOf('id="tab-klasse"') && quelle.includes("'plenum','infos','changepw'"));

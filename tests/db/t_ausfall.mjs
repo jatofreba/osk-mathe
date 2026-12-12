@@ -11,7 +11,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesSeite } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -249,7 +249,7 @@ pruefe('W1 ada: Hinweis oben - ihr FaBue und der Talk, zu dem sie eingeladen ist
   h.includes(`<div class="mw-ausfall-hinweis" role="status">⚠️ Fällt aus – die Lernbegleitung ist krank: Mathe-FaBü ${tagText} 10:45 · Mathe-Talk ${tagText} 11:30</div>`), h.slice(0, 800));
 lauf(`mwSelect(${fbDo})`);
 pruefe('W2 Kachel "fällt aus" (grau, nicht im Stil des Hinweises), Leiste mit Hinweis', lauf(`mwState(_mwSlots.find(s => s.id === ${fbDo}))`) === 'ausfall'
-  && /class="lw-chip mw-ausfall ist-vergeben ist-ausfall"[^>]*data-mw="\d+"/.test(h) && !/\.mw-ausfall\{/.test(lies('public/index.html'))
+  && /class="lw-chip mw-ausfall ist-vergeben ist-ausfall"[^>]*data-mw="\d+"/.test(h) && !/\.mw-ausfall\{/.test(liesSeite())
   && html('mw-actionbar').includes('🤒 Fällt aus – die Lernbegleitung ist krank. Such dir gern einen anderen Termin.'), html('mw-actionbar'));
 pruefe('W3 der Ersatztermin zur selben Zeit ist ihrer (nicht im Konflikt)', lauf(`mwState(_mwSlots.find(s => s.id === ${gesundDo}))`) === 'mine');
 h = await schuelerWoche('bo');

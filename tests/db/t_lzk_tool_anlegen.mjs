@@ -5,7 +5,7 @@ import fs from 'fs';
 import quelle from '../lib/quelle.js';
 
 const src = quelle.lies('server.js');
-const html = quelle.lies('public/index.html');
+const html = quelle.liesSeite();
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }

@@ -11,6 +11,21 @@ function lies(rel) {
   return fs.readFileSync(path.join(WURZEL, rel), 'utf8').replace(/\r\n/g, '\n');
 }
 
+// Die Startseite so, wie der Browser sie zusammensetzt: public/index.html bindet ihre Stylesheets
+// (public/css) und Skripte (public/js) nur ein - hier stehen sie wieder an ihrer Stelle, als
+// <style> und als je ein <script> pro Datei, in derselben Reihenfolge. So pruefen die Tests EINE
+// Seite und muessen nicht wissen, in welcher Datei eine Funktion steht.
+function liesSeite(rel = 'public/index.html') {
+  let css = 0, js = 0;
+  const seite = lies(rel)
+    .replace(/<link rel="stylesheet" href="\/(css\/[\w.-]+\.css)(?:\?[^"]*)?">/g,
+      (_, d) => (css++, '<style>\n' + lies('public/' + d) + '</style>'))
+    .replace(/<script src="\/(js\/[\w.-]+\.js)(?:\?[^"]*)?"><\/script>/g,
+      (_, d) => (js++, '<script>\n' + lies('public/' + d) + '</script>'));
+  if (rel === 'public/index.html' && (!css || !js)) throw new Error('liesSeite: keine Stylesheets/Skripte eingebunden?');
+  return seite;
+}
+
 // Pool-Attrappe fuer ein pglite-Postgres: query() wie pg, connect() fuer Transaktionen
 // (pglite hat nur eine Sitzung - BEGIN/COMMIT laufen darin wie in einem echten Client).
 function poolAus(db) {
@@ -41,4 +56,4 @@ function initDbStapel(src) {
   return src.slice(start, ende);
 }
 
-module.exports = { WURZEL, lies, poolAus, initDbStapel };
+module.exports = { WURZEL, lies, liesSeite, poolAus, initDbStapel };
