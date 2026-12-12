@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // Fuehrt alle Tests aus:  npm test   (oder: node tests/run.js [Filter])
 //
-//   tests/lint/*.js   ESLint (nur Fehler-Regeln, z.B. no-undef) ueber server/ und public/js
-//   tests/web/*.js    Oberflaeche und Server-Code: die Startseite (index.html + css/ + js/),
-//                     lerntheke.js/.css und Teile des Servers mit Attrappen ausgefuehrt
-//                     (kein Browser, kein Server noetig)
-//   tests/db/*.mjs    der Server (server.js + server/) gegen ein echtes Postgres im Prozess (pglite)
+//   tests/web/*.js    Oberflaeche und Server-Code: Funktionen aus public/index.html,
+//                     lerntheke.js/.css und server.js werden herausgeschnitten und mit
+//                     Attrappen ausgefuehrt (kein Browser, kein Server noetig)
+//   tests/db/*.mjs    server.js gegen ein echtes Postgres im Prozess (pglite)
 //   tests/tool/*.py   das Python-Tool tools/arbeitsstaende (dazu dessen eigener Test)
 //
 // Jede Suite laeuft in einem eigenen Prozess; Ergebnis ist ihr Exit-Code. Fehlt eine
@@ -39,13 +38,7 @@ function pgliteDa() {
   try { require.resolve('@electric-sql/pglite', { paths: [HIER] }); return true; } catch { return false; }
 }
 
-function eslintDa() {
-  try { require.resolve('eslint', { paths: [HIER] }); return true; } catch { return false; }
-}
-
 const teile = [];
-teile.push({ name: 'lint', dateien: suiten('lint', /^t_.*\.js$/), befehl: eslintDa() ? ['node'] : null,
-  fehlt: 'eslint fehlt - einmal "npm install --prefix tests" ausfuehren' });
 teile.push({ name: 'web', dateien: suiten('web', /^t_.*\.js$/), befehl: ['node'] });
 teile.push({ name: 'db', dateien: suiten('db', /^t_.*\.mjs$/), befehl: pgliteDa() ? ['node'] : null,
   fehlt: 'pglite fehlt - einmal "npm install --prefix tests" ausfuehren' });

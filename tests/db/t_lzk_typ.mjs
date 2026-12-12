@@ -3,33 +3,36 @@
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'fs';
 import quelle from '../lib/quelle.js';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const { ladeServer } = require('../lib/server_im_test.js');
 
+const src = quelle.lies('server.js');
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }
   ok++; console.log('OK  ' + n);
 };
 
+const a0 = src.indexOf('async function initDB() {');
+const s0 = src.indexOf('`', src.indexOf('await pool.query(', a0)) + 1;
 const db = new PGlite();
-const srv = await ladeServer(quelle.lies('server.js'), db);
+await db.exec(src.slice(s0, src.indexOf('\n  `);', s0)));
+const pool = quelle.poolAus(db);
 const eins = async (sql, p) => (await db.query(sql, p || [])).rows[0];
 
 const MATHE = (await eins(`SELECT id FROM subjects WHERE key='mathe'`)).id;
 const DEUTSCH = (await eins(`SELECT id FROM subjects WHERE key='deutsch'`)).id;
 const neu = async (name, rolle) =>
   (await eins(`INSERT INTO users (username, password_hash, klasse, role) VALUES ($1,'x','M3M4',$2) RETURNING id`, [name, rolle])).id;
-const MERLE = await neu('merle', 'student'), BEN = await neu('ben', 'student'), HERF = await neu('lb.test', 'admin');
+const MERLE = await neu('merle', 'student'), BEN = await neu('ben', 'student'), HERF = await neu('herf', 'admin');
 
-// Die echten Handler aus dem ganzen Server (server_im_test) - die Marke nennt Methode und Pfad.
-// Wie frueher nur der eigentliche Handler: die Rechtepruefung davor ersetzt die Session.
+const hilfen = src.slice(src.indexOf("const LZK_STATUS = "), src.indexOf("app.get('/api/lzk',"));
+// Die Schuelerliste braucht safeJSON aus server.js.
+const safe = src.slice(src.indexOf('function safeJSON('), src.indexOf('\n}\n', src.indexOf('function safeJSON(')) + 2);
 function handler(marke) {
-  const [, m, pfad] = marke.match(/^router\.(\w+)\('([^']+)'/);
-  const r = srv.routen.find(x => x.m === m && x.pfad === pfad);
-  if (!r) throw new Error('nicht gefunden: ' + marke);
-  return r.handler[r.handler.length - 1];
+  const a = src.indexOf(marke);
+  if (a < 0) throw new Error('nicht gefunden: ' + marke);
+  const roh = src.slice(a, src.indexOf('\n});\n', a));
+  return new Function('pool', 'getLerntheckenMeta', safe + hilfen + '\nreturn async function (req, res) '
+    + roh.slice(roh.indexOf('{', roh.indexOf('async (req, res)'))) + '\n};')(pool, () => []);
 }
 const rufe = async (h, session, body = {}, params = {}) => {
   const r = { code: 200, body: null };
@@ -44,10 +47,10 @@ const heute = new Date(); heute.setUTCDate(heute.getUTCDate() + 3);
 const TAG = heute.toISOString().slice(0, 10);
 const typVon = async id => (await eins(`SELECT typ FROM lzk WHERE id=$1`, [id])).typ;
 
-const anlegen = handler("router.post('/api/lzk', requireLogin");
-const eintrag = handler("router.post('/api/admin/lzk/eintrag', requireAdmin");
-const aendern = handler("router.patch('/api/admin/lzk/:id', requireAdmin");
-const liste = handler("router.get('/api/admin/students', requireAdmin");
+const anlegen = handler("app.post('/api/lzk', requireLogin");
+const eintrag = handler("app.post('/api/admin/lzk/eintrag', requireAdmin");
+const aendern = handler("app.patch('/api/admin/lzk/:id', requireAdmin");
+const liste = handler("app.get('/api/admin/students', requireAdmin");
 
 // 1) Typ beim Anlegen
 const r1 = await rufe(anlegen, S, { subjectId: MATHE, datum: TAG, thema: 'Bruchrechnung', typ: 'Basis' });

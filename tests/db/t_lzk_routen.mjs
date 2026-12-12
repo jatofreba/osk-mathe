@@ -2,19 +2,20 @@
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'fs';
 import quelle from '../lib/quelle.js';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const { ladeServer } = require('../lib/server_im_test.js');
 
+const src = quelle.lies('server.js');
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }
   ok++; console.log('OK  ' + n);
 };
 
-// --- Der ganze Server, Datenbank wie beim Serverstart ---------------------
+// --- Datenbank wie beim Serverstart ---------------------------------------
+const a0 = src.indexOf('async function initDB() {');
+const s0 = src.indexOf('`', src.indexOf('await pool.query(', a0)) + 1;
 const db = new PGlite();
-const srv = await ladeServer(quelle.lies('server.js'), db);
+await db.exec(src.slice(s0, src.indexOf('\n  `);', s0)));
+const pool = quelle.poolAus(db);
 const eins = async (sql, p) => (await db.query(sql, p || [])).rows[0];
 
 const mathe = (await eins(`SELECT id FROM subjects WHERE key='mathe'`)).id;
@@ -26,29 +27,36 @@ const neu = async (name, rolle, klasse = 'M3M4') =>
     [name, klasse, rolle])).id;
 const MERLE = await neu('merle', 'student'), BEN = await neu('ben', 'student');
 const FREMD = await neu('fremd', 'student', 'M7M8');
-const HERF = await neu('lb.test', 'admin');
+const HERF = await neu('herf', 'admin');
 
-// --- Handler -------------------------------------------------------------
-// Die echten Handler aus dem ganzen Server (server_im_test) - die Marke nennt Methode und Pfad.
-// Wie frueher nur der eigentliche Handler: die Rechtepruefung davor ersetzt die Session.
+// --- Helfer und Handler aus dem Quelltext --------------------------------
+// Talk-Bausteine (TALK_MITVORTRAG_JSON u.a.) braucht der Kalender-Handler mit.
+const talkBausteine = src.slice(src.indexOf('const TALK_MAX_VORTRAGENDE'), src.indexOf('// Vorgegebene Auswahl für die Qualitäts-Bewertung'));
+// ... und seit 2026-11-18 die Felder der Veranstaltungen.
+const vstFelder = src.slice(src.indexOf('const VERANSTALTUNG_FELDER'), src.indexOf('// Eingaben pruefen: { fehler }'));
+// ... und seit 2026-11-25 "Bitte neu buchen" (offeneNachbuchen, mit halbjahrForDate).
+const nbHilfen = src.slice(src.indexOf('// ── "Bitte neu buchen"'), src.indexOf('// Weist einer bestehenden Session'))
+  + src.slice(src.indexOf('function halbjahrForDate('), src.indexOf('// Ein Halbjahr zählt für eine Person'));
+const hilfen = talkBausteine + vstFelder + nbHilfen + src.slice(src.indexOf("const LZK_STATUS = "), src.indexOf("app.get('/api/lzk',"));
 function handler(marke) {
-  const [, m, pfad] = marke.match(/^router\.(\w+)\('([^']+)'/);
-  const r = srv.routen.find(x => x.m === m && x.pfad === pfad);
-  if (!r) throw new Error('nicht gefunden: ' + marke);
-  return r.handler[r.handler.length - 1];
+  const a = src.indexOf(marke);
+  if (a < 0) throw new Error('nicht gefunden: ' + marke);
+  const roh = src.slice(a, src.indexOf('\n});\n', a));
+  const koerper = roh.slice(roh.indexOf('{', roh.indexOf('async (req, res)'))) + '\n}';
+  return new Function('pool', hilfen + '\nreturn async function (req, res) ' + koerper + ';')(pool);
 }
 const R = {
-  meine:       handler("router.get('/api/lzk', requireLogin"),
-  anlegen:     handler("router.post('/api/lzk', requireLogin"),
-  zurueck:     handler("router.delete('/api/lzk/:id', requireLogin"),
-  lernthekeT:  handler("router.post('/api/lzk/termin', requireLogin"),
-  adminListe:  handler("router.get('/api/admin/lzk', requireAdmin"),
-  adminSetzen: handler("router.post('/api/admin/lzk', requireAdmin"),
-  adminNeu:    handler("router.post('/api/admin/lzk/eintrag', requireAdmin"),
-  adminAendern:handler("router.patch('/api/admin/lzk/:id', requireAdmin"),
-  adminWeg:    handler("router.delete('/api/admin/lzk/:id', requireAdmin"),
-  kalender:    handler("router.get('/api/calendar', requireLogin"),
-  fach:        handler("router.post('/api/admin/subjects/:id', requireAdmin"),
+  meine:       handler("app.get('/api/lzk', requireLogin"),
+  anlegen:     handler("app.post('/api/lzk', requireLogin"),
+  zurueck:     handler("app.delete('/api/lzk/:id', requireLogin"),
+  lernthekeT:  handler("app.post('/api/lzk/termin', requireLogin"),
+  adminListe:  handler("app.get('/api/admin/lzk', requireAdmin"),
+  adminSetzen: handler("app.post('/api/admin/lzk', requireAdmin"),
+  adminNeu:    handler("app.post('/api/admin/lzk/eintrag', requireAdmin"),
+  adminAendern:handler("app.patch('/api/admin/lzk/:id', requireAdmin"),
+  adminWeg:    handler("app.delete('/api/admin/lzk/:id', requireAdmin"),
+  kalender:    handler("app.get('/api/calendar', requireLogin"),
+  fach:        handler("app.post('/api/admin/subjects/:id', requireAdmin"),
 };
 const rufe = async (h, { session, body = {}, params = {} }) => {
   const a = { code: 200, body: null };

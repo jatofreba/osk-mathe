@@ -1,8 +1,8 @@
 // Freie LZK (lerntheke NULL, seit c7e5b18 auch Basis/Aufbau) duerfen in der Lerntheken-Uebersicht
 // nie als verwaiste Lerntheken-LZK gelten: nicht kopieren, nicht in der Zelle zeigen, nicht vorbelegen.
 // Und das Ansehen der Uebersicht schreibt ueberhaupt nichts mehr (autoMigrateLzk ist entfernt).
-const { liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }

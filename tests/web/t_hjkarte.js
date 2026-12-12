@@ -1,8 +1,8 @@
 // Die kompakte "Mein Halbjahr"-Karte ist aus dem Kalender verschwunden -
 // die Auswertung steht weiterhin im eigenen Tab.
 const fs = require('fs');
-const { liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };

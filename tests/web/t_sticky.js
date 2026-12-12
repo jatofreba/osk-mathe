@@ -2,7 +2,7 @@
 // kein Vorfahr von .st-top / .hilfe-strip darf einen Bezugsrahmen aufspannen
 // (transform/filter/perspective/contain/will-change) oder scrollen (overflow).
 const fs = require('fs');
-const { lies, liesSeite } = require('../lib/quelle');
+const { lies } = require('../lib/quelle');
 const cssRoh = lies('public/lerntheken/lerntheke.css');
 // Kommentare raus, sonst landen sie im Selektor der folgenden Regel.
 const css = cssRoh.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -80,7 +80,7 @@ pruefe('S6b und die rise-Keyframes gibt es noch', /@keyframes\s+rise\s*\{/.test(
 // (iOS-Verhalten laesst sich hier nicht nachstellen - geprueft wird, dass die Sicherungen stehen.)
 pruefe('S7 am Ende der Station wird nicht an die Seite drumherum weitergewischt',
   /overscroll-behavior:\s*contain/.test(decl('#view-st.active')), decl('#view-st.active'));
-const haupt = liesSeite();
+const haupt = lies('public/index.html');
 const vollbild = (haupt.match(/html\.lt-vollbild, html\.lt-vollbild body\{([^}]*)\}/) || [, ''])[1];
 pruefe('S8 Lerntheke offen: die Hauptseite scrollt nicht und ist nicht hoeher als der sichtbare Bereich',
   /overflow:hidden/.test(vollbild) && /min-height:0/.test(vollbild) && /height:100%/.test(vollbild), vollbild);

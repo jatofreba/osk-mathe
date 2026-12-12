@@ -11,7 +11,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies, liesSeite, liesServer } = require('../lib/quelle.js');
+const { lies } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -101,7 +101,7 @@ r = await ausfall(talkDo, {});
 pruefe('R5 (der Talk, jetzt unbewertet, faellt auch aus)', r.code === 200 && (await stand(talkDo)).ausfall === 'krank');
 r = await ausfall(fbDo, {}, { userId: await neu('lb_fremd', 'admin', 'KLEIN'), role: 'admin', klasse: 'KLEIN' });
 pruefe('R6 anderes Tandem: nicht gefunden', r.code === 404, r.body);
-pruefe('R7 nur fuer Lernbegleitungen (requireAdmin)', liesServer().includes("router.post('/api/admin/talking-slots/:id/ausfall', requireAdmin,"));
+pruefe('R7 nur fuer Lernbegleitungen (requireAdmin)', lies('server.js').includes("app.post('/api/admin/talking-slots/:id/ausfall', requireAdmin,"));
 
 // ── K) niemand kommt mehr hinein ─────────────────────────────────────────────
 const MELDUNG = 'Dieser Termin fällt aus – die Lernbegleitung ist krank.';
@@ -135,7 +135,7 @@ const adaHj = await hjVon('ada');
 pruefe('Z2 adas ausgefallenes FaBue zaehlt nicht (nur das Ersatz-FaBue)', adaHj && adaHj.inputDetails.length === 1 && adaHj.inputDetails[0].thema === 'Ersatz', adaHj);
 const mine = (await srv.rufe('get', '/api/talking-sessions/mine', { session: S('dan'), query: { subject: 'mathe' } })).body;
 pruefe('Z3 dans eigene Talks: ausgefallene fehlen', (mine.presenting || []).length === 0, (mine.presenting || []).map(x => x.thema));
-const quelle = liesServer();
+const quelle = lies('server.js');
 pruefe('Z4 Rangliste filtert ausgefallene (Vortrag, Mit-Vortrag, Zuhoeren)',
   quelle.includes("WHERE sl.typ = 'talk' AND sl.ausfall IS NULL AND sl.zaehlt\n        UNION ALL")
   && quelle.includes("WHERE sl.typ = 'talk' AND ti.rolle = 'vortrag' AND sl.ausfall IS NULL")
@@ -249,7 +249,7 @@ pruefe('W1 ada: Hinweis oben - ihr FaBue und der Talk, zu dem sie eingeladen ist
   h.includes(`<div class="mw-ausfall-hinweis" role="status">⚠️ Fällt aus – die Lernbegleitung ist krank: Mathe-FaBü ${tagText} 10:45 · Mathe-Talk ${tagText} 11:30</div>`), h.slice(0, 800));
 lauf(`mwSelect(${fbDo})`);
 pruefe('W2 Kachel "fällt aus" (grau, nicht im Stil des Hinweises), Leiste mit Hinweis', lauf(`mwState(_mwSlots.find(s => s.id === ${fbDo}))`) === 'ausfall'
-  && /class="lw-chip mw-ausfall ist-vergeben ist-ausfall"[^>]*data-mw="\d+"/.test(h) && !/\.mw-ausfall\{/.test(liesSeite())
+  && /class="lw-chip mw-ausfall ist-vergeben ist-ausfall"[^>]*data-mw="\d+"/.test(h) && !/\.mw-ausfall\{/.test(lies('public/index.html'))
   && html('mw-actionbar').includes('🤒 Fällt aus – die Lernbegleitung ist krank. Such dir gern einen anderen Termin.'), html('mw-actionbar'));
 pruefe('W3 der Ersatztermin zur selben Zeit ist ihrer (nicht im Konflikt)', lauf(`mwState(_mwSlots.find(s => s.id === ${gesundDo}))`) === 'mine');
 h = await schuelerWoche('bo');

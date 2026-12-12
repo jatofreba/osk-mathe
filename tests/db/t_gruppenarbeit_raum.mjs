@@ -13,7 +13,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies, liesSeite } = require('../lib/quelle.js');
+const { lies } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -196,7 +196,7 @@ el('islot-gruppe').checked = true; lauf('islotGruppeUmschalten()');
 el('islot-gruppe').checked = false; lauf('islotGruppeUmschalten()');
 pruefe('P2 Haken wieder weg: die Auswahl ist wieder da', el('islot-teacher-zeile').style.display === '');
 pruefe('P3 Haken-Text sagt: nur der Raum, ohne Lernbegleitung, an kein Fach gebunden, zaehlt nicht',
-  liesSeite().includes('<input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe\n      </label>\n      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung, an kein Fach gebunden – oben wählst du das Fachbüro, in dem sie ist. Zählt nicht als Fachbüro-Teilnahme.</div>'));
+  lies('public/index.html').includes('<input type="checkbox" id="islot-gruppe" onchange="islotGruppeUmschalten()"> 👥 Gruppenarbeit – nur der Raum, je Termin eine Gruppe\n      </label>\n      <div style="font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;">Ohne Lernbegleitung, an kein Fach gebunden – oben wählst du das Fachbüro, in dem sie ist. Zählt nicht als Fachbüro-Teilnahme.</div>'));
 
 // Schnellanlegen (Woche U): Feld 0 am Mo fuer Mathe voll (Kollegin), Feld 2 mit zwei Gruppenarbeiten,
 // Feld 3 ganz mit Gruppenarbeiten; Di Feld 0 Veranstaltung fuer alle, Di Feld 1 eine kurze

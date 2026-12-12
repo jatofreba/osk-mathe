@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies, liesSeite } = require('../lib/quelle.js');
+const { lies } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -176,7 +176,7 @@ pruefe('V4 die Zahlen oben zaehlen weiter die ganze Woche', /1 freier Platz|\d+ 
 // P) Punkt
 pruefe('P1 kompakte Kachel: Zeit in .mw-leise-zeit, Stand daneben OHNE Text-Punkt, beides in .mw-leise-kopf',
   /<div class="mw-leise-kopf"><div class="lw-chip-time"[^>]*><span class="mw-leise-zeit">/.test(h) && !h.includes('<span class="mw-leise-stand">·'), '');
-const html = liesSeite();
+const html = lies('public/index.html');
 const zahl = re => { const m = html.match(re); return m ? Number(m[1]) : NaN; };
 const zurueck = zahl(/\.mw-leise-kopf > \.lw-chip-time\{margin-left:-(\d+)px;\}/);
 const zeitRein = zahl(/\.mw-leise-zeit\{[^}]*margin-left:(\d+)px;\}/);
@@ -221,7 +221,7 @@ pruefe('A2b ... die Zeile nennt im Tooltip Zeit und Person', kCo.includes('title
 lauf(`awSelect(${co[1]})`);
 pruefe('A3 Zeile antippen: unten steht dieser Termin (cleo)', lauf('_awPicked') === co[1] && el('aw-actionbar').innerHTML.includes('cleo'), el('aw-actionbar').innerHTML.slice(0, 300));
 lauf(`awSelect(${co[1]})`);
-pruefe('A3b die angetippte Zeile wird umrandet (die Kachel-Regel greift dort nicht)', liesSeite().includes('.aw-reihe-zeile.mw-picked{outline:2px solid var(--md-primary)'));
+pruefe('A3b die angetippte Zeile wird umrandet (die Kachel-Regel greift dort nicht)', lies('public/index.html').includes('.aw-reihe-zeile.mw-picked{outline:2px solid var(--md-primary)'));
 const kSp = karte(h, sp[0]);
 pruefe('A4 eigene gebuchte Reihe: Karte in Fachfarbe, "von dir · noch Plätze frei · „Sprechstunde“", keine Ortszeile, drei Zeilen',
   /^<div class="lw-chip aw-reihe mw-mine ist-frei" style="border-left-color:[^;]+;color:[^;]+;" role="group"/.test(kSp)

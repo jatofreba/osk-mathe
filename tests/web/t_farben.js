@@ -1,8 +1,8 @@
 // Prueft: die Fachfarbe bleibt im Monatsraster erhalten, und die Legende erklaert
 // genau die Zeichen, die auch vorkommen.
 const fs = require('fs');
-const { liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 

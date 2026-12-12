@@ -1,8 +1,8 @@
 // LZK-Dialog: solange das Speichern laeuft, ist der Knopf gesperrt - ein Doppelklick
 // schickt nichts zweimal. Danach (auch nach einem Fehler) ist er wieder frei.
 const fs = require('fs');
-const { liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }

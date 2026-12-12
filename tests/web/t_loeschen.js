@@ -1,9 +1,9 @@
 // "Termin löschen" in der Aktionsleiste der Wochenuebersicht: nur am
 // unbebuchten Termin, weil der Server einen gebuchten ablehnt (409).
 const fs = require('fs');
-const { liesSeite, liesServer } = require('../lib/quelle');
-const html = liesSeite();
-const srv = liesServer();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
+const srv = lies('server.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
@@ -40,8 +40,8 @@ const slot = z => Object.assign({
 
 // --- 1) Der Server gibt die Regel vor ------------------------------------
 {
-  const teil = srv.slice(srv.indexOf("router.delete('/api/admin/talking-slots/:id'"),
-                         srv.indexOf('\n});\n', srv.indexOf("router.delete('/api/admin/talking-slots/:id'")));
+  const teil = srv.slice(srv.indexOf("app.delete('/api/admin/talking-slots/:id'"),
+                         srv.indexOf('\n});\n', srv.indexOf("app.delete('/api/admin/talking-slots/:id'")));
   pruefe('L1 der Server lehnt das Loeschen eines gebuchten Termins ab',
     teil.includes("'Termin ist bereits gebucht'") && teil.includes('409'), teil.slice(0, 400));
   pruefe('L1b und prueft vorher die Zustaendigkeit',

@@ -2,8 +2,8 @@
 // Hinweis: der Login-Kopf ist inzwischen eine Bildmarke (zweite Session), der
 // Schriftzug mit hervorgehobenem OSK steht nur noch in der Kopfzeile nach dem Login.
 const fs = require('fs');
-const { lies, liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 const tag = lies('public/tag.html');
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };

@@ -1,8 +1,8 @@
 // Prueft die entschlackten Wochenkacheln: Namen als Text, Symbol nur wo etwas aussteht,
 // ab 6 Personen nur noch die Zahl.
 const fs = require('fs');
-const { liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 const schneide = k => { const a = html.indexOf(k); return html.slice(a, html.indexOf('\n}\n', a) + 2); };

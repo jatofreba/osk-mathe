@@ -1,4 +1,4 @@
-// Die GANZE Seite (public/index.html samt public/css + public/js) in einer vm-Sandbox - das Gegenstueck zu server_im_test.js.
+// Die GANZE Seite (public/index.html) in einer vm-Sandbox - das Gegenstueck zu server_im_test.js.
 // Alles, was die Seite beim Laden anfasst (window, fetch, localStorage ...), ist eine
 // Allzweck-Attrappe, die jede Eigenschaft und jeden Aufruf schluckt. Danach laufen Funktionen der
 // Seite mit gesetztem Zustand:
@@ -14,7 +14,7 @@
 // checked, display:none, value; nach neuem Rendern frisch). Sonst null. querySelectorAll
 // beantwortet setzeQsa(fn); fetch/alert lassen sich ueber seite.kontext ersetzen.
 const vm = require('vm');
-const { liesSeite } = require('./quelle');
+const { lies } = require('./quelle');
 
 function allzweck() {
   const f = function () { return p; };
@@ -37,7 +37,7 @@ function allzweck() {
 const idsIn = h => [...String(h).matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 const alsMuster = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// optionen.html: anderer Seiteninhalt (Standard: public/index.html mit css/ und js/, siehe liesSeite)
+// optionen.html: anderer Seiteninhalt (Standard: public/index.html)
 // optionen.heute: festes "heute" (ISO-Zeit) fuer new Date() ohne Argumente und Date.now()
 function ladeSeite(optionen = {}) {
   let DateK = Date;
@@ -48,7 +48,7 @@ function ladeSeite(optionen = {}) {
       static now() { return fix; }
     };
   }
-  const html = (optionen.html || liesSeite()).replace(/\r\n/g, '\n');
+  const html = (optionen.html || lies('public/index.html')).replace(/\r\n/g, '\n');
   const skripte = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)];
   const U = allzweck();
   const elemente = {};

@@ -15,7 +15,7 @@ const pruefe = (n, b, e) => {
 // ALT: der Stapel von vor der LZK-Umstellung (server.js aus 99980fa^, einmal herausgezogen -
 // die Historie gibt es in einem flachen CI-Klon nicht). NEU: der aktuelle aus server.js.
 const ALT = fs.readFileSync(new URL('./fixtures/initdb_vor_lzk.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const NEU = quelle.initDbStapel(quelle.lies('server/schema.js'));
+const NEU = quelle.initDbStapel(quelle.lies('server.js'));
 pruefe('M0 beide Stapel gefunden', ALT.length > 5000 && NEU.length > 5000, [ALT.length, NEU.length]);
 
 const zeilen = async (db, sql, p) => (await db.query(sql, p)).rows;

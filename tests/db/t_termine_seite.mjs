@@ -7,7 +7,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies, liesSeite } = require('../lib/quelle.js');
+const { lies } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -66,7 +66,7 @@ const gebucht = async id => !!(await eins(`SELECT id FROM talking_sessions WHERE
 const zeilen = () => (html('tv-inhalt').match(/class="tv-zeile/g) || []).length;
 
 // ── K) Knopf ─────────────────────────────────────────────────────────────────
-const quelle = liesSeite();
+const quelle = lies('public/index.html');
 const knoepfe = quelle.slice(quelle.indexOf('id="cal-admin-actions"'), quelle.indexOf('</div>', quelle.indexOf('id="cal-admin-actions"')));
 pruefe('K1 in Mein Kalender steht "☰ Termine verwalten" neben "+ FaBü-Termin"',
   knoepfe.includes('openTermineVerwalten()') && knoepfe.includes('☰ Termine verwalten') && knoepfe.includes('+ FaBü-Termin'), knoepfe);

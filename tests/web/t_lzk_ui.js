@@ -2,8 +2,8 @@
 // Meine Woche, Fach-Einstellung, Halbjahr. Funktionen werden aus index.html
 // geschnitten und mit Attrappen ausgefuehrt.
 const fs = require('fs');
-const { lies, liesSeite } = require('../lib/quelle');
-const html = liesSeite();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); process.exit(1); } ok++; console.log('OK  ' + n); };

@@ -1,8 +1,8 @@
 // Prueft die Kursung in der Halbjahr-Auswertung (eigene Ansicht + Detail-Fenster).
 const fs = require('fs');
-const { liesSeite, liesServer } = require('../lib/quelle');
-const html = liesSeite();
-const srv = liesServer();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
+const srv = lies('server.js');
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 const schneide = k => { const a = html.indexOf(k); return html.slice(a, html.indexOf('\n}\n', a) + 2); };

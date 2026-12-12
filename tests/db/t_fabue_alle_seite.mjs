@@ -7,7 +7,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies, liesSeite } = require('../lib/quelle.js');
+const { lies } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -15,7 +15,7 @@ const pruefe = (n, b, e) => {
   ok++; console.log('OK  ' + n);
 };
 
-const quelle = liesSeite();
+const quelle = lies('public/index.html');
 const db = new PGlite();
 const srv = await ladeServer(lies('server.js'), db);
 const eins = async (sql, p) => (await db.query(sql, p || [])).rows[0];

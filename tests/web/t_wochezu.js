@@ -2,9 +2,9 @@
 // dass da etwas laeuft), ist dort aber nicht mehr buchbar. Aus dem Tagesdetail
 // faellt es weiter heraus, weil es dort keinen Knopf mehr gibt.
 const fs = require('fs');
-const { liesSeite, liesServer } = require('../lib/quelle');
-const html = liesSeite();
-const srv = liesServer();
+const { lies } = require('../lib/quelle');
+const html = lies('public/index.html');
+const srv = lies('server.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
@@ -16,7 +16,7 @@ const MORGEN = versatz(1);
 
 // --- 1) Der Server liefert geschlossene Termine weiterhin aus ------------
 {
-  const kal = srv.slice(srv.indexOf("router.get('/api/calendar'"), srv.indexOf('\n});\n', srv.indexOf("router.get('/api/calendar'")));
+  const kal = srv.slice(srv.indexOf("app.get('/api/calendar'"), srv.indexOf('async function halbjahrOverview'));
   pruefe('W1 der Zustand kommt weiterhin mit', kal.includes('s.geschlossen,'), '');
   pruefe('W1b aber der Termin wird nicht mehr weggefiltert',
     !/if \(s\.geschlossen\) return false;/.test(kal), '');

@@ -11,7 +11,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies, liesSeite } = require('../lib/quelle.js');
+const { lies } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -66,7 +66,7 @@ seite.kontext.fetch = async (url, opt) => { offen++; netz.push(String(url)); try
 const ruhe = async () => { do { await new Promise(r => setTimeout(r, 5)); } while (offen > 0); await new Promise(r => setTimeout(r, 5)); };
 const lauf = (code, werte) => seite.lauf(code, werte);
 const el = id => seite.element(id);
-const html = liesSeite();
+const html = lies('public/index.html');
 const zahl = r => { const z = el('tab-zahl-' + r); return z.style.display === 'none' ? '' : z.textContent + ' | ' + z.title; };
 
 // ── R) Reiter ────────────────────────────────────────────────────────────────
