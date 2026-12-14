@@ -3,7 +3,7 @@ const bcrypt = require('bcrypt');
 const router = require('express').Router();
 
 const { pool } = require('../db');
-const { requireLogin, requireSuperAdmin } = require('../auth');
+const { requireLogin, requireSuperAdmin, OEFFENTLICHE_PASSWOERTER } = require('../auth');
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 router.post('/api/login', async (req, res) => {
@@ -27,7 +27,9 @@ router.post('/api/logout', (req, res) => {
 
 router.get('/api/me', async (req, res) => {
   if (!req.session.userId) return res.json({ loggedIn: false });
-  const kr = await pool.query('SELECT kurs, default_subject_id AS "defaultSubjectId", super_admin AS "superAdmin" FROM users WHERE id=$1', [req.session.userId]).catch(() => ({ rows: [] }));
+  // mustChangePassword auch hier (nicht nur beim Anmelden): sonst war der Zwangswechsel nach dem
+  // Neuladen der Seite verschwunden.
+  const kr = await pool.query('SELECT kurs, default_subject_id AS "defaultSubjectId", super_admin AS "superAdmin", must_change_password AS "mustChangePassword" FROM users WHERE id=$1', [req.session.userId]).catch(() => ({ rows: [] }));
   // Kursung je Fach - seit dem Fächer-System hat jede Person pro Fach einen eigenen
   // E/G-Wert. users.kurs bleibt der gespiegelte MATHE-Wert (davon lebt die
   // Lerntheken-Logik) und wird weiterhin als `kurs` mitgeliefert.
@@ -43,7 +45,8 @@ router.get('/api/me', async (req, res) => {
     kurs: kr.rows[0]?.kurs || 'E',
     subjectKurs,
     defaultSubjectId: kr.rows[0]?.defaultSubjectId ?? null,
-    superAdmin: !!kr.rows[0]?.superAdmin
+    superAdmin: !!kr.rows[0]?.superAdmin,
+    mustChangePassword: !!kr.rows[0]?.mustChangePassword
   });
 });
 
@@ -66,10 +69,14 @@ router.post('/api/change-password', requireLogin, async (req, res) => {
     const { oldPassword, newPassword } = req.body;
     if (!newPassword || newPassword.length < 6)
       return res.status(400).json({ error: 'Passwort mind. 6 Zeichen' });
+    if (OEFFENTLICHE_PASSWOERTER.includes(newPassword))
+      return res.status(400).json({ error: 'Dieses Passwort ist öffentlich bekannt – bitte ein anderes wählen.' });
     const r = await pool.query('SELECT * FROM users WHERE id=$1', [req.session.userId]);
     const user = r.rows[0];
     if (!await bcrypt.compare(oldPassword||'', user.password_hash))
       return res.status(401).json({ error: 'Altes Passwort falsch' });
+    if (newPassword === oldPassword)
+      return res.status(400).json({ error: 'Bitte ein neues Passwort wählen – nicht das bisherige.' });
     await pool.query('UPDATE users SET password_hash=$1, must_change_password=FALSE WHERE id=$2',
       [await bcrypt.hash(newPassword, 10), req.session.userId]);
     res.json({ ok: true });

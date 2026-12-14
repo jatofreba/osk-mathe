@@ -8,6 +8,7 @@ const path = require('path');
 const fs = require('fs');
 
 const { pool } = require('./db');
+const { passwortwechselErzwingen } = require('./auth');
 
 // Wurzel des Projekts (eine Ebene ueber server/) - dort liegen public/ und .env.
 const WURZEL = path.join(__dirname, '..');
@@ -59,6 +60,9 @@ app.use(session({
   saveUninitialized: false,
   cookie: { maxAge: 7 * 24 * 60 * 60 * 1000, sameSite: 'strict' }
 }));
+// Steht ein Passwortwechsel aus, ist an der Schnittstelle nur Anmelden/Abmelden/Passwort ändern
+// erlaubt (server/auth.js) - vor allen Routen, damit keine durchrutscht.
+app.use(passwortwechselErzwingen);
 
 // ── Routen nach Themen (server/routes) - Reihenfolge wie früher in server.js ──────────────────
 app.use(require('./routes/anmeldung'));

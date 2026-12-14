@@ -9,6 +9,18 @@ async function showApp() {
 
   document.getElementById('bar-user').textContent = me.username;
   document.getElementById('bar-klasse').textContent = 'Tandem ' + me.klasse;
+
+  // Erst das Passwort: solange es geändert werden muss, lädt die Seite nichts weiter - der Server
+  // lehnt bis dahin ohnehin alles außer Passwort ändern/Abmelden ab (passwortwechselErzwingen).
+  // Nach dem Ändern ruft doChangePw() showApp() noch einmal auf, dann läuft alles Folgende.
+  if (me.mustChangePassword) {
+    forcePasswordChange = true;
+    const tabs = document.getElementById('app-tabs');
+    if (tabs) tabs.style.display = 'none';
+    showView('changepw');
+    return;
+  }
+
   await loadSubjectsMeta();
   activeSubject = defaultSubjectKey(); // persoenliches Standard-Fach als Startpunkt
 
@@ -88,14 +100,6 @@ async function showApp() {
   const hjTitel = document.getElementById('hj-view-title');
   if (hjTitel) hjTitel.textContent = (me.role === 'admin')
     ? '🎓 Schüler:innen-Übersicht nach Halbjahr' : '🎓 Mein Halbjahr';
-
-  if (me.mustChangePassword) {
-    forcePasswordChange = true;
-    const tabs = document.getElementById('app-tabs');
-    if (tabs) tabs.style.display = 'none';
-    showView('changepw');
-    return;
-  }
 
   if (me.role === 'admin') {
     // Lädt eine Lerntheke unsichtbar ins iframe vor, damit viewStudent() sofort Inhalt hat

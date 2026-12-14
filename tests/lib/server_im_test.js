@@ -9,6 +9,10 @@
 //   const r = await srv.rufe('get', '/api/calendar', { session: { userId: 3, role: 'student', klasse: 'M3M4' } });
 //   r.code, r.body
 //
+// Optional: ladeServer(quelltext, db, { attrappen: { bcrypt: {...} } }) ersetzt einzelne Attrappen
+// (z.B. ein bcrypt, das Passwoerter wirklich vergleicht). srv.mittelschicht = alles, was server/app.js
+// mit app.use einhaengt, in Reihenfolge (Funktionen und Router) - laufen lassen muss der Test es selbst.
+//
 // Schreibzugriffe auf Dateien werden NICHT ausgefuehrt (syncAllStations wuerde sonst beim Start
 // Lerntheken-HTML neu schreiben) - sie werden nur gezaehlt: srv.dateiSchreibversuche.
 const realFs = require('fs');
@@ -19,12 +23,13 @@ const { poolAus, WURZEL } = require('./quelle');
 const SCHREIBEND = ['writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'renameSync', 'rename',
   'unlinkSync', 'unlink', 'mkdirSync', 'mkdir', 'rmSync', 'rm', 'copyFileSync', 'copyFile'];
 
-async function ladeServer(quelltext, db) {
+async function ladeServer(quelltext, db, { attrappen: eigene = {} } = {}) {
   const routen = [];
+  const mittelschicht = [];
   let gestartet;
   const bereit = new Promise(res => { gestartet = res; });
   const app = {
-    use() {}, set() {},
+    use(...dinge) { mittelschicht.push(...dinge); }, set() {},
     listen(port, cb) { if (cb) cb(); gestartet(); return { close() {} }; },
   };
   const METHODEN = ['get', 'post', 'patch', 'put', 'delete'];
@@ -59,6 +64,8 @@ async function ladeServer(quelltext, db) {
     fs,
     path,
     child_process: { execSync: () => 'test' },
+    crypto: require('crypto'),
+    ...eigene,
   };
   const PARAMETER = ['require', 'module', 'exports', '__filename', '__dirname'];
   const geladen = new Map();
@@ -132,7 +139,7 @@ async function ladeServer(quelltext, db) {
       { session: wer(), body: opt.body ? JSON.parse(opt.body) : {} });
     return { ok: r.code >= 200 && r.code < 300, status: r.code, json: async () => JSON.parse(JSON.stringify(r.body ?? null)) };
   };
-  return { rufe, rufeUrl, fetchFuer, routen, pool, get dateiSchreibversuche() { return dateiSchreibversuche; } };
+  return { rufe, rufeUrl, fetchFuer, routen, mittelschicht, pool, get dateiSchreibversuche() { return dateiSchreibversuche; } };
 }
 
 module.exports = { ladeServer };

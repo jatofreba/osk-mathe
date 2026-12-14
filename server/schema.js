@@ -1,8 +1,10 @@
 // Datenbank-Schema: legt beim Start alle Tabellen an und migriert alte Stände (idempotent).
 // Der ganze Stapel steht absichtlich in EINEM Template-String (tests/lib/quelle.js: initDbStapel).
 const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 
 const { pool } = require('./db');
+const { passwortwechselVerlangen } = require('./auth');
 const { syncAllStations } = require('./lerntheken-dateien');
 
 // ── Schema ────────────────────────────────────────────────────────────────────
@@ -623,23 +625,31 @@ async function initDB() {
   if (tn.s || tn.i)
     console.log(`✓ Talks: ${tn.s} Vortrags- und ${tn.i} Einladungs-Bewertung(en) mit Flammen auf "hat stattgefunden" gesetzt`);
 
-  // Seed admin accounts (only if they don't exist)
-  const admins = [
-    { username: 'admin_m1m2', klasse: 'M1M2', password: 'admin123', mustChange: false },
-    { username: 'admin_m3m4', klasse: 'M3M4', password: 'admin123', mustChange: false },
-    { username: 'admin_m5m6', klasse: 'M5M6', password: 'admin123', mustChange: false },
-    { username: 'admin_m7m8', klasse: 'M7M8', password: 'admin123', mustChange: false },
-    { username: 'koek', klasse: 'M3M4', password: 'test', mustChange: true },
-    { username: 'herf', klasse: 'M3M4', password: 'test', mustChange: true },
+  // Erst-Konten - nur, wenn es sie noch nicht gibt (frische Datenbank). Zufälliges Erstpasswort, das
+  // nur einmal hier im Server-Log steht, und Passwortwechsel bei der ersten Anmeldung. Bis 2026-12-14
+  // standen die Passwörter im Klartext hier (öffentliches Repo) - siehe OEFFENTLICHE_PASSWOERTER.
+  const ERST_KONTEN = [
+    ['admin_m1m2', 'M1M2'], ['admin_m3m4', 'M3M4'], ['admin_m5m6', 'M5M6'], ['admin_m7m8', 'M7M8'],
+    ['koek', 'M3M4'], ['herf', 'M3M4'],
   ];
-  for (const a of admins) {
-    const hash = await bcrypt.hash(a.password, 10);
-    await pool.query(`
+  const vorhanden = new Set((await pool.query('SELECT username FROM users WHERE username = ANY($1::text[])',
+    [ERST_KONTEN.map(k => k[0])])).rows.map(r => r.username));
+  for (const [username, klasse] of ERST_KONTEN) {
+    if (vorhanden.has(username)) continue;
+    const erstPasswort = crypto.randomBytes(9).toString('base64url');
+    const neu = await pool.query(`
       INSERT INTO users (username, password_hash, klasse, role, must_change_password)
-      VALUES ($1, $2, $3, 'admin', $4)
+      VALUES ($1, $2, $3, 'admin', TRUE)
       ON CONFLICT (username) DO NOTHING
-    `, [a.username, hash, a.klasse, a.mustChange]);
+      RETURNING id
+    `, [username, await bcrypt.hash(erstPasswort, 10), klasse]);
+    if (neu.rows.length)
+      console.log(`✓ Konto ${username} angelegt - Erstpasswort: ${erstPasswort} (wird bei der ersten Anmeldung geändert)`);
   }
+  // Wer noch ein öffentlich bekanntes Passwort hat, muss es bei der nächsten Anmeldung ändern.
+  const verlangt = await passwortwechselVerlangen();
+  if (verlangt.length)
+    console.log(`✓ Passwortwechsel verlangt (Passwort öffentlich bekannt): ${verlangt.join(', ')}`);
   console.log('✓ Datenbank bereit');
 
   // Auto-sync stations from JSON files into HTML on every startup
