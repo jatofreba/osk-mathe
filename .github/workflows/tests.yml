@@ -7,20 +7,30 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    # 18 = was auf dem Server laeuft, 22 = wohin er wechseln soll. Nach dem Wechsel 18 streichen
+    # (und "engines" in package.json anpassen).
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 22]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
 
       # Das Python-Tool braucht openpyxl und tkinter - das System-Python von Ubuntu
       # bekommt beides zuverlaessig ueber apt.
       - name: Python fuer das Tool
         run: sudo apt-get update && sudo apt-get install -y python3-tk python3-openpyxl
 
-      - name: pglite fuer die Datenbank-Tests
-        run: npm install --prefix tests --no-audit --no-fund
+      # Genau die Versionen aus package-lock.json - wie auf dem Server. Fuer tests/echt.
+      - name: Pakete des Projekts
+        run: npm ci --no-audit --no-fund
+
+      - name: pglite und eslint fuer die Tests
+        run: npm ci --prefix tests --no-audit --no-fund
 
       - name: Tests
         run: npm test
