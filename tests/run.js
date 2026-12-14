@@ -7,6 +7,8 @@
 //                     (kein Browser, kein Server noetig)
 //   tests/db/*.mjs    der Server (server.js + server/) gegen ein echtes Postgres im Prozess (pglite)
 //   tests/tool/*.py   das Python-Tool tools/arbeitsstaende (dazu dessen eigener Test)
+//   tests/echt/*.js   der Server mit den ECHTEN Paketen aus node_modules (Express, Sitzungen,
+//                     bcrypt ...) über HTTP - nur die Datenbank ist pglite. Braucht "npm ci" im Projekt.
 //
 // Jede Suite laeuft in einem eigenen Prozess; Ergebnis ist ihr Exit-Code. Fehlt eine
 // Voraussetzung (pglite nicht installiert, kein Python mit openpyxl/tkinter), wird der
@@ -39,6 +41,14 @@ function pgliteDa() {
   try { require.resolve('@electric-sql/pglite', { paths: [HIER] }); return true; } catch { return false; }
 }
 
+// Die Pakete des Projekts selbst (npm ci im Projekt) - für tests/echt.
+function paketeDa() {
+  try {
+    for (const p of ['express', 'express-session', 'connect-pg-simple', 'bcrypt', 'dotenv']) require.resolve(p, { paths: [WURZEL] });
+    return true;
+  } catch { return false; }
+}
+
 function eslintDa() {
   try { require.resolve('eslint', { paths: [HIER] }); return true; } catch { return false; }
 }
@@ -49,6 +59,8 @@ teile.push({ name: 'lint', dateien: suiten('lint', /^t_.*\.js$/), befehl: eslint
 teile.push({ name: 'web', dateien: suiten('web', /^t_.*\.js$/), befehl: ['node'] });
 teile.push({ name: 'db', dateien: suiten('db', /^t_.*\.mjs$/), befehl: pgliteDa() ? ['node'] : null,
   fehlt: 'pglite fehlt - einmal "npm install --prefix tests" ausfuehren' });
+teile.push({ name: 'echt', dateien: suiten('echt', /^t_.*\.js$/), befehl: pgliteDa() && paketeDa() ? ['node'] : null,
+  fehlt: 'Pakete des Projekts fehlen - einmal "npm ci" im Projekt (und "npm install --prefix tests") ausfuehren' });
 const py = pythonFinden();
 teile.push({ name: 'tool', dateien: [...suiten('tool', /^test_.*\.py$/),
   path.join(WURZEL, 'tools', 'arbeitsstaende', 'app', 'test_arbeitsstaende_data.py')],

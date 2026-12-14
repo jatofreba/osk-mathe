@@ -24,7 +24,9 @@ const GIT_HASH = (() => { try { return execSync('git rev-parse --short HEAD').to
 app.get('/api/version', (req, res) => res.json({ hash: GIT_HASH, ts: new Date().toISOString() }));
 
 // Inject git hash as cache-buster into lerntheke HTML files (must be before static middleware)
+// Nur schlichte Namen (kreise-und-zylinder): sonst führte /lerntheken/..%2F…html aus dem Ordner heraus.
 app.get('/lerntheken/:file.html', (req, res) => {
+  if (!/^[\w-]+$/.test(req.params.file)) return res.status(404).send('Not found');
   const filePath = path.join(WURZEL, 'public', 'lerntheken', req.params.file + '.html');
   if (!fs.existsSync(filePath)) return res.status(404).send('Not found');
   let html = fs.readFileSync(filePath, 'utf8');

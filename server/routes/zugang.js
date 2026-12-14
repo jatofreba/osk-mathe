@@ -8,6 +8,8 @@ const { requireLogin, requireAdmin } = require('../auth');
 router.post('/api/admin/access', requireAdmin, async (req, res) => {
   try {
     const { userId, lerntheke, gesperrt } = req.body;
+    if (!Number.isInteger(Number(userId)) || typeof lerntheke !== 'string' || !lerntheke || typeof gesperrt !== 'boolean')
+      return res.status(400).json({ error: 'userId, lerntheke und gesperrt nötig' });
     await pool.query(`
       INSERT INTO lerntheke_access (user_id, lerntheke, gesperrt, updated_at)
       VALUES ($1, $2, $3, NOW())
@@ -28,6 +30,7 @@ router.get('/api/active-lerntheke', requireLogin, async (req, res) => {
 router.post('/api/active-lerntheke', requireLogin, async (req, res) => {
   try {
     const { lerntheke } = req.body;
+    if (typeof lerntheke !== 'string' || !lerntheke) return res.status(400).json({ error: 'lerntheke nötig' });
     await pool.query(`
       INSERT INTO active_lerntheke (user_id, lerntheke, updated_at)
       VALUES ($1, $2, NOW())
