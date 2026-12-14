@@ -99,6 +99,11 @@ for (const teil of teile) {
 
 for (const f of fehlerListe) {
   console.log(`\n══ Ausgabe von ${f.name} (Ende) ══\n` + f.aus.trim().split('\n').slice(-25).join('\n'));
+  // Auf GitHub zusätzlich als Anmerkung: steht dann am Lauf (auch ohne das Protokoll zu öffnen).
+  if (process.env.GITHUB_ACTIONS) {
+    const text = f.aus.trim().split('\n').slice(-25).join('\n').replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A');
+    console.log(`::error title=${f.name.replace(/[,:]/g, ' ')}::${text}`);
+  }
 }
 console.log(`\n${gruen} Suiten grün, ${rot} rot${uebersprungen ? `, ${uebersprungen} übersprungen` : ''}.`);
 process.exit(rot || (imCi && uebersprungen) ? 1 : 0);
