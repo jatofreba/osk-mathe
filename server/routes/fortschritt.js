@@ -25,7 +25,7 @@ router.post('/api/progress', requireLogin, async (req, res) => {
     let oldIds = [];
     if (isDoneSet) {
       const prev = await pool.query('SELECT value FROM progress WHERE user_id=$1 AND key=$2', [uid, key]);
-      if (prev.rows.length) { try { const a = JSON.parse(prev.rows[0].value); if (Array.isArray(a)) oldIds = a; } catch {} }
+      if (prev.rows.length) { try { const a = JSON.parse(prev.rows[0].value); if (Array.isArray(a)) oldIds = a; } catch { /* kein JSON: wie leer */ } }
     }
     await pool.query(`
       INSERT INTO progress (user_id, key, value, updated_at)
@@ -38,7 +38,7 @@ router.post('/api/progress', requireLogin, async (req, res) => {
     if (isDoneSet) {
       try {
         let newIds = [];
-        try { const a = JSON.parse(String(value)); if (Array.isArray(a)) newIds = a; } catch {}
+        try { const a = JSON.parse(String(value)); if (Array.isArray(a)) newIds = a; } catch { /* kein JSON: wie leer */ }
         const oldSet = new Set(oldIds.map(Number));
         const added = [...new Set(newIds.map(Number))].filter(id => Number.isFinite(id) && !oldSet.has(id));
         for (const sid of added) {

@@ -2,13 +2,16 @@
 // keine Stilfragen. Vor allem no-undef: einen Namen benutzen, den es dort nicht gibt (Import
 // vergessen, Funktion umbenannt, Server-Variable im Browser) - genau das, was eine Aufteilung in
 // Dateien leicht einschleppt und was erst auffaellt, wenn jemand den Knopf drueckt.
-//   A) Server: server.js + server/**/*.js als CommonJS-Module (Node)
+//   A) Server: server.js + server/**/*.js als CommonJS-Module (Node); dazu (A2, seit 2026-12-14)
+//      ALLE empfohlenen Regeln von ESLint (leere catch-Blöcke ohne Begründung, unbenutzte
+//      Variablen, unsichtbare Sonderzeichen ...) - der Server ist sauber, das soll so bleiben
 //   B) Startseite: public/js/*.js in der Reihenfolge von index.html als EIN Skript - klassische
 //      Skripte teilen sich die globalen Namen -, mit den Namen des Browsers
 //   C) onclick & Co. im Markup von index.html rufen nur Funktionen, die es gibt
 const fs = require('fs');
 const path = require('path');
 const { ESLint } = require('eslint');
+const js = require('@eslint/js');
 const globals = require('globals');
 const { WURZEL, lies, serverDateien } = require('../lib/quelle');
 
@@ -40,6 +43,19 @@ const text = (m, wo) => `${wo} ${m.ruleId || 'Syntax'}: ${m.message}`;
   const erg = await eslint('commonjs').lintFiles(dateien.map(d => path.join(WURZEL, d)));
   const server = erg.flatMap(r => r.messages.map(m => text(m, path.relative(WURZEL, r.filePath).replace(/\\/g, '/') + ':' + m.line)));
   pruefe(`A1 Server (${dateien.length} Dateien): keine Fehler`, !server.length, server.join('\n      '));
+  const empfohlen = new ESLint({
+    cwd: WURZEL, overrideConfigFile: true, overrideConfig: [{
+      files: ['**/*.js'],
+      languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node } },
+      rules: { ...js.configs.recommended.rules, 'no-unused-vars': ['error', { caughtErrors: 'none', args: 'none' }] },
+    }],
+  });
+  const erg2 = await empfohlen.lintFiles(dateien.map(d => path.join(WURZEL, d)));
+  const server2 = erg2.flatMap(r => r.messages.map(m => text(m, path.relative(WURZEL, r.filePath).replace(/\\/g, '/') + ':' + m.line)));
+  pruefe(`A2 Server: auch alle empfohlenen Regeln von ESLint ohne Befund`, !server2.length, server2.join('\n      '));
+  const [probe] = await empfohlen.lintText('try { JSON.parse("x"); } catch {}\nconst nieBenutzt = 1;\n', { filePath: path.join(WURZEL, 'server', '_probe.js') });
+  pruefe('A3 Gegenprobe: leerer catch-Block und unbenutzte Variable fallen auf',
+    probe.messages.some(m => m.ruleId === 'no-empty') && probe.messages.some(m => m.ruleId === 'no-unused-vars'), probe.messages.map(m => m.ruleId).join(','));
 
   // ── B) Startseite ──────────────────────────────────────────────────────────
   const index = lies('public/index.html');
