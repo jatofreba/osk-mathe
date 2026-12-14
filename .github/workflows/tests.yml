@@ -7,12 +7,13 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    # 18 = was auf dem Server laeuft, 22 = wohin er wechseln soll. Nach dem Wechsel 18 streichen
-    # (und "engines" in package.json anpassen).
+    # 18 = was auf dem Server laeuft (seit 30.04.2025 ohne Sicherheits-Updates), 26 = wohin er
+    # wechseln soll (Langzeitversion bis 30.04.2029). Nach dem Wechsel 18 streichen und "engines"
+    # in package.json auf ">=26" setzen.
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 22]
+        node: [18, 26]
     steps:
       - uses: actions/checkout@v4
 

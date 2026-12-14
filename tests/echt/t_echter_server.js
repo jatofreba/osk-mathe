@@ -69,10 +69,18 @@ function serverAbgreifen() {
 }
 
 // ── Modus "belegt": nur starten (Port kommt von außen) - für E1 ──────────────────────────────────
+// Lauscht der Server trotzdem: LAEUFT-NOCH. Kein Ergebnis nach 90 s (initDB mit pglite dauert
+// auf langsamen Rechnern): ZEIT.
 if (process.argv[2] === '--belegt') {
   serverVorbereiten();
   process.env.PORT = process.argv[3];
-  setTimeout(() => { console.log('LAEUFT-NOCH'); process.exit(0); }, 8000);
+  const altErzeugen = http.createServer;
+  http.createServer = function (...a) {
+    const srv = altErzeugen.apply(this, a);
+    srv.once('listening', () => { console.log('LAEUFT-NOCH'); process.exit(0); });
+    return srv;
+  };
+  setTimeout(() => { console.log('ZEIT'); process.exit(3); }, 90000).unref();
   require(path.join(WURZEL, 'server.js'));
   return;
 }
@@ -208,11 +216,14 @@ if (process.argv[2] === '--belegt') {
   pruefe(`D1 alle ${schreibend.length} schreibenden Routen ohne Inhalt: kein 5xx, Antwort ist JSON`, !schlecht.length, schlecht);
   const ohne = await anfrage('post', '/api/login');
   pruefe('D2 Anmelden ganz ohne Inhalt: 401 (nicht 500)', ohne.code === 401, { code: ohne.code, text: ohne.text.slice(0, 80) });
+  const leer = await anfrage('post', '/api/login', { body: '', typ: 'application/json' });
+  pruefe('D2b ... mit Content-Type JSON, aber leerem Inhalt: ebenso 401', leer.code === 401, { code: leer.code, text: leer.text.slice(0, 80) });
   const ab = await anfrage('post', '/api/logout', { cookie: sus.cookie });
   pruefe('D3 Abmelden ohne Inhalt: ok, danach nicht mehr angemeldet',
     ab.json?.ok === true && (await anfrage('get', '/api/me', { cookie: sus.cookie })).json?.loggedIn === false, ab.text.slice(0, 80));
   console.error = altFehler;
   console.log(`   (Fehler-Log des Servers während der Abfragen: ${fehlerLog.length} Zeilen)`);
+  for (const z of fehlerLog.slice(0, 5)) console.log('     ' + z.split('\n')[0].slice(0, 160));
 
   // ── E) Start auf belegtem Port: Prozess endet mit Fehler (pm2 startet neu) ───────────────────
   const kind = spawn(process.execPath, [__filename, '--belegt', String(port)], { cwd: __dirname });
@@ -221,7 +232,7 @@ if (process.argv[2] === '--belegt') {
   kind.stderr.on('data', d => { ausgabe += d; });
   const code = await new Promise(f => kind.on('exit', f));
   pruefe('E1 Port belegt: Start endet mit Fehler-Code, ohne "✓ Lerntheke auf Port" zu melden',
-    code !== 0 && !ausgabe.includes('LAEUFT-NOCH') && !ausgabe.includes('Lerntheke auf Port'),
+    code !== 0 && code !== 3 && !ausgabe.includes('LAEUFT-NOCH') && !ausgabe.includes('Lerntheke auf Port'),
     { code, ausgabe: ausgabe.slice(-400) });
 
   srv.close();

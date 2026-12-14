@@ -18,6 +18,9 @@ const app = express();
 // ── Middleware ────────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
+// Express 5 lässt req.body ohne Inhalt leer (undefined); die Routen lesen req.body.x wie unter
+// Express 4, wo es dann {} war - so bleibt es.
+app.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
 const { execSync } = require('child_process');
 const GIT_HASH = (() => { try { return execSync('git rev-parse --short HEAD').toString().trim(); } catch { return Date.now(); } })();
 
@@ -84,6 +87,7 @@ app.use(require('./routes/halbjahr'));
 app.use(require('./routes/oeffentlich'));
 
 // ── Catch-all ─────────────────────────────────────────────────────────────────
-app.get('*', sendeIndexHtml);
+// Express 5: '*' allein gibt es nicht mehr - '/{*pfad}' passt auf jede Adresse (auch '/').
+app.get('/{*pfad}', sendeIndexHtml);
 
 module.exports = { app };
