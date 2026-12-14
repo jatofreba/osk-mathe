@@ -85,7 +85,7 @@ pruefe('D1 alle Skripte und Stylesheets tragen den Stand',
   (gesendet.match(/\?v=abc1234"/g) || []).length === skripte.length + sheets.length && !gesendet.includes('?v=dev'), gesendet.match(/\/js\/[^"]+"/g));
 pruefe('D2 die Seite selbst wird nie gecacht', /no-store/.test(kopf['Cache-Control'] || ''));
 pruefe('D3 "/", "/index.html" und alles Unbekannte bekommen diese Seite, und zwar VOR express.static',
-  server.includes("app.get('/', sendeIndexHtml);") && server.includes("app.get('*', sendeIndexHtml);")
+  server.includes("app.get('/', sendeIndexHtml);") && server.includes("app.get('/{*pfad}', sendeIndexHtml);")
   && server.indexOf("app.get('/', sendeIndexHtml);") < server.indexOf('app.use(express.static('));
 
 console.log('\n' + ok + ' Pruefungen bestanden.');
