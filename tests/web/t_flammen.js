@@ -2,16 +2,17 @@
 // die die Nutzer:innen wirklich sehen (Talks, LZK, Ranglisten, Uebersichten),
 // steht die Flamme mit grammatisch richtiger Beschriftung daneben.
 const fs = require('fs');
-const { lies, liesSeite, liesServer } = require('../lib/quelle');
+const path = require('path');
+const { WURZEL, lies, liesSeite, liesServer } = require('../lib/quelle');
 const html = liesSeite();
 const js   = lies('public/lerntheken/lerntheke.js');
 const css  = lies('public/lerntheken/lerntheke.css');
 const srv  = liesServer();
-const py   = ['tools/arbeitsstaende/app/arbeitsstaende_app.py',
-              'tools/arbeitsstaende/app/arbeitsstaende_data.py',
-              'tools/arbeitsstaende/app/osk_sync.py',
-              'tools/arbeitsstaende/app/test_arbeitsstaende_data.py']
-             .map(f => [f, lies(f)]);
+// Alle Python-Dateien des Tools (seit der Aufteilung 2026-12-14 viele Module) -
+// eine feste Liste verlor bei der Aufteilung still Dateien aus der Pruefung.
+const TOOL = 'tools/arbeitsstaende/app';
+const py   = fs.readdirSync(path.join(WURZEL, TOOL)).filter(f => f.endsWith('.py')).sort()
+             .map(f => [TOOL + '/' + f, lies(TOOL + '/' + f)]);
 
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
@@ -73,8 +74,10 @@ pruefe('F8b und die Kommentarbegruendung nennt keine gruene Farbe mehr',
   !css.includes('gruenen') && css.includes('Bei der Flamme ergaeben'), '');
 
 // --- 5) Python-Tool: Bericht und Excel-Spalte ----------------------------
-const data = py.find(p => p[0].includes('data.py'))[1];
-const sync = py.find(p => p[0].includes('sync.py'))[1];
+// Datenschicht = Sammelstelle arbeitsstaende_data.py + daten_*.py + arbeitsdatei.py
+const data = py.filter(p => /\/(arbeitsstaende_data|daten_\w+|arbeitsdatei)\.py$/.test(p[0])).map(p => p[1]).join('\n');
+const sync = py.find(p => p[0].endsWith('/osk_sync.py'))[1];
+pruefe('F9a die Datenschicht ist vollstaendig gelesen', /class Arbeitsstaende\b/.test(data) && /def lzk_verknuepfung\b/.test(data));
 pruefe('F9 die Talk-Zeile im Tool zaehlt Flammen',
   data.includes('teile.append(f"{flammen} Flammen")'), '');
 pruefe('F9b der alte Bezeichner klee ist weg', !/\bklee\b/.test(data));
