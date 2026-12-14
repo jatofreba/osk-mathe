@@ -42,6 +42,11 @@ Fehlt pglite, eslint, Python oder die Pakete des Projekts, wird der Teil übersp
   `liesSeite()` statt `lies('public/index.html')` – die Datei selbst ist nur noch Markup. Für
   Textprüfungen am Server `liesServer()` (alle Server-Dateien hintereinander; Routen heißen dort
   `router.get(...)`). Lieber noch: die Route im ganzen Server aufrufen (`srv.rufe`).
+- Das Python-Tool ist seit 2026-12-14 auf mehrere Dateien verteilt (`arbeitsstaende_app.py` +
+  `app_*.py`/`dialoge_*.py`, `arbeitsstaende_data.py` + `daten_*.py`/`arbeitsdatei.py`).
+  Textprüfungen lesen die ganze Oberfläche mit `lies_oberflaeche()` aus `pfade.py`. Einen
+  Dialog (oder `JSON_VERSION`) durch eine Attrappe ersetzen geht mit `setze(name, wert, A)` –
+  ein `A.SyncDialog = ...` allein erreicht die Methoden in den Mixins (`app_online` …) nicht.
 - `lies()` liefert LF-Zeilenenden. Unter Windows checkt Git CRLF aus; die Schnittmarken
   (`'\n}\n'`) fänden sonst nichts.
 - Suiten schneiden Funktionen über ihre **genaue Signatur** heraus, z. B.

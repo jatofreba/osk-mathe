@@ -9,7 +9,9 @@ from datetime import date
 from fractions import Fraction
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze, lies_oberflaeche  # noqa: E402
+import app_hilfen  # noqa: E402
+import dialoge_baustein  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as D  # noqa: E402
@@ -236,10 +238,10 @@ alt_hj = D.Baustein(name="Satz des Pythagoras", halbjahr="2526_2", lzk_bem_1="No
 pruefe("M5 eine umgezogene Note gilt weiter als Spur einer frueheren LZK (Umziehen ins richtige Halbjahr)",
        len(D.lzk_falsches_halbjahr(D.Student(vorname="P", nachname="Q", bausteine=[alt_hj]))) == 1)
 
-pruefe("U3 Tabellenzelle: Note, Prozent und Flammen", A._note_mit_ergebnis("1-", "2", "84,1 %") == "1- (84,1 %) 🔥🔥"
-       and A._note_mit_ergebnis("", "", "84,1 %") == "84,1 %" and A._note_mit_ergebnis("2-", "2") == "2- 🔥🔥")
+pruefe("U3 Tabellenzelle: Note, Prozent und Flammen", app_hilfen._note_mit_ergebnis("1-", "2", "84,1 %") == "1- (84,1 %) 🔥🔥"
+       and app_hilfen._note_mit_ergebnis("", "", "84,1 %") == "84,1 %" and app_hilfen._note_mit_ergebnis("2-", "2") == "2- 🔥🔥")
 
-quelle = io.open(os.path.join(WERKZEUG, "arbeitsstaende_app.py"), encoding="utf-8").read()
+quelle = lies_oberflaeche()
 pruefe("U4 Menue Einstellungen -> Notenspiegel für LZK…",
        'label="Notenspiegel für LZK…", command=self.notenspiegel_bearbeiten' in quelle
        and 'menu.add_cascade(label="Einstellungen", menu=einstellungen_menu)' in quelle)
@@ -264,8 +266,7 @@ app.wait_window = lambda d: None
 meldungen, markiert = [], []
 app._melde = meldungen.append
 app._markiere_ungespeichert = lambda: markiert.append(1)
-echt_dlg = A.NotenspiegelDialog
-A.NotenspiegelDialog = Dlg
+echt_dlg = setze("NotenspiegelDialog", Dlg, A)
 try:
     Dlg.ergebnis = None
     app.notenspiegel_bearbeiten()
@@ -276,7 +277,7 @@ try:
            app.az.notenspiegel.runden == "genau" and app.az.students[0].bausteine[0].lzk_note_1 == "2+"
            and markiert and "1 berechnete" in meldungen[-1], meldungen)
 finally:
-    A.NotenspiegelDialog = echt_dlg
+    setze("NotenspiegelDialog", echt_dlg, A)
 
 # ===========================================================================
 # E) Die echten Fenster (nur mit Bildschirm)
@@ -296,7 +297,7 @@ if bildschirm:
     A.messagebox.askyesno = lambda titel, text, **k: rueckfragen.append(text) or rueckfragen_antwort
     A.messagebox.showerror = lambda titel, text, **k: rueckfragen.append("FEHLER " + text)
     try:
-        dlg = A.BausteinDialog(wurzel, D.Baustein(name="Kreise"), notenspiegel=D.Notenspiegel())
+        dlg = dialoge_baustein.BausteinDialog(wurzel, D.Baustein(name="Kreise"), notenspiegel=D.Notenspiegel())
         wurzel.update()
         texte = [w.cget("text") for w in dlg._form.winfo_children() if isinstance(w, tk.ttk.Label)]
         pruefe("F1 unter dem Ergebnis: 'Punkte 1 (erreicht von max.)'",
@@ -334,7 +335,7 @@ if bildschirm:
 
         # Vorhandener Baustein: neue Punkte -> neue Note
         vorh = D.Baustein(name="Terme", lzk_note_2="2", lzk_punkte_2="17", lzk_max_2="22")
-        dlg2 = A.BausteinDialog(wurzel, vorh, notenspiegel=D.Notenspiegel())
+        dlg2 = dialoge_baustein.BausteinDialog(wurzel, vorh, notenspiegel=D.Notenspiegel())
         wurzel.update()
         pruefe("F9 beim Oeffnen: Prozent und Note neben den Punkten", dlg2._punkte_info[2].cget("text") == "= 77,3 % → Note 2")
         dlg2.vars["lzk_punkte_2"].set("20")
@@ -344,7 +345,7 @@ if bildschirm:
         # Alter Freitext im Notenfeld: steht im Formular in der Bemerkung zur LZK
         handnote = D.Baustein(name="Terme", lzk_note_1="best", lzk_punkte_1="17", lzk_max_1="22",
                               lzk_note_2="n.b. da Klinik", lzk_bem_2="Nachschreiben")
-        dlg3 = A.BausteinDialog(wurzel, handnote, notenspiegel=D.Notenspiegel())
+        dlg3 = dialoge_baustein.BausteinDialog(wurzel, handnote, notenspiegel=D.Notenspiegel())
         wurzel.update()
         bem1 = dlg3.vars["lzk_bem_1"].get("1.0", "end").strip()
         bem2 = dlg3.vars["lzk_bem_2"].get("1.0", "end").strip()
@@ -359,7 +360,7 @@ if bildschirm:
                and (r3.lzk_note_2, r3.lzk_bem_2) == ("", "Nachschreiben\nNote: n.b. da Klinik"), r3)
 
         # Einstellungs-Dialog
-        nd = A.NotenspiegelDialog(wurzel, D.Notenspiegel())
+        nd = dialoge_baustein.NotenspiegelDialog(wurzel, D.Notenspiegel())
         wurzel.update()
         vorschau = [(n, nd._punkte_labels[n].cget("text")) for n in D.NOTEN]
         pruefe("D1 Vorschau mit 22 Punkten = die Tabelle der Vorlage", vorschau == [(n, g) for n, _p, g in VORLAGE_22],

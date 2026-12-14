@@ -7,7 +7,7 @@ import sys
 from datetime import date
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze, lies_oberflaeche  # noqa: E402
 NEU = WERKZEUG
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
@@ -177,7 +177,7 @@ def lauf(richtung, bausteine, lzk):
         def __init__(self, parent, paare, offen, klasse):
             self.result = richtung
             merk["paare"], merk["offen"] = paare, offen
-    A.FreieLzkDialog = DlgAttrappe
+    setze("FreieLzkDialog", DlgAttrappe, A)
     A.messagebox.showwarning = lambda *a, **k: merk.__setitem__("warnung", a)
     app_.freie_lzk_zuordnen()
     return client, merk, konten
@@ -242,7 +242,7 @@ pruefe("S5b gemerkt wird nur die Verknuepfung - mit dem Stand online nach dem Se
 # ===========================================================================
 # 5) Verdrahtung
 # ===========================================================================
-quelle = open(os.path.join(NEU, "arbeitsstaende_app.py"), encoding="utf-8").read()
+quelle = lies_oberflaeche()
 pruefe("V1 der Menuepunkt ist da", 'label="Freie Mathe-LZK zuordnen…"' in quelle and "command=self.freie_lzk_zuordnen" in quelle)
 abruf = quelle.split("def app_ergebnisse_abrufen")[1].split("\n    def ")[0]
 pruefe("V2 der Abruf ordnet NICHT selbst zu, er zaehlt nur", "lt_freie_lzk_abgleich(student, konto)" in abruf

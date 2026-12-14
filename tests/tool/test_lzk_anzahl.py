@@ -8,7 +8,8 @@ import sys
 from datetime import date
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import dialoge_baustein  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as D  # noqa: E402
@@ -93,10 +94,10 @@ az3.aus_dict({"format": D.JSON_FORMAT, "version": 2, "vorlage_lzk_anzahl": {"A":
 pruefe("J8 unbrauchbare oder Standard-Werte der Vorlage fallen weg, 0 bleibt", az3.vorlage_lzk == {"D": 0}, az3.vorlage_lzk)
 echt, neue_datei = D.JSON_VERSION, az.als_dict()
 try:
-    D.JSON_VERSION = 1          # so liest eine aeltere Anwendung die neue Datei
+    setze("JSON_VERSION", 1)  # so liest eine aeltere Anwendung die neue Datei
     w = D.Arbeitsstaende().aus_dict(neue_datei)
 finally:
-    D.JSON_VERSION = echt
+    setze("JSON_VERSION", echt)
 pruefe("J9 eine aeltere Anwendung warnt beim Oeffnen, dass sie Neues beim Speichern verlieren wuerde",
        any("neueren Version" in x for x in w), w)
 az4 = D.Arbeitsstaende()
@@ -210,7 +211,7 @@ if bildschirm:
     A.messagebox.showwarning = lambda titel, text, **k: meldungen.append(text)
     A.messagebox.showerror = lambda titel, text, **k: meldungen.append("FEHLER " + text)
     try:
-        dlg = A.BausteinDialog(wurzel, vorlage_namen=["Kreise", "Terme"], vorlage_lzk=VORLAGE)
+        dlg = dialoge_baustein.BausteinDialog(wurzel, vorlage_namen=["Kreise", "Terme"], vorlage_lzk=VORLAGE)
         wurzel.update()
         sicht = beschriftungen(dlg)
         pruefe("O1 neuer Baustein: Auswahl 'Anzahl LZK' auf 2, LZK 1 und 2 zu sehen, 3 und 4 nicht",
@@ -243,7 +244,7 @@ if bildschirm:
                r is not None and r.lzk_anzahl == 3 and r.lzk_datum_3 == date(2026, 11, 20), r)
 
         vorh = D.Baustein(name="Kreise", status="In Bearbeitung", lzk_datum_1=date(2026, 10, 1))
-        dlg2 = A.BausteinDialog(wurzel, vorh, vorlage_lzk=VORLAGE)
+        dlg2 = dialoge_baustein.BausteinDialog(wurzel, vorh, vorlage_lzk=VORLAGE)
         wurzel.update()
         pruefe("O6 vorhandener Baustein ohne eigene Wahl: Anzahl laut Vorlage", dlg2.vars["lzk_anzahl"].get() == "1")
         dlg2._uebernehmen()
@@ -251,7 +252,7 @@ if bildschirm:
                dlg2.result.lzk_anzahl is None and dlg2.result.lzk_datum_1 == date(2026, 10, 1), dlg2.result)
 
         verkn = D.Baustein(name="Terme", lzk_online_3={"id": 5, "datum": None, "ergebnis": ""})
-        dlg3 = A.BausteinDialog(wurzel, verkn, vorlage_lzk={})
+        dlg3 = dialoge_baustein.BausteinDialog(wurzel, verkn, vorlage_lzk={})
         wurzel.update()
         meldungen.clear()
         dlg3.vars["lzk_anzahl"].set("2")
@@ -261,7 +262,7 @@ if bildschirm:
         pruefe("O7b die Verknuepfung ueberlebt das Bearbeiten", dlg3.result.lzk_online_3 == {"id": 5, "datum": None, "ergebnis": ""})
 
         app_b = D.Baustein(name="Baustein Kreise", bemerkung=D.LT_MARKER + " 3 von 20")
-        dlg4 = A.BausteinDialog(wurzel, app_b, vorlage_lzk={"Baustein Kreise": 1})
+        dlg4 = dialoge_baustein.BausteinDialog(wurzel, app_b, vorlage_lzk={"Baustein Kreise": 1})
         wurzel.update()
         box = next(w for w in dlg4._form.grid_slaves() if isinstance(w, ttk.Combobox)
                    and str(w.cget("textvariable")) == str(dlg4.vars["lzk_anzahl"]))
@@ -271,7 +272,7 @@ if bildschirm:
         pruefe("O8b und bleibt ohne eigene Wahl", dlg4.result.lzk_anzahl is None)
 
         # Vorlage: Anzahl je Baustein
-        vd = A.VorlageDialog(wurzel, ["Kreise", "Terme", "Prozente"], {"Kreise": 1})
+        vd = dialoge_baustein.VorlageDialog(wurzel, ["Kreise", "Terme", "Prozente"], {"Kreise": 1})
         wurzel.update()
         werte = [(vd.baum.item(i, "text"), str(vd.baum.item(i, "values")[0])) for i in vd.baum.get_children()]
         pruefe("V1 die Vorlage zeigt je Baustein die Anzahl LZK",

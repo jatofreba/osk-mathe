@@ -3,7 +3,8 @@ import importlib.util
 import os
 import sys
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, lies_oberflaeche  # noqa: E402
+import dialoge_abgleich  # noqa: E402
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 spec = importlib.util.spec_from_file_location("mbapp", QUELLE)
 mod = importlib.util.module_from_spec(spec)
@@ -25,7 +26,7 @@ class Attrappe:
     def curselection(self): return getattr(self, '_sel', ())
 
 def mach(konten, namen_zu_alias=None):
-    d = mod.AliasUmbenennenDialog.__new__(mod.AliasUmbenennenDialog)
+    d = dialoge_abgleich.AliasUmbenennenDialog.__new__(dialoge_abgleich.AliasUmbenennenDialog)
     d._konten = sorted(konten, key=lambda k: (k.get("username") or "").lower())
     d._namen_zu_alias = namen_zu_alias or {}
     d._vorgemerkt = []
@@ -98,7 +99,7 @@ assert any("Ben Jansen" in a for a in d._nach_anzeige), d._nach_anzeige.keys()
 print("T8 (lokaler Klarname erscheint in der Auswahl) OK")
 
 # --- 9: Ablauf verarbeitet eine LISTE, nicht mehr ein einzelnes Paar ---
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 ablauf = quelle.split("def alias_umbenennen")[1].split("\n    # ---")[0]
 assert "auftraege = dlg.result" in ablauf, "T9 FAIL: Ergebnis wird nicht als Liste verarbeitet"
 assert "for konto, neu in auftraege:" in ablauf, "T9 FAIL: keine Schleife ueber die Auftraege"

@@ -8,7 +8,9 @@ import os
 import sys
 from datetime import date, timedelta
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import dialoge_baustein  # noqa: E402
+import dialoge_abgleich  # noqa: E402
 import arbeitsstaende_data as D  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("syncapp", os.path.join(WERKZEUG, "arbeitsstaende_app.py"))
@@ -299,8 +301,8 @@ class ZuordnenAttrappe:
             ablauf.zuordnen(ziel, platz)
 
 
-A.SyncDialog = DialogAttrappe
-A.LzkZuordnenDialog = ZuordnenAttrappe
+setze("SyncDialog", DialogAttrappe, A)
+setze("LzkZuordnenDialog", ZuordnenAttrappe, A)
 app_ = A.App.__new__(A.App)
 app_.az = D.Arbeitsstaende()
 app_.az.students = [st]
@@ -390,7 +392,7 @@ if bildschirm:
     # Vorschau (das Zuordnen fragt seit 2026-11-04 vorher ein eigenes Fenster, test_lzk_einzeln)
     posten = [{"gruppe": "herein", "person": "A", "text": "Kreise (2526_2) LZK 1 … → eigener Baustein"},
               {"gruppe": "raus", "person": "B", "text": "Talk"}]
-    dlg = B.SyncDialog(fenster, posten, [("B", "Hinweis")], "M3M4", "Bericht\n" * 30)
+    dlg = dialoge_abgleich.SyncDialog(fenster, posten, [("B", "Hinweis")], "M3M4", "Bericht\n" * 30)
     fenster.update()
     dlg._umschalten("0")
     pruefe("I1 ein Klick waehlt ab", 0 not in dlg.an and dlg.baum.item("0", "text").startswith("☐"), dlg.an)
@@ -399,7 +401,7 @@ if bildschirm:
     pruefe("I6 Uebernehmen liefert die Auswahl", dlg.result == {1}, dlg.result)
 
     # Baustein-Formular: Halbjahr folgt dem Status
-    bdlg = B.BausteinDialog(fenster, D.Baustein(name="Kreise", status="Ausstehend", halbjahr=""))
+    bdlg = dialoge_baustein.BausteinDialog(fenster, D.Baustein(name="Kreise", status="Ausstehend", halbjahr=""))
     fenster.update()
     bdlg.vars["status"].set("In Bearbeitung")
     pruefe("I7 Formular: 'In Bearbeitung' setzt das laufende Halbjahr", bdlg.vars["halbjahr"].get() == HJ,
@@ -414,7 +416,7 @@ if bildschirm:
     # Gemerkte Zuordnungen verwalten
     ziele = {"lt:wz": {"name": "Glück & Zufall", "titel": "Baustein Wahrscheinlichkeit und Zufall"},
              "thema:x": {"name": D.LZK_ZIEL_NIE, "titel": "X"}}
-    zdlg = B.LzkZieleDialog(fenster, ziele)
+    zdlg = dialoge_abgleich.LzkZieleDialog(fenster, ziele)
     fenster.update()
     zeilen = zdlg.liste.get(0, "end")
     pruefe("I10 die Liste zeigt Lerntheke und Ziel", any("Wahrscheinlichkeit" in z_ and "Glück & Zufall" in z_

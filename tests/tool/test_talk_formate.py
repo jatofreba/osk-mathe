@@ -12,6 +12,7 @@ import sys
 from datetime import date, timedelta
 
 from pfade import WERKZEUG  # noqa: E402
+import dialoge_talks  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as d  # noqa: E402
@@ -231,20 +232,20 @@ if bildschirm:
            {"Präsentation: Prisma", "Kreise", "Checkout: Rückblick (zählt nicht)", "Checkout (zählt nicht)"} == texte, texte)
     pruefe("G2 Halbjahres-Summe nennt die weiteren Formate",
            "dazu 2x anderes Format (zählt nicht)" in tab.item(knoten, "values")[3], tab.item(knoten, "values"))
-    dlg = mod.TalkDialog(app, p.talks[2], "Lena Noll")
+    dlg = dialoge_talks.TalkDialog(app, p.talks[2], "Lena Noll")
     dlg.update()
     infos = [w.cget("text") for w in dlg.winfo_children() if isinstance(w, ttk.Label)]
     pruefe("G3 Bewerten-Fenster: Titel und Hinweis nennen das Format",
            dlg.title() == "Checkout bewerten" and any("Checkout · zählt nicht als Mathe-Talk" in s for s in infos),
            (dlg.title(), infos))
     dlg.destroy()
-    dlg = mod.TalkDialog(app, p.talks[1], "Lena Noll")
+    dlg = dialoge_talks.TalkDialog(app, p.talks[1], "Lena Noll")
     dlg.update()
     infos = [w.cget("text") for w in dlg.winfo_children() if isinstance(w, ttk.Label)]
     pruefe("G4 ... beim gewoehnlichen Talk wie bisher",
            dlg.title() == "Mathe-Talk bewerten" and not any("zählt nicht" in s for s in infos), (dlg.title(), infos))
     dlg.destroy()
-    hz = mod.HjZusammenfassungDialog(app, p, lambda hj, note: None)
+    hz = dialoge_talks.HjZusammenfassungDialog(app, p, lambda hj, note: None)
     hz.v_hj.set(HJ)
     hz._halbjahr_gewechselt()
     pruefe("G5 Zusammenfassungs-Fenster zeigt den Abschnitt",

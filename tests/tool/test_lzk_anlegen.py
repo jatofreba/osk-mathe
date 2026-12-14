@@ -7,7 +7,8 @@ import sys
 from datetime import date, timedelta
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze, lies_oberflaeche  # noqa: E402
+import dialoge_baustein  # noqa: E402
 NEU = WERKZEUG
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
@@ -346,7 +347,7 @@ class DlgAttrappe:
         self.result = DlgAttrappe.antwort
 
 
-A.LzkSendenDialog = DlgAttrappe
+setze("LzkSendenDialog", DlgAttrappe, A)
 A.messagebox.showinfo = lambda t, x, **k: MELDUNG.__setitem__("text", x)
 A.messagebox.showwarning = lambda t, x, **k: MELDUNG.__setitem__("text", "WARNUNG " + x)
 MELDUNG = {}
@@ -515,7 +516,7 @@ class Var:
         return self.w
 
 
-dlg = A.BausteinDialog.__new__(A.BausteinDialog)
+dlg = dialoge_baustein.BausteinDialog.__new__(dialoge_baustein.BausteinDialog)
 dlg.vars = {"name": Var("Kreise"), "status": Var("In Bearbeitung"), "bausteinarbeit": Var(""),
             "lzk_datum_1": Var("02.10.2026"), "lzk_note_1": Var(""), "lzk_ergebnis_1": Var(D.LZK_ERGEBNIS_TEXT[""]),
             "lzk_bem_1": Var(""), "lzk_datum_2": Var(""), "lzk_note_2": Var(""),
@@ -527,7 +528,7 @@ dlg._uebernehmen()
 pruefe("F1 nach dem Bearbeiten ist die Verknuepfung noch da (und das Datum neu)",
        dlg.result.lzk_online_1 == {"id": 70, "datum": "2026-09-30", "ergebnis": ""} and dlg.result.lzk_datum_1 == date(2026, 10, 2),
        dlg.result)
-quelle = io.open(os.path.join(NEU, "arbeitsstaende_app.py"), encoding="utf-8").read()
+quelle = lies_oberflaeche()
 pruefe("F2 das Formular liest die Verknuepfung aus dem Baustein",
        'self._verknuepfung = tuple(getattr(b, f"lzk_online_{nr}") for nr in LZK_NUMMERN)' in quelle)
 a, _, _ = plan(person(dlg.result), [eintrag(70, "Kreise")])

@@ -6,7 +6,7 @@ import os
 import sys
 from datetime import date
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, lies_oberflaeche  # noqa: E402
 import arbeitsstaende_data as d  # noqa: E402
 
 ok = 0
@@ -184,7 +184,7 @@ pruefe("D5 je Halbjahr gruppiert, neuestes zuerst", list(gruppen) == ["2627_1", 
 # E) Oberflaeche (nur mit Bildschirm - in der CI ohne Display uebersprungen)
 # ===========================================================================
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 pruefe("E1 Menue: abrufen und hochladen",
        'label="Mathe-Talks abrufen"' in quelle and 'label="Mathe-Talk-Bewertungen hochladen…"' in quelle)
 pruefe("E2 'Ergebnisse abrufen' holt die Talks gleich mit",

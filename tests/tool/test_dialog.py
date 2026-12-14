@@ -9,14 +9,15 @@ import os
 import sys
 import types
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, lies_oberflaeche  # noqa: E402
+import dialoge_abgleich  # noqa: E402
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 
 # --- 1: Klasse und Verdrahtung sind vorhanden ---
-baum = ast.parse(open(QUELLE, encoding="utf-8").read(), QUELLE)
+baum = ast.parse(lies_oberflaeche(), QUELLE)
 klassen = {n.name for n in ast.walk(baum) if isinstance(n, ast.ClassDef)}
 assert "AliasUmbenennenDialog" in klassen, "T1 FAIL: Dialog-Klasse fehlt"
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 assert "ttk.Combobox" in quelle.split("class AliasUmbenennenDialog")[1].split("class ")[0], \
     "T1 FAIL: Dialog nutzt keine Combobox"
 assert "dlg = AliasUmbenennenDialog(self, konten, namen_zu_alias)" in quelle, \
@@ -71,7 +72,7 @@ class ListenAttrappe:
 
 
 def mach_dialog(konten, auswahl_anzeige, neu):
-    d = mod.AliasUmbenennenDialog.__new__(mod.AliasUmbenennenDialog)
+    d = dialoge_abgleich.AliasUmbenennenDialog.__new__(dialoge_abgleich.AliasUmbenennenDialog)
     d._konten = sorted(konten, key=lambda k: (k.get("username") or "").lower())
     d._namen_zu_alias = {}
     d._vorgemerkt = []

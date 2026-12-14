@@ -6,7 +6,9 @@ import os
 import sys
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG, formular_felder  # noqa: E402
+from pfade import WERKZEUG, formular_felder, setze, lies_oberflaeche  # noqa: E402
+import app_hilfen  # noqa: E402
+import dialoge_baustein  # noqa: E402
 NEU = WERKZEUG
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
@@ -90,7 +92,7 @@ pruefe("V4 gleicher Stand - keine Unterschiede", D.lt_lzk_ergebnis_unterschiede(
 # ===========================================================================
 # 4) Baustein-Dialog: kein Feld darf beim Bearbeiten verloren gehen
 # ===========================================================================
-quelle = open(os.path.join(NEU, "arbeitsstaende_app.py"), encoding="utf-8").read()
+quelle = lies_oberflaeche()
 dialog = quelle.split("class BausteinDialog")[1].split("\nclass ")[0]
 # Seit 2026-10-31 bis zu vier LZK: ihre Zeilen entstehen in einer Schleife je Nummer.
 felder_im_dialog = set(formular_felder(quelle))
@@ -121,7 +123,7 @@ class Wert:
         return self._w
 
 
-dlg = A.BausteinDialog.__new__(A.BausteinDialog)
+dlg = dialoge_baustein.BausteinDialog.__new__(dialoge_baustein.BausteinDialog)
 dlg.destroy = lambda: None
 dlg.result = None
 dlg._verknuepfung = (None, None)   # setzt sonst __init__
@@ -142,8 +144,8 @@ dlg._uebernehmen()
 pruefe("B3 'nicht bewertet' wird leer gespeichert", dlg.result.lzk_ergebnis_1 == "", dlg.result)
 
 pruefe("B4 die Tabelle zeigt Note und Flammen in einer Zelle",
-       A._note_mit_ergebnis("2-", "2") == "2- 🔥🔥" and A._note_mit_ergebnis("", "nicht_bestanden") == "✗"
-       and A._note_mit_ergebnis("2-", "") == "2-")
+       app_hilfen._note_mit_ergebnis("2-", "2") == "2- 🔥🔥" and app_hilfen._note_mit_ergebnis("", "nicht_bestanden") == "✗"
+       and app_hilfen._note_mit_ergebnis("2-", "") == "2-")
 
 # ===========================================================================
 # 5) Der Abgleich
@@ -183,7 +185,7 @@ def lauf(richtung, hier1, hier2, online1, online2):
         def __init__(self, parent, unterschiede, ohne, klasse):
             self.result = richtung
             merk["unterschiede"] = unterschiede
-    A.LzkErgebnisAbgleichDialog = DlgAttrappe
+    setze("LzkErgebnisAbgleichDialog", DlgAttrappe, A)
     A.messagebox.showwarning = lambda *a, **k: merk.__setitem__("warnung", a)
     app_.lzk_ergebnisse_abgleichen()
     return b, client, merk, konten

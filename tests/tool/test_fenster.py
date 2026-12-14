@@ -6,14 +6,16 @@ import os
 import sys
 from datetime import date, timedelta
 
-from pfade import WERKZEUG, formular_felder  # noqa: E402
+from pfade import WERKZEUG, formular_felder, lies_oberflaeche  # noqa: E402
+import app_hilfen  # noqa: E402
+import dialoge_baustein  # noqa: E402
 import arbeitsstaende_data as D  # noqa: E402
 
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 spec = importlib.util.spec_from_file_location("fensterapp", QUELLE)
 A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 
 ok = 0
 
@@ -137,13 +139,13 @@ class Attrappe:
 
 
 dlg, eltern = Attrappe(600, 700), Attrappe(1400, 800, y=300)
-x, y = A.fenster_ins_bild(dlg, eltern)
+x, y = app_hilfen.fenster_ins_bild(dlg, eltern)
 pruefe("D1 ein hoher Dialog bleibt ueber dem Dock (Unterkante im Bild)",
-       y + 700 <= 900 - A.FENSTER_RAND_UNTEN or y == A.FENSTER_RAND_OBEN, (x, y))
-x, y = A.fenster_ins_bild(Attrappe(400, 300), Attrappe(1400, 800, y=60))
+       y + 700 <= 900 - app_hilfen.FENSTER_RAND_UNTEN or y == app_hilfen.FENSTER_RAND_OBEN, (x, y))
+x, y = app_hilfen.fenster_ins_bild(Attrappe(400, 300), Attrappe(1400, 800, y=60))
 pruefe("D2 ein kleiner Dialog sitzt mittig ueber dem Hauptfenster", x == 500 and 60 <= y <= 400, (x, y))
-x, y = A.fenster_ins_bild(Attrappe(600, 2000), Attrappe(1400, 800))
-pruefe("D3 zu hoch fuer jeden Bildschirm: oben anliegend, nie darueber hinaus", y == A.FENSTER_RAND_OBEN, (x, y))
+x, y = app_hilfen.fenster_ins_bild(Attrappe(600, 2000), Attrappe(1400, 800))
+pruefe("D3 zu hoch fuer jeden Bildschirm: oben anliegend, nie darueber hinaus", y == app_hilfen.FENSTER_RAND_OBEN, (x, y))
 
 # ===========================================================================
 # E) Die echten Fenster (nur mit Bildschirm - in der CI ohne Display uebersprungen)
@@ -162,7 +164,7 @@ if bildschirm:
     sw, sh = fenster.winfo_screenwidth(), fenster.winfo_screenheight()
     breite, hoehe = (int(v) for v in fenster.geometry().split("+")[0].split("x"))
     pruefe("E1 das Startfenster passt auf den Bildschirm",
-           breite <= sw and hoehe <= sh - A.FENSTER_RAND_OBEN - A.FENSTER_RAND_UNTEN + 1, (breite, hoehe, sw, sh))
+           breite <= sw and hoehe <= sh - app_hilfen.FENSTER_RAND_OBEN - app_hilfen.FENSTER_RAND_UNTEN + 1, (breite, hoehe, sw, sh))
     # Wie auf einem kleineren Mac-Bildschirm: das Fenster muss trotzdem ganz hineinpassen
     # (das alte feste 1450x700 ragte dort hinaus - auf diesem Rechner faellt das nicht auf).
     # Ein nie gezeigtes Fenster meldet "1x1" - deshalb die Groesse mitschreiben, die der
@@ -186,7 +188,7 @@ if bildschirm:
         mx, my = (int(v) for v in angefordert[0].split("+")[1:3])
     mb, mh = (int(v) for v in groesse.split("x"))
     pruefe("E1b auch auf 1280x800 ganz im Bild (unter Menueleiste, ueber dem Dock)",
-           mx + mb <= 1280 and my + mh <= 800 - A.FENSTER_RAND_UNTEN + 30 and my >= 0, (mb, mh, mx, my))
+           mx + mb <= 1280 and my + mh <= 800 - app_hilfen.FENSTER_RAND_UNTEN + 30 and my >= 0, (mb, mh, mx, my))
     fenster.update()
     fenster._paned.sashpos(0, int(fenster._paned.winfo_width() * 0.1))   # erst irgendwohin
     fenster.update()
@@ -200,7 +202,7 @@ if bildschirm:
     alt = D.Baustein(name="Kreise", status="In Bearbeitung", halbjahr="2627_1",
                      bausteinarbeit="Sehr selten im FB", bemerkung="Basis sicher",
                      lzk_bem_1="nur Teil 1")
-    bdlg = A.BausteinDialog(fenster, alt)
+    bdlg = dialoge_baustein.BausteinDialog(fenster, alt)
     fenster.update()
     beschriftungen = [w.cget("text") for w in bdlg._form.winfo_children() if isinstance(w, tk.ttk.Label)]
     pruefe("E3 im Formular keine Zeile 'Bausteinarbeit', die LZK-Bemerkungen sind da",
@@ -217,18 +219,18 @@ if bildschirm:
            and bdlg.result.bausteinarbeit == "" and bdlg.result.lzk_bem_1 == "nur Teil 1", bdlg.result)
 
     # Kleiner Bildschirm: das Formular scrollt, die Knoepfe bleiben sichtbar
-    klein = A.BausteinDialog(fenster, D.Baustein(name="Terme"))
+    klein = dialoge_baustein.BausteinDialog(fenster, D.Baustein(name="Terme"))
     klein.winfo_screenheight = lambda: 520
     klein._groesse_anpassen(fenster)
     klein.update_idletasks()
     sicht = int(klein._leinwand.cget("height"))
     pruefe("E8 kleiner Bildschirm: sichtbarer Teil passt, Rollbalken da",
-           sicht <= 520 - A.FENSTER_RAND_OBEN - A.FENSTER_RAND_UNTEN and klein._rollbalken.winfo_manager() == "pack",
+           sicht <= 520 - app_hilfen.FENSTER_RAND_OBEN - app_hilfen.FENSTER_RAND_UNTEN and klein._rollbalken.winfo_manager() == "pack",
            (sicht, klein._rollbalken.winfo_manager()))
     klein.destroy()
 
     app_b = D.Baustein(name="Baustein Kreise", bausteinarbeit="aus der App", bemerkung=D.LT_MARKER + " 13 von 27")
-    adlg = A.BausteinDialog(fenster, app_b)
+    adlg = dialoge_baustein.BausteinDialog(fenster, app_b)
     adlg._uebernehmen()
     pruefe("E9 App-Zeile: Bausteinarbeit bleibt unveraendert erhalten", adlg.result.bausteinarbeit == "aus der App"
            and "Bausteinarbeit" not in adlg.result.bemerkung, adlg.result)

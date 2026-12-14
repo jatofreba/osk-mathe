@@ -12,7 +12,8 @@ import sys
 import tempfile
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import app_hilfen  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as D  # noqa: E402
@@ -34,7 +35,7 @@ def pruefe(name, bedingung, extra=""):
 # E) Einstellungsdatei
 # ===========================================================================
 pruefe("E1 als Skript: neben der Anwendung (wie bisher)",
-       A.einstellungen_pfad() == os.path.join(os.path.dirname(os.path.abspath(A.__file__)), "osk_einstellungen.json"))
+       app_hilfen.einstellungen_pfad() == os.path.join(os.path.dirname(os.path.abspath(A.__file__)), "osk_einstellungen.json"))
 
 tmp = tempfile.mkdtemp(prefix="osk_einst_")
 echt = {"frozen": getattr(sys, "frozen", None), "executable": sys.executable, "platform": sys.platform,
@@ -48,7 +49,7 @@ try:
         json.dump({"base_url": "https://beispiel.invalid", "username": "lb"}, f)
     sys.frozen, sys.executable = True, os.path.join(macos, "Arbeitsstaende")
     pruefe("E2 gebaute App in Organisation/dist: nimmt die Datei in Organisation",
-           A.einstellungen_pfad() == os.path.join(org, "osk_einstellungen.json"), A.einstellungen_pfad())
+           app_hilfen.einstellungen_pfad() == os.path.join(org, "osk_einstellungen.json"), app_hilfen.einstellungen_pfad())
     app = A.App.__new__(A.App)
     pruefe("E3 und liest daraus Adresse und Benutzer",
            app._lt_einstellungen_laden() == {"base_url": "https://beispiel.invalid", "username": "lb"})
@@ -69,7 +70,7 @@ try:
     os.path.expanduser = lambda p: p.replace("~", heim, 1) if p.startswith("~") else p
     ziel = os.path.join(heim, "Library", "Application Support", "OSK-Arbeitsstaende", "osk_einstellungen.json")
     pruefe("E5 ohne Datei oberhalb: ~/Library/Application Support/OSK-Arbeitsstaende",
-           A.einstellungen_pfad() == ziel, A.einstellungen_pfad())
+           app_hilfen.einstellungen_pfad() == ziel, app_hilfen.einstellungen_pfad())
     pruefe("E5b dort zunaechst leer (kein Absturz)", app._lt_einstellungen_laden() == {})
     app._lt_einstellungen_speichern({"base_url": "https://b.invalid"})
     pruefe("E6 erstes Speichern legt den Ordner an und bleibt erhalten",
@@ -82,7 +83,7 @@ finally:
         sys.frozen = echt["frozen"]
     sys.executable, sys.platform, os.path.expanduser = echt["executable"], echt["platform"], echt["expanduser"]
     shutil.rmtree(tmp, ignore_errors=True)
-pruefe("E7 danach wieder Skript-Verhalten", A.einstellungen_pfad().startswith(os.path.dirname(os.path.abspath(A.__file__))))
+pruefe("E7 danach wieder Skript-Verhalten", app_hilfen.einstellungen_pfad().startswith(os.path.dirname(os.path.abspath(A.__file__))))
 
 # ===========================================================================
 # T) Talk-Bewertungen hochladen: erst abrufen
@@ -138,8 +139,8 @@ def aufbau(client):
     return app, anna, mara, t
 
 
-echt_dlg, echt_fehler = A.TalkHochladenDialog, A.messagebox.showerror
-A.TalkHochladenDialog = HochladenAttrappe
+echt_fehler = A.messagebox.showerror
+echt_dlg = setze("TalkHochladenDialog", HochladenAttrappe, A)
 A.messagebox.showerror = lambda titel, text, **k: fehler_texte.append(text)
 fehler_texte = []
 try:
@@ -182,6 +183,7 @@ try:
     pruefe("T4 hier nichts geaendert: kurze Meldung, keine Anmeldung", app.merk["angemeldet"] == 0
            and "nichts geändert" in app.merk["melde"], app.merk)
 finally:
-    A.TalkHochladenDialog, A.messagebox.showerror = echt_dlg, echt_fehler
+    setze("TalkHochladenDialog", echt_dlg, A)
+    A.messagebox.showerror = echt_fehler
 
 print(f"\n{ok} Prüfungen bestanden.")

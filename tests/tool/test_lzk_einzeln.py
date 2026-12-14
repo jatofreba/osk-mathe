@@ -7,7 +7,9 @@ import os
 import sys
 from datetime import date, timedelta
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import dialoge_abgleich  # noqa: E402
+import app_hilfen  # noqa: E402
 import arbeitsstaende_data as D  # noqa: E402
 
 ok = 0
@@ -284,7 +286,8 @@ class Vorschau:
         self.result = set()
 
 
-A.LzkZuordnenDialog, A.SyncDialog = Antworten, Vorschau
+setze("LzkZuordnenDialog", Antworten, A)
+setze("SyncDialog", Vorschau, A)
 pyth = D.Baustein(name="Satz des Pythagoras", halbjahr=HJ14, status="In Bearbeitung",
                   lzk_datum_1=IN21, lzk_ergebnis_1="2",
                   lzk_online_1={"id": 50, "datum": IN21.isoformat(), "ergebnis": "2"})
@@ -321,7 +324,7 @@ pruefe("S4 der Bericht sagt, dass eine LZK diesmal nicht zugeordnet wurde und wi
 pruefe("S5 nichts angelegt oder ueber die App-Zeile gesetzt",
        not [a for a in client.aufrufe if a[0] in ("anlegen", "setzen")], client.aufrufe)
 gesehen.clear()
-A.LzkZuordnenDialog = lambda parent, ablauf: gesehen.__setitem__("fragen", [z_["titel"] for _, z_ in ablauf.fragen])
+setze("LzkZuordnenDialog", lambda parent, ablauf: gesehen.__setitem__("fragen", [z_["titel"] for _, z_ in ablauf.fragen]), A)
 app_.synchronisieren()
 pruefe("S6 naechstes Mal: die offen gelassene LZK wird wieder gefragt", gesehen.get("fragen") == ["Baustein Kreise"],
        gesehen.get("fragen"))
@@ -354,11 +357,11 @@ if bildschirm:
     fragen = [(mia, z_) for z_ in zu(mia, frei(61, "Pythagoras Teil 2"), frei(62, "Würfel und Quader"),
                                      ziele=ziele)]
     ablauf = D.LzkFragen(fragen, ziele)
-    dlg = B.LzkZuordnenDialog(fenster, ablauf)
+    dlg = dialoge_abgleich.LzkZuordnenDialog(fenster, ablauf)
     fenster.update()
     pruefe("D1 Kopf: Person, 'LZK 1 von 2', die LZK mit Datum",
            dlg.lbl_person.cget("text") == "Mia E" and dlg.lbl_fortschritt.cget("text") == "LZK 1 von 2"
-           and "Pythagoras Teil 2" in dlg.lbl_lzk.cget("text") and B.fmt_datum(IN14) in dlg.lbl_lzk.cget("text"),
+           and "Pythagoras Teil 2" in dlg.lbl_lzk.cget("text") and app_hilfen.fmt_datum(IN14) in dlg.lbl_lzk.cget("text"),
            (dlg.lbl_person.cget("text"), dlg.lbl_fortschritt.cget("text"), dlg.lbl_lzk.cget("text")))
     pruefe("D2 vorausgewaehlt: der gemerkte Baustein und seine naechste freie LZK (2)",
            dlg.baustein_var.get().startswith("Satz des Pythagoras") and dlg.platz_var.get() == 2

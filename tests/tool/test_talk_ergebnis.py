@@ -10,6 +10,7 @@ import os
 import sys
 
 from pfade import WERKZEUG  # noqa: F401  (setzt den Suchpfad aufs Tool)
+import dialoge_talks  # noqa: E402
 import arbeitsstaende_data as d
 
 ok = 0
@@ -58,7 +59,7 @@ class Text:
 
 
 def fenster(talk, status_text, flammen):
-    dlg = mod.TalkDialog.__new__(mod.TalkDialog)
+    dlg = dialoge_talks.TalkDialog.__new__(dialoge_talks.TalkDialog)
     dlg.talk = talk
     dlg._status_texte = [d.TALK_STATUS_TEXT[w] for w in d.TALK_STATUS_WERTE]
     dlg.v_status, dlg.v_flammen, dlg.v_emoji = Var(status_text), Var(str(flammen)), Var("")
@@ -101,7 +102,7 @@ except Exception:
     bildschirm = False
 if bildschirm:
     wurzel.withdraw()
-    echt = mod.TalkDialog(wurzel, d.MatheTalk(rolle="zugehoert"), "Anna Probe")
+    echt = dialoge_talks.TalkDialog(wurzel, d.MatheTalk(rolle="zugehoert"), "Anna Probe")
     echt.update()
     boxen = {str(w.cget("textvariable")): w for w in echt.winfo_children() if isinstance(w, ttk.Combobox)}
     cb_flammen, cb_status = boxen.get(str(echt.v_flammen)), boxen.get(str(echt.v_status))

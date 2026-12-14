@@ -8,7 +8,8 @@ import sys
 from datetime import date
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import dialoge_baustein  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as D  # noqa: E402
@@ -127,9 +128,9 @@ class Dlg:
         self.result, self.anzahl = list(bausteine), {"Kreise": 1}
 
 
-echt_dlg, echt_ja = A.VorlageDialog, A.messagebox.askyesno
+echt_ja = A.messagebox.askyesno
 try:
-    A.VorlageDialog = Dlg
+    echt_dlg = setze("VorlageDialog", Dlg, A)
     for antwort in (False, True):
         app = A.App.__new__(A.App)
         app.az = D.Arbeitsstaende()
@@ -159,7 +160,8 @@ try:
     app.vorlage_bearbeiten()
     pruefe("V3 nichts Neues fertig: keine Rueckfrage", len(fragen) == 1)
 finally:
-    A.VorlageDialog, A.messagebox.askyesno = echt_dlg, echt_ja
+    setze("VorlageDialog", echt_dlg, A)
+    A.messagebox.askyesno = echt_ja
 
 # ===========================================================================
 # F) Das echte Formular (nur mit Bildschirm)
@@ -178,7 +180,7 @@ if bildschirm:
     T = D.LZK_ERGEBNIS_TEXT
     b = D.Baustein(name="Terme", status="In Bearbeitung", halbjahr="2526_2", lzk_ergebnis_1="2",
                    lzk_datum_1=date(2026, 3, 2))
-    dlg = A.BausteinDialog(wurzel, b)
+    dlg = dialoge_baustein.BausteinDialog(wurzel, b)
     wurzel.update()
     pruefe("F1 beim Oeffnen bleibt der Status", dlg.vars["status"].get() == "In Bearbeitung")
     dlg.vars["lzk_ergebnis_2"].set(T["nicht_bestanden"])
@@ -198,11 +200,11 @@ if bildschirm:
            dlg.result.status == "Abgeschlossen" and dlg.result.lzk_anzahl == 1, dlg.result)
 
     sonst = D.Baustein(name="Terme", status="Sonstiges", lzk_ergebnis_1="2")
-    dlg2 = A.BausteinDialog(wurzel, sonst)
+    dlg2 = dialoge_baustein.BausteinDialog(wurzel, sonst)
     dlg2.vars["lzk_ergebnis_2"].set(T["2"])
     pruefe("F7 Status 'Sonstiges' setzt nur der Mensch: bleibt", dlg2.vars["status"].get() == "Sonstiges")
     dlg2.destroy()
-    dlg3 = A.BausteinDialog(wurzel, D.Baustein(name="Terme", status="In Bearbeitung", lzk_ergebnis_1="2"))
+    dlg3 = dialoge_baustein.BausteinDialog(wurzel, D.Baustein(name="Terme", status="In Bearbeitung", lzk_ergebnis_1="2"))
     dlg3.vars["lzk_ergebnis_2"].set(T["3"])
     dlg3.vars["status"].set("In Bearbeitung")
     dlg3.vars["lzk_ergebnis_2"].set(T["2"])
@@ -211,7 +213,7 @@ if bildschirm:
     dlg3.destroy()
     app_b = D.Baustein(name="Baustein Kreise", status="In Bearbeitung", bemerkung=D.LT_MARKER + " 3 von 20",
                        lzk_ergebnis_1="2")
-    dlg4 = A.BausteinDialog(wurzel, app_b)
+    dlg4 = dialoge_baustein.BausteinDialog(wurzel, app_b)
     dlg4.vars["lzk_ergebnis_2"].set(T["2"])
     pruefe("F9 Zeile aus der App: kein Abschluss im Formular", dlg4.vars["status"].get() == "In Bearbeitung")
     dlg4.destroy()

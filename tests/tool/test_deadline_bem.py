@@ -8,12 +8,14 @@ import os
 import sys
 from datetime import date
 
-from pfade import WERKZEUG, formular_zeilen  # noqa: E402
+from pfade import WERKZEUG, formular_zeilen, lies_oberflaeche  # noqa: E402
+import app_hilfen  # noqa: E402
+import dialoge_baustein  # noqa: E402
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 spec = importlib.util.spec_from_file_location("naapp", QUELLE)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 
 ok = 0
 
@@ -55,7 +57,7 @@ class TextAttrappe:
 
 ereignis = type("E", (), {})()
 ereignis.widget = TextAttrappe()
-ergebnis = mod.BausteinDialog._zeilenumbruch(ereignis)
+ergebnis = dialoge_baustein.BausteinDialog._zeilenumbruch(ereignis)
 pruefe("B5 Enter fuegt eine Zeilenschaltung ein", ereignis.widget.inhalt == "\n")
 pruefe("B5b und reicht das Ereignis nicht ans Fenster weiter (kein 'Uebernehmen')",
        ergebnis == "break", ergebnis)
@@ -64,16 +66,16 @@ pruefe("B6 die Textfelder sind auch daran gebunden",
 
 # Anzeige in der Tabelle
 pruefe("C1 mehrzeilige Bemerkung wird fuer die Tabelle zusammengefaltet",
-       mod._einzeilig("Bruchrechnen sicher\nTextaufgaben üben")
+       app_hilfen._einzeilig("Bruchrechnen sicher\nTextaufgaben üben")
        == "Bruchrechnen sicher / Textaufgaben üben")
 pruefe("C1b Leerzeilen fallen weg",
-       mod._einzeilig("a\n\n  \nb") == "a / b")
-pruefe("C1c einzeilig bleibt einzeilig", mod._einzeilig("nur eine Zeile") == "nur eine Zeile")
-pruefe("C1d leer bleibt leer", mod._einzeilig("") == "" and mod._einzeilig(None) == "")
+       app_hilfen._einzeilig("a\n\n  \nb") == "a / b")
+pruefe("C1c einzeilig bleibt einzeilig", app_hilfen._einzeilig("nur eine Zeile") == "nur eine Zeile")
+pruefe("C1d leer bleibt leer", app_hilfen._einzeilig("") == "" and app_hilfen._einzeilig(None) == "")
 pruefe("C2 auch neben dem LZK-Datum",
-       mod._mit_bemerkung("16.09.2026", "gut\nnoch üben") == "16.09.2026 · gut / noch üben")
+       app_hilfen._mit_bemerkung("16.09.2026", "gut\nnoch üben") == "16.09.2026 · gut / noch üben")
 pruefe("C2b ohne Datum steht nur die Bemerkung",
-       mod._mit_bemerkung("", "gut\nnoch üben") == "gut / noch üben")
+       app_hilfen._mit_bemerkung("", "gut\nnoch üben") == "gut / noch üben")
 pruefe("C3 die Baustein-Bemerkung wird ebenfalls gefaltet",
        "_einzeilig(b.bemerkung)" in quelle)
 

@@ -7,7 +7,8 @@ import os
 import sys
 from datetime import date, timedelta
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import dialoge_baustein  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as D  # noqa: E402
@@ -147,10 +148,10 @@ pruefe("D2 und wieder geladen", k2.beginn == OKT and k2.ende == TAG and az2.stud
 pruefe("D3 die Datei hat Version 3", datei["version"] == 3 == D.JSON_VERSION)
 echt = D.JSON_VERSION
 try:
-    D.JSON_VERSION = 2          # so liest eine aeltere Anwendung (Mac-App noch nicht neu gebaut) die Datei
+    setze("JSON_VERSION", 2)  # so liest eine aeltere Anwendung (Mac-App noch nicht neu gebaut) die Datei
     w = D.Arbeitsstaende().aus_dict(datei)
 finally:
-    D.JSON_VERSION = echt
+    setze("JSON_VERSION", echt)
 pruefe("D4 eine aeltere Anwendung warnt, statt Beginn und Ende still zu verlieren",
        any("neueren Version" in x for x in w), w)
 alt_datei = {"format": D.JSON_FORMAT, "version": 2, "personen": [{"vorname": "A", "nachname": "B",
@@ -208,7 +209,7 @@ if bildschirm:
     A.messagebox.showerror = lambda titel, text, **k: meldungen.append("FEHLER " + text)
     heute_text = HEUTE.strftime("%d.%m.%Y")
     try:
-        dlg = A.BausteinDialog(wurzel, D.Baustein(name="Kreise", status="Ausstehend", halbjahr=HJ_ALT))
+        dlg = dialoge_baustein.BausteinDialog(wurzel, D.Baustein(name="Kreise", status="Ausstehend", halbjahr=HJ_ALT))
         wurzel.update()
         pruefe("F1 das Formular hat Beginn und Ende der Bearbeitung, leer",
                dlg.vars["beginn"].get() == "" and dlg.vars["ende"].get() == "")
@@ -227,7 +228,7 @@ if bildschirm:
         pruefe("F5 uebernommen: Beginn und Ende als Datum am Baustein",
                dlg.result is not None and dlg.result.beginn == OKT and dlg.result.ende == HEUTE, dlg.result)
 
-        dlg = A.BausteinDialog(wurzel, D.Baustein(name="Kreise", status="In Bearbeitung", halbjahr=HJ))
+        dlg = dialoge_baustein.BausteinDialog(wurzel, D.Baustein(name="Kreise", status="In Bearbeitung", halbjahr=HJ))
         dlg.vars["beginn"].set("10.11.2026")
         dlg.vars["ende"].set("01.11.2026")
         dlg._uebernehmen()
@@ -242,7 +243,7 @@ if bildschirm:
 
         voll = D.Baustein(name="Terme", status="Abgeschlossen", halbjahr=HJ, beginn=OKT, ende=date(2026, 10, 30),
                           lzk_datum_1=date(2026, 10, 20), lzk_ergebnis_1="2")
-        dlg = A.BausteinDialog(wurzel, voll)
+        dlg = dialoge_baustein.BausteinDialog(wurzel, voll)
         wurzel.update()
         dlg._uebernehmen()
         pruefe("F8 nur geoeffnet und uebernommen: Beginn und Ende bleiben (nichts geht verloren)",
@@ -250,13 +251,13 @@ if bildschirm:
 
         app_zeile = D.Baustein(name="Baustein Kreise", status="Sonstiges", halbjahr=HJ_ALT,
                                bemerkung=D.LT_MARKER + " 3 von 20")
-        dlg = A.BausteinDialog(wurzel, app_zeile)
+        dlg = dialoge_baustein.BausteinDialog(wurzel, app_zeile)
         dlg.vars["status"].set("In Bearbeitung")
         pruefe("F9 App-Zeile: das Halbjahr folgt dem Status nicht (sonst doppelte Zeile beim Abruf)",
                dlg.vars["halbjahr"].get() == HJ_ALT and dlg.vars["beginn"].get() == "")
         dlg.destroy()
 
-        dlg = A.BausteinDialog(wurzel, D.Baustein(name="Terme", status="In Bearbeitung", halbjahr=HJ, beginn=OKT,
+        dlg = dialoge_baustein.BausteinDialog(wurzel, D.Baustein(name="Terme", status="In Bearbeitung", halbjahr=HJ, beginn=OKT,
                                                   lzk_datum_1=HEUTE, lzk_ergebnis_1="2", lzk_datum_2=HEUTE))
         dlg.vars["lzk_ergebnis_2"].set(D.LZK_ERGEBNIS_TEXT["1"])
         pruefe("F10 letzte LZK bestanden -> Abgeschlossen (automatisch), Ende heute",

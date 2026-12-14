@@ -16,12 +16,24 @@ als Kommandozeilen-Skript.
 
 ```
 app/
-  arbeitsstaende_app.py       Anwendung (starten mit: python3 arbeitsstaende_app.py)
-  arbeitsstaende_data.py      Datenschicht (Arbeitsdatei .json, Excel-Import/-Export)
+  arbeitsstaende_app.py       Anwendung (starten mit: python3 arbeitsstaende_app.py) -
+                              das Hauptfenster: Aufbau, Menü, Liste, Details, Datei
+  app_*.py                    weitere Teile des Hauptfensters (Talks, Abgleiche,
+                              Lerntheken-App, LZK senden, Bausteine)
+  dialoge_*.py                die Dialogfenster (Baustein, Talks, Abgleich)
+  arbeitsstaende_data.py      Datenschicht - sammelt daten_*.py und arbeitsdatei.py ein
+  daten_*.py, arbeitsdatei.py Datenschicht nach Themen (ohne Fenster; Arbeitsdatei
+                              .json, Excel-Import/-Export in arbeitsdatei.py)
   osk_sync.py                 Zugriff auf die Lerntheken-App -- auch als CLI nutzbar
   test_arbeitsstaende_data.py Tests der Datenschicht
   osklar-marke-*.png          Fenstersymbol (OSKlar-Bildmarke, 32 und 180 px)
 ```
+
+Bis 2026-12-14 stand alles in `arbeitsstaende_app.py` und `arbeitsstaende_data.py`
+(zusammen über 8000 Zeilen). Seitdem sind die Teile eigene Dateien im selben
+Ordner - **alle `.py`-Dateien gehören zusammen**, die Anwendung braucht sie alle.
+Welche Datei was enthält, steht oben in `arbeitsstaende_app.py` bzw.
+`arbeitsstaende_data.py`.
 
 Voraussetzung wie bisher: `pip3 install openpyxl`.
 
@@ -144,8 +156,10 @@ etwa `osk_einstellungen.json` mit Adresse und Admin-Benutzername oder
 `__pycache__` --, bleiben unangetastet. Unveränderte Dateien werden nicht
 angefasst, damit OneDrive nicht unnötig synchronisiert.
 
-`osk_sync.py` gehört zwingend dazu: `arbeitsstaende_app.py` importiert sie beim
-Start, ohne sie startet die Anwendung nicht.
+Kopiert werden **alle `.py`-Dateien** aus `app/` (dazu `LIES_MICH.md` und die
+Symbole): Die Anwendung besteht aus mehreren Dateien, die sich gegenseitig
+importieren - fehlt eine, startet sie nicht. Eine neue Datei in `app/` kommt so
+ohne Änderung am Skript mit.
 
 **Hooks auf einem anderen Rechner einrichten** (sie liegen in `.git/hooks` und
 sind deshalb nicht im Repository):

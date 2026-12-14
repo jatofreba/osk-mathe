@@ -12,12 +12,13 @@ import os
 import sys
 from datetime import date
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, lies_oberflaeche  # noqa: E402
+import app_hilfen  # noqa: E402
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 spec = importlib.util.spec_from_file_location("nbapp", QUELLE)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 
 ok = 0
 
@@ -86,7 +87,7 @@ def mach_app(zweite=False):
         # Das echte _detail_anzeigen() schreibt die Kopf-Felder aus dem Modell zurueck.
         s = app.aktueller_schueler
         app._detail_aufrufe.append(s.voller_name if s else None)
-        app.f_deadline.set(mod.fmt_datum(s.sonstige_deadline) if s else "")
+        app.f_deadline.set(app_hilfen.fmt_datum(s.sonstige_deadline) if s else "")
     app._detail_anzeigen = detail
     return app, ben, mara
 

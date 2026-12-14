@@ -3,12 +3,13 @@ import importlib.util
 import os
 import sys
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, lies_oberflaeche  # noqa: E402
+import app_hilfen  # noqa: E402
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 spec = importlib.util.spec_from_file_location("ncapp", QUELLE)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 
 ok = 0
 
@@ -50,8 +51,8 @@ pruefe("T3 auch der Mehrfachauswahl-Hinweis nennt die richtige Taste",
 pruefe("T3b und steht nur noch an einer Stelle",
        quelle.count("MEHRFACH_HINWEIS = ") == 1 and quelle.count("MEHRFACH_HINWEIS)") == 2)
 if sys.platform != "darwin":
-    pruefe("T4 auf diesem System heisst die Taste Strg", mod.MEHRFACH_TASTE == "Strg")
-    pruefe("T4b und der Hinweistext sagt das auch", "Strg-Klick" in mod.MEHRFACH_HINWEIS)
+    pruefe("T4 auf diesem System heisst die Taste Strg", app_hilfen.MEHRFACH_TASTE == "Strg")
+    pruefe("T4b und der Hinweistext sagt das auch", "Strg-Klick" in app_hilfen.MEHRFACH_HINWEIS)
 
 
 # ===========================================================================

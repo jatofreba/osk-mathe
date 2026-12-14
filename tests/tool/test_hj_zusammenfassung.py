@@ -6,6 +6,7 @@ import sys
 from datetime import date, timedelta
 
 from pfade import WERKZEUG  # noqa: E402
+import dialoge_talks  # noqa: E402
 import arbeitsstaende_data as d  # noqa: E402
 
 ok = 0
@@ -138,7 +139,7 @@ if bildschirm:
         gemeldet.append((hj, note))
         d.hj_note_setzen(p, hj, note)
 
-    dlg = mod.HjZusammenfassungDialog(app, p, bei_note)
+    dlg = dialoge_talks.HjZusammenfassungDialog(app, p, bei_note)
     pruefe("C1 startet im laufenden Halbjahr mit dessen Note",
            dlg.v_hj.get() == HJ and dlg.v_note.get() == "2")
     pruefe("C2 zeigt die Zusammenfassung", "Bruchrechnung" in dlg.feld.get("1.0", "end"))

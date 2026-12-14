@@ -17,7 +17,8 @@ import sys
 from datetime import date, timedelta
 from urllib import error
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, setze  # noqa: E402
+import dialoge_abgleich  # noqa: E402
 for name in ("arbeitsstaende_data", "osk_sync", "arbeitsstaende_app"):
     sys.modules.pop(name, None)
 import arbeitsstaende_data as D  # noqa: E402
@@ -363,8 +364,8 @@ class ZuordnenAttrappe:
         gesehen["fragen"] = [z["titel"] for _, z in ablauf.fragen]
 
 
-A.SyncDialog = DialogAttrappe
-A.LzkZuordnenDialog = ZuordnenAttrappe
+setze("SyncDialog", DialogAttrappe, A)
+setze("LzkZuordnenDialog", ZuordnenAttrappe, A)
 app_ = A.App.__new__(A.App)
 app_.az = D.Arbeitsstaende()
 app_.az.students = [gabi]
@@ -468,7 +469,7 @@ if bildschirm:
     posten = [{"gruppe": "weg", "person": "A", "text": "Talk weg", "an": True},
               {"gruppe": "weg", "person": "A", "text": "LZK weg – hier steht noch: Bemerkung", "an": False},
               {"gruppe": "raus", "person": "B", "text": "→ online löschen", "an": True}]
-    dlg = B.SyncDialog(fenster, posten, [], "M3M4", "Bericht")
+    dlg = dialoge_abgleich.SyncDialog(fenster, posten, [], "M3M4", "Bericht")
     fenster.update()
     wurzeln = [dlg.baum.item(k, "text") for k in dlg.baum.get_children()]
     pruefe("I1 eigene Gruppe 'Online gelöscht' zwischen herein und raus",

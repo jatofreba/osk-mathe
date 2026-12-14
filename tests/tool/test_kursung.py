@@ -3,12 +3,13 @@ import importlib.util
 import os
 import sys
 
-from pfade import WERKZEUG  # noqa: E402
+from pfade import WERKZEUG, lies_oberflaeche  # noqa: E402
+import dialoge_abgleich  # noqa: E402
 QUELLE = os.path.join(WERKZEUG, "arbeitsstaende_app.py")
 spec = importlib.util.spec_from_file_location("kuapp", QUELLE)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-quelle = open(QUELLE, encoding="utf-8").read()
+quelle = lies_oberflaeche()
 sync = open(os.path.join(WERKZEUG, "osk_sync.py"), encoding="utf-8").read()
 
 ok = 0
@@ -92,7 +93,7 @@ class Attrappe:
 
 
 def mach_dialog(unterschiede, ohne=()):
-    d = mod.KursungAbgleichDialog.__new__(mod.KursungAbgleichDialog)
+    d = dialoge_abgleich.KursungAbgleichDialog.__new__(dialoge_abgleich.KursungAbgleichDialog)
     d.result = None
     d.destroy = lambda: None
     d.liste = Attrappe()
