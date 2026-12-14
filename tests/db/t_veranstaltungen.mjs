@@ -10,7 +10,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesServer } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -188,8 +188,8 @@ r = await anlegen({ datum: D3, uhrzeit: '09:00' });
 pruefe('U7 danach laesst sich im Block wieder anlegen', r.code === 200, r.body);
 r = await srv.rufe('delete', '/api/admin/veranstaltungen/:id', { session: { userId: P.fremd, role: 'admin', klasse: 'KLEIN' }, params: { id: sportId } });
 pruefe('U8 loeschen aus anderem Tandem: 404', r.code === 404 && !!(await eins(`SELECT 1 FROM veranstaltungen WHERE id=$1`, [sportId])), r.body);
-pruefe('U9 nur fuer Lernbegleitungen (requireAdmin)', ["app.post('/api/admin/veranstaltungen', requireAdmin,",
-  "app.put('/api/admin/veranstaltungen/:id', requireAdmin,", "app.delete('/api/admin/veranstaltungen/:id', requireAdmin,"].every(x => lies('server.js').includes(x)));
+pruefe('U9 nur fuer Lernbegleitungen (requireAdmin)', ["router.post('/api/admin/veranstaltungen', requireAdmin,",
+  "router.put('/api/admin/veranstaltungen/:id', requireAdmin,", "router.delete('/api/admin/veranstaltungen/:id', requireAdmin,"].every(x => liesServer().includes(x)));
 
 // ── R) Fehlerweg ─────────────────────────────────────────────────────────────
 {

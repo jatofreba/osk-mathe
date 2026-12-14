@@ -5,8 +5,8 @@
 //     (closeModal) = nein; der Fokus kommt zurueck, auch in ein Fenster darunter.
 //  S) in der Seite gibt es keine alert()/confirm()-Aufrufe mehr, jede Rueckfrage wird abgewartet.
 // Die echten Funktionen laufen auf einem kleinen nachgebauten DOM (nur was sie brauchen).
-const { lies } = require('../lib/quelle');
-const html = lies('public/index.html').replace(/\r\n/g, '\n');
+const { liesSeite } = require('../lib/quelle');
+const html = liesSeite().replace(/\r\n/g, '\n');
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : '')); process.exit(1); }

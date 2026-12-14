@@ -67,11 +67,14 @@ except ValueError as e:
 print("T4 (auch ohne JSON-Body kommt eine verstaendliche Meldung) OK")
 
 # --- 5: Server-Endpunkt aendert wirklich nur den Namen ---
-srv = open(os.path.join(WURZEL, "server.js"), encoding="utf-8").read()
-i = srv.index("app.post('/api/admin/student/:id/rename'")
+# Der Server liegt in server.js (Einstieg) und server/**/*.js (Routen in server/routes).
+import glob
+srv = "".join(open(f, encoding="utf-8").read() for f in [os.path.join(WURZEL, "server.js")]
+              + sorted(glob.glob(os.path.join(WURZEL, "server", "**", "*.js"), recursive=True)))
+i = srv.index("router.post('/api/admin/student/:id/rename'")
 # Genau bis zum Ende dieses Handlers schneiden - sonst rutscht der folgende
 # Loesch-Endpunkt mit ins Fenster und die Pruefungen unten laufen ins Leere.
-ep = srv[i:srv.index("app.delete('/api/admin/student/:id'", i)]
+ep = srv[i:srv.index("router.delete('/api/admin/student/:id'", i)]
 assert "UPDATE users SET username=$1" in ep, "T5 FAIL: kein Namens-Update"
 assert "role=$4" in ep and "klasse=$3" in ep, "T5 FAIL: nicht auf Schueler:innen der Lerngruppe begrenzt"
 assert "23505" in ep, "T5 FAIL: Kollision (unique constraint) nicht abgefangen"

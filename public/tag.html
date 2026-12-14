@@ -117,7 +117,7 @@ function timeRange(uhrzeit, dauer) {
 function dateStr(d) { return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
 function fmtDate(d) { return pad(d.getDate()) + '.' + pad(d.getMonth()+1) + '.' + d.getFullYear(); }
 // Montag der angezeigten Woche. Ab Samstag schon die KOMMENDE Woche - muss mit lwMonday()
-// in index.html und publicWeekMonday() im Server übereinstimmen.
+// in js/woche.js und publicWeekMonday() im Server übereinstimmen.
 function monday() {
   var d = new Date(); d.setHours(0,0,0,0);
   var day = d.getDay();                         // 0 = So, 1 = Mo, ... 6 = Sa
@@ -148,7 +148,7 @@ function buchbar(s) {
   return !s.booked && !s.geschlossen && !vorbei(s);
 }
 // Gebuchtes Fachbüro, zu dem man noch dazukommen kann (mitmachen) - wie lwPlaetzeFrei()
-// in index.html.
+// in js/woche.js.
 function plaetzeFrei(s) {
   return s.typ === 'input' && !!s.booked && !s.geschlossen && !vorbei(s);
 }

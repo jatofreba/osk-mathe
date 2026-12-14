@@ -6,7 +6,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesSeite } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -61,7 +61,7 @@ await lauf(`me = __werte.me; activeSubject = 'mathe'; subjectsMeta = []; loadSub
 lauf('openSubjectSettingsModal()');
 pruefe('P1 Fach-Einstellungen: "Dauer Fachbüro" 30 und "Dauer Talk" 15 nebeneinander',
   wert('ssettings-dauer') === '30' && wert('ssettings-dauer-talk') === '15'
-  && lies('public/index.html').includes('<label class="form-label" for="ssettings-dauer-talk">Dauer Talk (Min)</label>'),
+  && liesSeite().includes('<label class="form-label" for="ssettings-dauer-talk">Dauer Talk (Min)</label>'),
   [wert('ssettings-dauer'), wert('ssettings-dauer-talk')]);
 seite.element('ssettings-dauer-talk').value = '25';
 await lauf('submitSubjectSettings()'); await ruhe();
@@ -74,7 +74,7 @@ pruefe('P4 Fachbüro anlegen: weiter die Fachbüro-Dauer 30', wert('islot-dauer'
 lauf(`subjectsMeta = []`);
 lauf('openTalkingSlotModal()');
 pruefe('P5 ohne Fachdaten (Rueckfall): Talk 15 Min', wert('tslot-dauer') === '15', wert('tslot-dauer'));
-pruefe('P6 das Talk-Formular steht von Haus aus auf 15', lies('public/index.html').includes('id="tslot-dauer" type="number" min="5" max="600" value="15"'));
+pruefe('P6 das Talk-Formular steht von Haus aus auf 15', liesSeite().includes('id="tslot-dauer" type="number" min="5" max="600" value="15"'));
 
 console.log(`\n${ok} Pruefungen ok`);
 process.exit(0);

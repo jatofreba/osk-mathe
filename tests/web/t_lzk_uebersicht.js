@@ -1,7 +1,7 @@
 // Reiter "LZK" der Lernbegleitung + Kalender-Kopf ohne doppelte Monatsleiste.
 const fs = require('fs');
-const { lies } = require('../lib/quelle');
-const html = lies('public/index.html');
+const { liesSeite } = require('../lib/quelle');
+const html = liesSeite();
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : '')); process.exit(1); }

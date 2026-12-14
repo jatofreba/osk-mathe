@@ -2,8 +2,10 @@
 // einem Verbindungsabbruch): beide Anlege-Wege verwenden eine gleiche LZK wieder.
 import { PGlite } from '@electric-sql/pglite';
 import quelle from '../lib/quelle.js';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { ladeServer } = require('../lib/server_im_test.js');
 
-const src = quelle.lies('server.js');
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }
@@ -11,8 +13,7 @@ const pruefe = (n, b, e) => {
 };
 
 const db = new PGlite();
-await db.exec(quelle.initDbStapel(src));
-const pool = quelle.poolAus(db);
+const srv = await ladeServer(quelle.lies('server.js'), db);
 const eins = async (sql, p) => (await db.query(sql, p || [])).rows[0];
 const anzahl = async () => (await eins(`SELECT count(*)::int n FROM lzk`)).n;
 
@@ -22,18 +23,18 @@ const neu = async (name, rolle, klasse = 'M3M4') =>
   (await eins(`INSERT INTO users (username, password_hash, klasse, role) VALUES ($1,'x',$2,$3) RETURNING id`, [name, klasse, rolle])).id;
 const A = await neu('ga.em', 'student'), B = await neu('li.po', 'student');
 const FREMD = await neu('fremd', 'student', 'M7M8');
-const HERF = await neu('herf', 'admin');
+const HERF = await neu('lb.test', 'admin');
 
-const hilfen = src.slice(src.indexOf("const LZK_STATUS = "), src.indexOf("app.get('/api/lzk',"));
+// Die echten Handler aus dem ganzen Server (server_im_test) - die Marke nennt Methode und Pfad.
+// Wie frueher nur der eigentliche Handler: die Rechtepruefung davor ersetzt die Session.
 function handler(marke) {
-  const a = src.indexOf(marke);
-  if (a < 0) throw new Error('nicht gefunden: ' + marke);
-  const roh = src.slice(a, src.indexOf('\n});\n', a));
-  return new Function('pool', hilfen + '\nreturn async function (req, res) '
-    + roh.slice(roh.indexOf('{', roh.indexOf('async (req, res)'))) + '\n};')(pool);
+  const [, m, pfad] = marke.match(/^router\.(\w+)\('([^']+)'/);
+  const r = srv.routen.find(x => x.m === m && x.pfad === pfad);
+  if (!r) throw new Error('nicht gefunden: ' + marke);
+  return r.handler[r.handler.length - 1];
 }
-const EINTRAG = handler("app.post('/api/admin/lzk/eintrag', requireAdmin");
-const ANFRAGE = handler("app.post('/api/lzk', requireLogin");
+const EINTRAG = handler("router.post('/api/admin/lzk/eintrag', requireAdmin");
+const ANFRAGE = handler("router.post('/api/lzk', requireLogin");
 const rufe = async (h, session, body) => {
   const r = { code: 200, body: null };
   r.status = c => { r.code = c; return r; };
@@ -107,6 +108,7 @@ r = await rufe(ANFRAGE, S(B), wunsch);
 pruefe('A6 eine andere Person fragt dasselbe an: eigene Anfrage', r.body.id !== ersteAnfrage && await anzahl() === vorher + 1, r.body);
 
 // ── 3) Die Sperre ────────────────────────────────────────────────────────────
+const hilfen = quelle.lies('server/lib/lzk.js');   // lzkUnterSperre
 pruefe('L1 Pruefen und Anlegen laufen unter einer Transaktions-Sperre',
   /pg_advisory_xact_lock/.test(hilfen) && /await client\.query\('BEGIN'\)/.test(hilfen) && /ROLLBACK/.test(hilfen));
 const offen = await eins(`SELECT count(*)::int n FROM pg_locks WHERE locktype='advisory'`);

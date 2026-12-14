@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { ladeServer } = require('../lib/server_im_test.js');
 const { ladeSeite } = require('../lib/seite_im_test.js');
-const { lies } = require('../lib/quelle.js');
+const { lies, liesServer } = require('../lib/quelle.js');
 
 let ok = 0;
 const pruefe = (n, b, e) => {
@@ -81,7 +81,7 @@ pruefe('N10 Zeitkonflikt: 409, frei', r.code === 409 && /Zeitkonflikt/.test(r.bo
 s = await slot({ datum: tag(-2) });
 r = await einteilen(s, { userId: P.dan, thema: 'Nachgetragen' });
 pruefe('N11 vergangener Termin: nachtragen geht', r.code === 200 && (await buchung(s)).p === P.dan, r.body);
-pruefe('N12 nur fuer Lernbegleitungen (requireAdmin)', /app\.post\('\/api\/admin\/talking-slots\/:id\/einteilen', requireAdmin,/.test(lies('server.js')));
+pruefe('N12 nur fuer Lernbegleitungen (requireAdmin)', /router\.post\('\/api\/admin\/talking-slots\/:id\/einteilen', requireAdmin,/.test(liesServer()));
 {
   // Scheitert das ROLLBACK, antwortet die Route trotzdem, und die Verbindung geht erst danach zurueck.
   const s2 = await slot();

@@ -1,0 +1,56 @@
+/* "Meine Woche": Kopf, Kachel-Auswahl, Leiste darunter, Kursung in der Kopfzeile. */
+
+/* ── "Meine Woche" (Startseite, eingeloggt) ───────────────────────────────────
+   Nutzt dasselbe Raster wie die Login-Wochenübersicht (.lw-*), unterscheidet aber
+   zusätzlich die Zustände: eigene Buchung / offene Einladung / frei / von anderen
+   belegt. Eigene Termine sind kräftig gefüllt, freie bleiben hell und "offen",
+   fremd belegte treten neutral zurück (nicht ausgegraut, nur ohne Fach-Farbe). */
+.mw-panel{background:var(--md-surface);border:1px solid var(--md-outline-variant);border-radius:16px;padding:20px 20px 16px;}
+.mw-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.mw-title{font-size:16px;font-weight:800;}
+.mw-sub{font-size:12px;color:var(--md-on-surface-variant);}
+.mw-book-btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:12px 22px;border:none;border-radius:99px;cursor:pointer;
+  background:var(--md-primary);color:var(--md-on-primary);
+  font-size:15px;font-weight:700;font-family:inherit;
+  box-shadow:var(--md-elevation-1);
+}
+.mw-book-btn:hover{filter:brightness(1.08);}
+.mw-chip-status{font-weight:700;}
+/* Kachel-Auswahl: ein Termin wird angetippt, die Leiste darunter sagt, was damit geht.
+   Bewusst nur EIN Knopf - die Kacheln sind winzig, und alles Weitere (Thema eintippen,
+   Einladungen beantworten) gehoert weiterhin in den Kalender. */
+.lw-chip[data-mw]{cursor:pointer;}
+.lw-chip.mw-picked{outline:2px solid var(--md-primary);outline-offset:1px;}
+.mw-bar{
+  display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-top:10px;padding:8px 12px;border:1px solid var(--md-outline-variant);
+  border-radius:10px;background:#f6f6f8;font-size:12px;
+}
+.mw-bar-kopf{font-weight:700;}
+.mw-bar-thema,.mw-bar-hint{color:var(--md-on-surface-variant);}
+.mw-bar-btn{
+  padding:7px 16px;border:none;border-radius:99px;cursor:pointer;white-space:nowrap;
+  background:var(--md-primary);color:var(--md-on-primary);
+  font-size:12.5px;font-weight:700;font-family:inherit;
+}
+.mw-bar-btn:hover{filter:brightness(1.08);}
+/* ✓/✗ direkt in der Teilnehmenden-Marke: gross genug zum Tippen, ohne die Marke
+   zu sprengen. Farbe sagt, was passiert - Text braucht es dafuer nicht. */
+.aw-btn{
+  cursor:pointer;font-weight:800;color:#15803d;
+  background:none;border:none;font-family:inherit;font-size:inherit;
+  padding:1px 3px;border-radius:4px;line-height:1;
+}
+.aw-btn:hover{background:rgba(0,0,0,.06);}
+.aw-btn:focus-visible{outline:2px solid var(--md-primary);outline-offset:1px;}
+.aw-btn.aw-btn-rot{color:var(--md-error);}
+/* Entfernen ist keine Bewertung, sondern raeumt auf - deshalb neutral und nicht rot,
+   damit es sich nicht mit "hat gefehlt" verwechseln laesst. */
+.aw-btn.aw-btn-weg{color:var(--md-on-surface-variant);font-size:13px;}
+.mw-bar-btn.mw-bar-btn-rot{background:var(--md-error);}
+.mw-bar-btn.mw-bar-btn-blau{background:#2563eb;}
+/* Kursung je Fach in der Kopfzeile: Fach-Badge (farbiger Buchstabe) + E/G. */
+#bar-kurs{display:inline-flex;align-items:center;gap:8px;}
+.bar-kurs-fach{display:inline-flex;align-items:center;gap:3px;font-weight:700;}

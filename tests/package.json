@@ -1,8 +1,10 @@
 {
   "name": "osklar-tests",
   "private": true,
-  "description": "Nur fuer die Tests - absichtlich nicht in der package.json im Projekt: deploy.sh macht dort npm install, und pglite gehoert nicht auf den Server.",
+  "description": "Nur fuer die Tests - absichtlich nicht in der package.json im Projekt: deploy.sh macht dort npm install, und pglite/eslint gehoeren nicht auf den Server.",
   "devDependencies": {
-    "@electric-sql/pglite": "0.2.17"
+    "@electric-sql/pglite": "0.2.17",
+    "eslint": "9.39.5",
+    "globals": "17.15.0"
   }
 }

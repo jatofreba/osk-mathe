@@ -3,7 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import fs from 'fs';
 import quelle from '../lib/quelle.js';
 
-const src = quelle.lies('server.js');
+const src = quelle.liesServer();
 let ok = 0;
 const pruefe = (n, b, e) => {
   if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + JSON.stringify(e) : '')); process.exit(1); }
@@ -46,7 +46,7 @@ pruefe('H5 die Mathe-LZK bleibt Mathe', alleLzk.some(l => l.subjectId === MATHE 
 
 // --- Rangliste: die Abfrage laeuft, die freien LZK zaehlen mit -----------
 {
-  const r = src.slice(src.indexOf("app.get('/api/leaderboard'"), src.indexOf('\n});\n', src.indexOf("app.get('/api/leaderboard'")));
+  const r = src.slice(src.indexOf("router.get('/api/leaderboard'"), src.indexOf('\n});\n', src.indexOf("router.get('/api/leaderboard'")));
   const sql = (r.match(/pool\.query\(`(SELECT user_id, lerntheke, typ, pokale[^`]*)`\)/) || [])[1];
   pruefe('R1 die Rangliste holt anfrage mit', !!sql && /anfrage/.test(sql), sql);
   const zeilen = (await db.query(sql)).rows;
