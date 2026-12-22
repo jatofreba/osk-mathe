@@ -69,10 +69,18 @@ function serverAbgreifen() {
 }
 
 // ── Modus "belegt": nur starten (Port kommt von außen) - für E1 ──────────────────────────────────
+// Lauscht der Server trotzdem: LAEUFT-NOCH. Kein Ergebnis nach 90 s (initDB mit pglite dauert
+// auf langsamen Rechnern): ZEIT.
 if (process.argv[2] === '--belegt') {
   serverVorbereiten();
   process.env.PORT = process.argv[3];
-  setTimeout(() => { console.log('LAEUFT-NOCH'); process.exit(0); }, 8000);
+  const altErzeugen = http.createServer;
+  http.createServer = function (...a) {
+    const srv = altErzeugen.apply(this, a);
+    srv.once('listening', () => { console.log('LAEUFT-NOCH'); process.exit(0); });
+    return srv;
+  };
+  setTimeout(() => { console.log('ZEIT'); process.exit(3); }, 90000).unref();
   require(path.join(WURZEL, 'server.js'));
   return;
 }
@@ -221,7 +229,7 @@ if (process.argv[2] === '--belegt') {
   kind.stderr.on('data', d => { ausgabe += d; });
   const code = await new Promise(f => kind.on('exit', f));
   pruefe('E1 Port belegt: Start endet mit Fehler-Code, ohne "✓ Lerntheke auf Port" zu melden',
-    code !== 0 && !ausgabe.includes('LAEUFT-NOCH') && !ausgabe.includes('Lerntheke auf Port'),
+    code !== 0 && code !== 3 && !ausgabe.includes('LAEUFT-NOCH') && !ausgabe.includes('Lerntheke auf Port'),
     { code, ausgabe: ausgabe.slice(-400) });
 
   srv.close();
