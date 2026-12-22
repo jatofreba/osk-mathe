@@ -124,3 +124,6 @@ textarea.form-input{
 .hinweis-zu{background:none;border:none;color:inherit;font:inherit;font-size:16px;cursor:pointer;
   min-width:36px;min-height:32px;border-radius:8px;opacity:.75;}
 .hinweis-zu:hover{opacity:1;}
+/* Knopf im Hinweis, z.B. "↩ Rückgängig" (2026-12-20) - schlicht umrandet, gut zu treffen. */
+.hinweis-knopf{background:none;border:1px solid currentColor;color:inherit;font:inherit;font-weight:600;
+  cursor:pointer;min-height:36px;padding:0 14px;border-radius:8px;white-space:nowrap;align-self:center;}

@@ -14,6 +14,7 @@ const {
   dropEmptySession
 } = require('../lib/konflikte');
 const { NACHBUCHEN_TERMIN_FELDER, nachbuchenAnlegen } = require('../lib/nachbuchen');
+const { rueckgaengigMerken, rueckgaengigLesen, rueckgaengigVergessen } = require('../lib/rueckgaengig');
 
 // ── Mathe-Talks ───────────────────────────────────────────────────────────────
 // Schüler/geteilt
@@ -422,6 +423,10 @@ router.delete('/api/talking-invitations/:id', requireLogin, async (req, res) => 
 // Endpunkt oben, zusätzlich auf die eigene Klasse gescoped (Admins verwalten nur ihre Klasse).
 // Mit body.nachbuchen === true (🤒, seit 2026-11-25, nur Talks) bekommt die Person "Bitte neu
 // buchen" - deshalb als Transaktion: Austragen und Aufforderung nur zusammen.
+// Seit 2026-12-20 (🤒 = herausnehmen, auch nach einer Bewertung): body.mitBewertung === true
+// nimmt eine bewertete Talk-Zeile trotzdem heraus - die Seite hat vorher gesagt, dass die
+// Bewertung mit weggeht. Ohne "Bitte neu buchen" kommt bei Talks eine Marke "rueckgaengig"
+// zurueck: POST .../zurueck stellt die Zeile damit genau wieder her.
 router.delete('/api/admin/talking-invitations/:id', requireAdmin, async (req, res) => {
   const client = await pool.connect();
   try {
@@ -447,21 +452,59 @@ router.delete('/api/admin/talking-invitations/:id', requireAdmin, async (req, re
     // korrigieren, wer dabei war, soll gehen - geschuetzt ist nur die eigene Bewertung der Zeile.
     // Ein ✗ (nicht_erledigt) traegt nie Flammen (talkErgebnis) und sperrt deshalb nicht: wer
     // krank war und versehentlich ✗ bekam, kommt mit 🤒 trotzdem heraus (2026-11-18).
-    if ((row.typ || 'talk') !== 'input' && row.attended_status === 'erledigt')
+    const istTalk = (row.typ || 'talk') === 'talk';
+    const mitBewertung = !!(req.body && req.body.mitBewertung === true);
+    if ((row.typ || 'talk') !== 'input' && row.attended_status === 'erledigt' && !mitBewertung)
       return await fehler(409, 'Teilnahme bereits bewertet, kann nicht mehr entfernt werden - erst die Bewertung auf "ausstehend" zurücksetzen');
-    await client.query('DELETE FROM talking_invitations WHERE id=$1', [row.id]);
-    if (req.body && req.body.nachbuchen === true && (row.typ || 'talk') === 'talk')
+    const weg = await client.query('DELETE FROM talking_invitations WHERE id=$1 RETURNING *', [row.id]);
+    const nachbuchen = !!(req.body && req.body.nachbuchen === true && istTalk);
+    if (nachbuchen)
       await nachbuchenAnlegen(client, row, [{ uid: row.uid, rolle: row.rolle === 'vortrag' ? 'vortrag' : 'zuhoeren' }],
         'entschuldigt', req.session.userId);
     await client.query('COMMIT');
     // Ohne vortragende Person und ohne verbliebene Teilnehmende hängt am Termin nichts
     // mehr - dann wird er wieder frei, statt als leere Buchung stehen zu bleiben.
     await dropEmptySession(row.sessionId);
-    res.json({ ok: true });
+    // Mit "Bitte neu buchen" kein Rueckgaengig - sonst bliebe die Aufforderung stehen.
+    const rueckgaengig = istTalk && !nachbuchen
+      ? rueckgaengigMerken({ zeile: weg.rows[0], klasse: req.session.klasse, von: req.session.userId }) : null;
+    res.json({ ok: true, rueckgaengig });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: 'Serverfehler' });
   } finally { client.release(); }
+});
+
+// ↩ Rueckgaengig nach dem Herausnehmen (2026-12-20): stellt die Zeile aus der Marke genau wieder
+// her - mit derselben id (das Arbeitsstaende-Tool erkennt Talks an ihr), Rolle, Zusage, Bewertung
+// und Emoji. Nur wer herausgenommen hat, und nur einmal; die Daten kommen nie von der Seite.
+router.post('/api/admin/talking-invitations/zurueck', requireAdmin, async (req, res) => {
+  try {
+    const marke = req.body && req.body.marke;
+    const gemerkt = rueckgaengigLesen(marke);
+    if (!gemerkt) return res.status(410).json({ error: 'Rückgängig geht nicht mehr - bitte über „👥 Beteiligte bearbeiten“ wieder eintragen.' });
+    if (gemerkt.klasse !== req.session.klasse || gemerkt.von !== req.session.userId) return res.status(403).json({ error: 'Kein Zugriff' });
+    const z = gemerkt.zeile;
+    const sess = await pool.query('SELECT presenter_id AS "presenterId" FROM talking_sessions WHERE id=$1', [z.session_id]);
+    if (!sess.rows.length) {
+      rueckgaengigVergessen(marke);
+      return res.status(410).json({ error: 'Den Termin gibt es nicht mehr.' });
+    }
+    if (sess.rows[0].presenterId === z.listener_id) {
+      rueckgaengigVergessen(marke);
+      return res.status(409).json({ error: 'Die Person bucht diesen Talk inzwischen selbst.' });
+    }
+    // Spaltennamen aus der geloeschten Zeile selbst (RETURNING *) - so kommt jede Spalte zurueck,
+    // auch eine spaeter neu angelegte.
+    const spalten = Object.keys(z);
+    const r = await pool.query(
+      `INSERT INTO talking_invitations (${spalten.map(sp => '"' + sp + '"').join(', ')})
+       VALUES (${spalten.map((_, i) => '$' + (i + 1)).join(', ')})
+       ON CONFLICT DO NOTHING RETURNING id`, spalten.map(sp => z[sp]));
+    rueckgaengigVergessen(marke);
+    if (!r.rows.length) return res.status(409).json({ error: 'Die Person steht schon wieder in diesem Talk.' });
+    res.json({ ok: true, id: r.rows[0].id });
+  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
 });
 
 // Annehmen/Ablehnen geht nur, solange die TS des Presenters noch nicht bewertet wurde (presented_status

@@ -20,6 +20,9 @@ const {
 // ist, und ob schon etwas eingetragen ist (Bewertung, Anwesenheit) - dann bleibt er stehen.
 const TERMIN_BEWERTET_SQL = `(ts.id IS NOT NULL AND (ts.presented_status <> 'ausstehend' OR EXISTS (
     SELECT 1 FROM talking_invitations bi WHERE bi.session_id = ts.id AND bi.attended_status <> 'ausstehend')))`;
+// Nur die Beteiligten auf der Liste (ohne die buchende Person) - fuer ?mitBewertung=1 beim Loeschen.
+const TERMIN_LISTE_BEWERTET_SQL = `(ts.id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM talking_invitations bi WHERE bi.session_id = ts.id AND bi.attended_status <> 'ausstehend'))`;
 router.get('/api/admin/termine', requireAdmin, async (req, res) => {
   try {
     const alle = await isSuperAdmin(req.session.userId);
@@ -97,8 +100,12 @@ router.post('/api/admin/termine/sammel', requireAdmin, async (req, res) => {
 // Knopf unter "Noch zu bewerten"). Ist schon etwas bewertet, bleibt der Termin stehen - sonst
 // gingen Flammen still verloren (erst zuruecksetzen, wie beim Herausnehmen von Beteiligten).
 // Der Termin ist gesperrt, bis geloescht ist: eine Buchung dazwischen wartet und scheitert dann.
+// ?mitBewertung=1 (2026-12-20, 🤒 bei der buchenden Person, die allein vortraegt): ihre eigene
+// Angabe (✗, ○, Flammen) sperrt nicht - sie geht bewusst mit weg; die Seite hat es gesagt.
+// Bewertungen der anderen Beteiligten schuetzen den Termin weiter.
 router.delete('/api/admin/talking-slots/:id', requireAdmin, async (req, res) => {
   const mitBuchung = req.query.mitBuchung === '1';
+  const mitBewertung = req.query.mitBewertung === '1';
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -107,12 +114,12 @@ router.delete('/api/admin/talking-slots/:id', requireAdmin, async (req, res) => 
     const may = await mayManageSlot(req, req.params.id);
     if (!may.ok) return await fehler(may.status, may.error);
     const t = await client.query(`
-      SELECT ${NACHBUCHEN_TERMIN_FELDER}, ${TERMIN_BEWERTET_SQL} AS bewertet
+      SELECT ${NACHBUCHEN_TERMIN_FELDER}, ${TERMIN_BEWERTET_SQL} AS bewertet, ${TERMIN_LISTE_BEWERTET_SQL} AS "listeBewertet"
       FROM talking_slots sl LEFT JOIN talking_sessions ts ON ts.slot_id = sl.id
       WHERE sl.id=$1 AND sl.klasse=$2 FOR UPDATE OF sl`, [req.params.id, req.session.klasse]);
     if (!t.rows.length) return await fehler(404, 'Nicht gefunden');
     if (t.rows[0].sessionId && !mitBuchung) return await fehler(409, 'Termin ist bereits gebucht');
-    if (t.rows[0].bewertet)
+    if (mitBewertung ? t.rows[0].listeBewertet : t.rows[0].bewertet)
       return await fehler(409, 'Hier ist schon jemand bewertet - erst die Bewertungen zurücksetzen (nochmal tippen), dann löschen.');
     // "Bitte neu buchen" (2026-11-25) wie beim Stornieren - vor dem Loeschen einsammeln.
     const personen = await nachbuchenPersonen(client, t.rows[0], req.body && req.body.nachbuchen);
@@ -416,7 +423,8 @@ router.post('/api/admin/talking-sessions/:id/presenter', requireAdmin, async (re
 // der Einladung an die Buchung umzieht (sie gehoert ihr, es geht nichts verloren). Die bisherige
 // Person faellt ohne Spur heraus, wie beim × am Fachbuero. Traegt sonst niemand vor, faellt der
 // Talk aus: 409 mit keinVortrag - die Seite bietet dann das Loeschen an. Mit Flammen (oder ○)
-// am Vortrag bleibt alles stehen.
+// am Vortrag bleibt alles stehen - ausser mit body.mitBewertung === true (2026-12-20, 🤒 =
+// herausnehmen, auch nach einer Bewertung): dann geht die eigene Bewertung bewusst mit weg.
 router.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async (req, res) => {
   const client = await pool.connect();
   try {
@@ -430,7 +438,7 @@ router.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async 
     if (!sess.rows.length) return await fehler(404, 'Nicht gefunden');
     const s = sess.rows[0];
     if ((s.typ || 'talk') !== 'talk') return await fehler(400, 'Nur bei Talks.');
-    if (s.presentedStatus === 'erledigt')
+    if (s.presentedStatus === 'erledigt' && !(req.body && req.body.mitBewertung === true))
       return await fehler(409, 'Der Vortrag ist schon bewertet - erst die Bewertung zurücksetzen.');
     // Wer mit vortraegt: zugesagt oder schon bewertet (wie TALK_MITVORTRAG_JSON, ohne Absagen).
     const nach = await client.query(

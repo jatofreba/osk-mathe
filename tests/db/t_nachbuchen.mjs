@@ -321,20 +321,30 @@ await lauf('stornoAusfuehren()'); await ruhe();
 reiter = html('talking-admin');
 pruefe('S10 ... gespeichert: fin steht in der Liste', reiter.includes('📅 Sollen neu buchen (2)') && zeile('fin').includes('„Zwei“'), reiter.slice(0, 600));
 
-// 🤒 unter "Noch zu bewerten"
+// 🤒 unter "Noch zu bewerten". Zuhoerende kommen seit 2026-12-20 sofort heraus - ohne Fenster und
+// damit ohne "Bitte neu buchen", dafuer mit ↩ Rueckgaengig; Vortragende weiter mit Fenster + Haken.
 const K = await talk(gestern, '08:45', P.eva, 'Gestern');
 await einl(K.sess, P.bo, { rolle: 'vortrag' });
 const kGus = await einl(K.sess, P.gus);
 await lauf('talkingAdminAktualisieren()'); await ruhe();
+const hinweise = [];
+seite.kontext.hinweisMitKnopf = (text, knopf, aktion) => { hinweise.push({ text, knopf, aktion }); };
+const fensterVorher = geoeffnet().length;
 await lauf(`talkZbEntschuldigt('attended', ${kGus})`); await ruhe();
-pruefe('S11 🤒 gus (hoert zu): Fenster mit einem Haken, nicht vorgehakt', seite.element('storno-kopf').textContent === '🤒 gus ist krank/entschuldigt'
-  && seite.element('storno-ok').textContent === 'Austragen' && !haken('gus').checked && !haken('eva'), html('storno-personen'));
-haken('gus').checked = true;
-await lauf('stornoAusfuehren()'); await ruhe();
+pruefe('S11 🤒 gus (hoert zu): sofort heraus, ohne Fenster und ohne Aufforderung - mit ↩ Rückgängig',
+  geoeffnet().length === fensterVorher && !(await eins(`SELECT 1 FROM talking_invitations WHERE id=$1`, [kGus]))
+  && !(await zeilen()).some(x => x.uid === P.gus) && hinweise.length === 1 && hinweise[0].knopf === '↩ Rückgängig',
+  [geoeffnet().slice(fensterVorher), hinweise]);
+await hinweise[0].aktion(); await ruhe();
+const gusZurueck = !!(await eins(`SELECT 1 FROM talking_invitations WHERE id=$1`, [kGus]));
+// "Bitte neu buchen" zum Zuhoeren gibt es weiter ueber die Route (die Schueler-Seite unten, P5/P6).
+r = await srv.rufe('delete', '/api/admin/talking-invitations/:id', { session: A(), params: { id: kGus }, body: { nachbuchen: true } });
+await lauf('talkingAdminAktualisieren()'); await ruhe();
 z = (await zeilen()).filter(x => x.uid === P.gus);
 reiter = html('talking-admin');
-pruefe('S12 ... angehakt: gus ist raus und soll zum Zuhoeren neu buchen', z.length === 1 && z[0].anlass === 'entschuldigt' && z[0].rolle === 'zuhoeren'
-  && !(await eins(`SELECT 1 FROM talking_invitations WHERE id=$1`, [kGus])) && zeile('gus').includes('krank/entschuldigt'), [z, zeile('gus')]);
+pruefe('S12 ↩ holt gus zurueck; ueber die Route mit nachbuchen: raus und soll zum Zuhoeren neu buchen',
+  gusZurueck && r.code === 200 && r.body.rueckgaengig === null && z.length === 1 && z[0].anlass === 'entschuldigt' && z[0].rolle === 'zuhoeren'
+  && !(await eins(`SELECT 1 FROM talking_invitations WHERE id=$1`, [kGus])) && zeile('gus').includes('krank/entschuldigt'), [gusZurueck, r.body, z, zeile('gus')]);
 await lauf(`talkZbEntschuldigt('presented', ${K.sess})`); await ruhe();
 pruefe('S13 🤒 eva (bucht, bo uebernimmt): vorgehakt', haken('eva').checked && seite.element('storno-info').textContent.startsWith('bo übernimmt die Buchung'));
 haken('eva').checked = false;
@@ -345,7 +355,7 @@ const K2 = await talk(gestern, '09:30', P.hal, 'Allein');
 await lauf('talkingAdminAktualisieren()'); await ruhe();
 await lauf(`talkZbEntschuldigt('presented', ${K2.sess})`); await ruhe();
 pruefe('S15 🤒 hal traegt allein vor: "Termin loeschen" mit Grund, hal vorgehakt', seite.element('storno-kopf').textContent === '🗑 Termin löschen'
-  && seite.element('storno-info').textContent.startsWith('hal ist krank/entschuldigt, und sonst trägt niemand vor – der Talk fällt aus. Talk am ')
+  && seite.element('storno-info').textContent.startsWith('hal kommt heraus, und sonst trägt niemand vor – der Talk fällt aus. Talk am ')
   && haken('hal').checked);
 await lauf('stornoAusfuehren()'); await ruhe();
 pruefe('S16 ... geloescht, hal soll neu buchen', !(await eins(`SELECT 1 FROM talking_slots WHERE id=$1`, [K2.slot]))

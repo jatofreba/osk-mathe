@@ -414,7 +414,7 @@ function talkZuBewertenHtml(slots, auswahl, heute, herkunft, bewertetOffen) {
   const unten = imOben ? fertig.filter(x => x.session_id !== sel.session_id)
     : (imUnten && !hat(fertig, sel)) ? [...fertig, sel].sort(talkSpaeter) : fertig;
   const kopf = `<h3 class="lzk-ue-kopf">✍️ Noch zu bewerten <span class="pill">${offen.length}</span></h3>
-    <div class="lzk-ue-erkl">Ab dem Termintag. Talk antippen, dann je Person: ✗ nicht gehalten bzw. nicht teilgenommen · 🤒 krank/entschuldigt – nimmt die Person aus dem Talk (zählt nicht, kein ✗) · ○ hat stattgefunden, ohne Flamme · 🔥 bis 🔥🔥🔥🔥 (Zuhören bis 🔥🔥) hat stattgefunden. Nochmal tippen setzt zurück; ✎ öffnet alle Angaben (Emoji).</div>`;
+    <div class="lzk-ue-erkl">Ab dem Termintag. Talk antippen, dann je Person: ✗ nicht gehalten bzw. nicht teilgenommen · 🤒 herausnehmen – krank, entschuldigt oder falsch eingetragen (zählt nicht, kein ✗) · ○ hat stattgefunden, ohne Flamme · 🔥 bis 🔥🔥🔥🔥 (Zuhören bis 🔥🔥) hat stattgefunden. Nochmal tippen setzt zurück; ✎ öffnet alle Angaben (Emoji).</div>`;
   const obenHtml = oben.length ? oben.map(s => talkZbTalkHtml(s, s.session_id === auswahl, 'offen')).join('')
     : '<div class="lzk-ue-leer">Nichts zu bewerten.</div>';
   const untenHtml = !unten.length ? '' : `<details class="lzk-ue-bewertet"${(bewertetOffen || imUnten) ? ' open' : ''} ontoggle="talkBewertetUmschalten(this.open)">
@@ -460,22 +460,26 @@ function talkZbTalkHtml(s, offen, herkunft) {
 // hat, verschwindet ganz - Termin, Buchung und Einladungen; er zaehlt fuer niemanden. Ist schon
 // jemand bewertet, bleibt er (der Server prueft dasselbe) - sonst gingen Flammen still verloren.
 // grund: ein Satz davor, wenn das Loeschen aus 🤒 kommt ("... sonst traegt niemand vor").
-async function talkZbLoeschen(slotId, grund) {
+// eigene (2026-12-20, ebenfalls aus 🤒): die Angabe der buchenden Person selbst (✗, ○, Flammen)
+// sperrt nicht - sie geht mit weg (Server: ?mitBewertung=1); die der anderen schuetzt weiter.
+async function talkZbLoeschen(slotId, grund, eigene) {
   const s = (talkingAdminSlots || []).find(x => x.id === slotId);
   if (!s) return;
   const leute = talkPersonen(s);
-  if (leute.some(p => p.status !== 'ausstehend')) {
+  if (leute.some(p => p.status !== 'ausstehend' && !(eigene && p.typ === 'presented'))) {
     meldung((grund ? grund + '\n\n' : '') + 'Hier ist schon jemand bewertet – erst die Bewertungen zurücksetzen (nochmal tippen), dann löschen.', 'fehler');
     return;
   }
+  const buchend = eigene ? leute.find(p => p.typ === 'presented') : null;
+  const mitWeg = buchend && talkBewertungKurz(buchend) ? `Die Bewertung von ${buchend.name} (${talkBewertungKurz(buchend)}) geht mit weg. ` : '';
   // Wer dabei war, steht seit 2026-11-25 als Haken für "Bitte neu buchen" im Fenster.
   stornoFragen({
     titel: '🗑 Termin löschen',
-    info: (grund ? grund + ' ' : '') + `Talk am ${fmtTalkingDatum(s.datum)}${s.uhrzeit ? ' um ' + s.uhrzeit : ''}${s.thema ? ' „' + s.thema + '“' : ''} ganz löschen? `
+    info: (grund ? grund + ' ' : '') + mitWeg + `Talk am ${fmtTalkingDatum(s.datum)}${s.uhrzeit ? ' um ' + s.uhrzeit : ''}${s.thema ? ' „' + s.thema + '“' : ''} ganz löschen? `
       + 'Termin, Buchung und Einladungen sind danach weg – der Talk zählt für niemanden. Das lässt sich nicht rückgängig machen.',
     personen: nbPersonen(s).map(p => ({ ...p, an: p.vortrag && p.dabei })),
     ok: 'Löschen',
-    senden: ids => fetch(`/api/admin/talking-slots/${slotId}?mitBuchung=1`,
+    senden: ids => fetch(`/api/admin/talking-slots/${slotId}?mitBuchung=1${eigene ? '&mitBewertung=1' : ''}`,
       { method: 'DELETE', headers: NB_JSON, body: JSON.stringify({ nachbuchen: ids }) }),
     danach: async () => {
       if (_talkZbAuswahl === s.session_id) _talkZbAuswahl = null;
@@ -483,36 +487,86 @@ async function talkZbLoeschen(slotId, grund) {
     },
   });
 }
-// 🤒 krank/entschuldigt (Wunsch einer Kollegin, 2026-11-18) - wie das × beim Fachbuero: die
-// Person kommt aus dem Talk, ohne ✗ und ohne Spur; der Talk zaehlt fuer sie nicht, ihre Pflicht
-// bleibt offen. Die buchende Person gibt die Buchung an die erste weitere vortragende Person ab
-// (Server: .../entschuldigt); traegt sonst niemand vor, faellt der Talk aus - dann das Loeschen.
+// Kurzform einer Bewertung fuer "geht mit weg": Flammen oder ○ (mit Emoji) - '' ohne Bewertung
+// (auch beim ✗: das traegt nie Flammen und soll beim Herausnehmen ja gerade verschwinden).
+function talkBewertungKurz(p) {
+  if (p.status !== 'erledigt') return '';
+  return (p.pokale ? '🔥'.repeat(p.pokale) : '○') + (p.emoji ? ' ' + p.emoji : '');
+}
+// 🤒 herausnehmen (Wunsch einer Kollegin 2026-11-18; seit 2026-12-20 fuer jeden Grund: krank,
+// entschuldigt oder falsch eingetragen) - wie das × beim Fachbuero: die Person kommt aus dem
+// Talk, ohne ✗ und ohne Spur; der Talk zaehlt fuer sie nicht, ihre Pflicht bleibt offen. Seit
+// 2026-12-20 auch nach einer Bewertung - die geht dann mit weg, das Fenster bzw. der Hinweis sagt es.
+//  - Zuhoerende: sofort, ohne Fenster, mit "↩ Rückgängig" im Hinweis (talkZbZuhoerendeRaus).
+//  - weitere Vortragende: Fenster mit Haken "Bitte neu buchen" (vorgehakt, seit 2026-11-25).
+//  - die buchende Person gibt die Buchung an die erste weitere vortragende Person ab (Server:
+//    .../entschuldigt); traegt sonst niemand vor, faellt der Talk aus - dann das Loeschen.
 async function talkZbEntschuldigt(typ, id) {
   let p = null, s = null;
   (talkingAdminSlots || []).some(x => (p = talkPersonen(x).find(y => y.typ === typ && y.id === id)) && (s = x));
-  if (!p || !s || p.status === 'erledigt') return;
+  if (!p || !s) return;
+  if (typ === 'attended') return talkZbZuhoerendeRaus(p);
+  const kurz = talkBewertungKurz(p);
+  const mitWeg = kurz ? ` Die Bewertung (${kurz}) geht mit weg.` : '';
   let info, url, method;
   if (typ === 'presented') {
     // Nachfolge wie auf dem Server: die erste weitere vortragende Person, die zugesagt hat oder
     // schon bewertet ist (coPresenters kommt nach Einladung sortiert, ohne Absagen).
     const nach = (s.coPresenters || []).find(c => c.status === 'angenommen' || c.attendedStatus !== 'ausstehend');
-    if (!nach) return talkZbLoeschen(s.id, `${p.name} ist krank/entschuldigt, und sonst trägt niemand vor – der Talk fällt aus.`);
+    if (!nach) return talkZbLoeschen(s.id, `${p.name} kommt heraus, und sonst trägt niemand vor – der Talk fällt aus.`, true);
     info = `${nach.username} übernimmt die Buchung (mit der eigenen Bewertung). `
-      + `${p.name} kommt aus dem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.`;
+      + `${p.name} kommt aus dem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.` + mitWeg;
     url = `/api/admin/talking-sessions/${id}/entschuldigt`; method = 'POST';
   } else {
-    info = `${p.name} kommt aus diesem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.`;
+    info = `${p.name} kommt aus diesem Talk – ohne ✗, der Talk zählt für ${p.name} nicht.` + mitWeg;
     url = `/api/admin/talking-invitations/${id}`; method = 'DELETE';
   }
-  // Seit 2026-11-25 im Fenster mit Haken "Bitte neu buchen" (Vortragende vorgehakt).
   stornoFragen({
-    titel: `🤒 ${p.name} ist krank/entschuldigt`,
+    titel: `🤒 ${p.name} aus dem Talk nehmen`,
     info,
     personen: s.zaehlt === false ? [] : [{ uid: p.uid, name: p.name, vortrag: p.vortrag, dabei: true, an: p.vortrag }],
-    ok: 'Austragen',
-    senden: ids => fetch(url, { method, headers: NB_JSON, body: JSON.stringify({ nachbuchen: ids.length > 0 }) }),
+    ok: 'Herausnehmen',
+    senden: ids => fetch(url, { method, headers: NB_JSON,
+      body: JSON.stringify({ nachbuchen: ids.length > 0, mitBewertung: !!kurz }) }),
     danach: () => talkingAdminAktualisieren(),
   });
+}
+// Zuhoerende heraus ohne Fenster (2026-12-20): danach ein Hinweis mit "↩ Rückgängig" - der
+// Server stellt die Zeile dann genau wieder her (Zusage, Bewertung, Emoji). Ohne "Bitte neu
+// buchen" (bei Zuhoerenden war der Haken ohnehin nicht gesetzt). Ein zweites Tippen, solange
+// das erste laeuft, zaehlt nicht - sonst kaeme "Nicht gefunden".
+const _talkZbRaus = new Set();
+async function talkZbZuhoerendeRaus(p) {
+  if (_talkZbRaus.has(p.id)) return;
+  _talkZbRaus.add(p.id);
+  let r = null, d = {};
+  try {
+    r = await fetch(`/api/admin/talking-invitations/${p.id}`,
+      { method: 'DELETE', headers: NB_JSON, body: JSON.stringify({ mitBewertung: true }) });
+    d = await r.json().catch(() => ({}));
+    if (r.ok) await talkingAdminAktualisieren();
+  } catch (e) { /* r bleibt null - Meldung unten */ } finally { _talkZbRaus.delete(p.id); }
+  if (!r || !r.ok) {
+    meldung(d.error || (r ? 'Fehler beim Herausnehmen.' : 'Keine Verbindung – bitte nochmal versuchen.'), 'fehler');
+    return;
+  }
+  const kurz = talkBewertungKurz(p);
+  const text = `${p.name} ist aus dem Talk genommen${kurz ? ` – die Bewertung (${kurz}) ist mit weg` : ''}.`;
+  if (d.rueckgaengig) hinweisMitKnopf(text, '↩ Rückgängig', () => talkZbZurueck(d.rueckgaengig));
+  else meldung(text);
+}
+async function talkZbZurueck(marke) {
+  let r = null, d = {};
+  try {
+    r = await fetch('/api/admin/talking-invitations/zurueck',
+      { method: 'POST', headers: NB_JSON, body: JSON.stringify({ marke }) });
+    d = await r.json().catch(() => ({}));
+  } catch (e) { /* r bleibt null - Meldung unten */ }
+  if (!r || !r.ok) {
+    meldung(d.error || (r ? 'Rückgängig hat nicht geklappt.' : 'Keine Verbindung – bitte nochmal versuchen.'), 'fehler');
+    return;
+  }
+  await talkingAdminAktualisieren();
 }
 function talkZbPersonHtml(p) {
   const an = n => n === -1 ? p.status === 'nicht_erledigt' : (p.status === 'erledigt' && p.pokale === n);
@@ -521,14 +575,13 @@ function talkZbPersonHtml(p) {
     + ` aria-label="${name}: ${titel}" aria-pressed="${an(n)}" onclick="talkZbBewerten('${p.typ}', ${p.id}, ${n})">${text}</button>`;
   // ○ = hat stattgefunden, ohne Flamme (Nutzerwunsch 2026-11-05) - vorher nur ueber ✎, und
   // dafuer stand eine eigene Pille "✓ ohne Flamme" am Namen; jetzt zeigt der gedrueckte Knopf es.
-  // 🤒 = krank/entschuldigt (2026-11-18): kein Bewertungs-Knopf, sondern "aus dem Talk nehmen" -
-  // deshalb nie gedrueckt. Mit Flammen oder ○ gesperrt (erst zuruecksetzen), damit an der
-  // Stelle keine Bewertung verloren geht; ausgegraut statt weg, damit die Knoepfe untereinander
-  // in einer Flucht bleiben.
-  const krankTitel = p.status === 'erledigt' ? 'krank/entschuldigt – erst die Bewertung zurücksetzen'
-    : 'krank/entschuldigt – aus dem Talk nehmen (zählt nicht, kein ✗)';
+  // 🤒 = herausnehmen (2026-11-18, seit 2026-12-20 auch "falsch eingetragen"): kein Bewertungs-
+  // Knopf, sondern "aus dem Talk nehmen" - deshalb nie gedrueckt. Bis 2026-12-20 mit Flammen
+  // oder ○ gesperrt; jetzt geht die Bewertung mit weg (Fenster bzw. ↩ Rückgängig sagen es).
+  const krankTitel = 'herausnehmen – krank, entschuldigt oder falsch eingetragen (zählt nicht, kein ✗)'
+    + (p.status === 'erledigt' ? '; die Bewertung geht mit weg' : '');
   const krank = `<button type="button" class="lzk-pokal-btn" title="${krankTitel}" aria-label="${name}: ${krankTitel}"`
-    + `${p.status === 'erledigt' ? ' disabled' : ''} onclick="talkZbEntschuldigt('${p.typ}', ${p.id})">🤒</button>`;
+    + ` onclick="talkZbEntschuldigt('${p.typ}', ${p.id})">🤒</button>`;
   const knoepfe = [k(-1, '✗', p.vortrag ? 'nicht gehalten' : 'nicht teilgenommen'), krank,
     k(0, '○', 'hat stattgefunden – ohne Flamme')];
   for (let n = 1; n <= p.max; n++) knoepfe.push(k(n, '🔥'.repeat(n), `hat stattgefunden – ${n} Flamme${n > 1 ? 'n' : ''}`));

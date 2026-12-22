@@ -128,8 +128,10 @@ let _modalReturnFocus = null;
 //  rueckfrage(text, { ja, gefahr })  eigenes Fenster, liefert ein Promise mit true/false.
 //    Erste Zeile bzw. bis zum ersten "?" = Frage, der Rest = Erklärung. gefahr: roter Knopf,
 //    der Fokus steht dann auf "Abbrechen". Escape/Tippen daneben = Abbrechen.
-// In den Tests (tests/lib/seite_im_test.js) landen beide weiter bei kontext.alert/confirm.
-const HINWEIS_DAUER_MS = 5000, HINWEISE_MAX = 4;
+//  hinweisMitKnopf(text, knopfText, aktion)  unten wie eine Info, mit einem Knopf davor (z.B.
+//    "↩ Rückgängig", 2026-12-20); bleibt 12 s, der Knopf wirkt einmal und schließt den Hinweis.
+// In den Tests (tests/lib/seite_im_test.js) landen meldung/rueckfrage weiter bei kontext.alert/confirm.
+const HINWEIS_DAUER_MS = 5000, HINWEIS_KNOPF_DAUER_MS = 12000, HINWEISE_MAX = 4;
 function meldung(text, art = 'info') {
   const t = String(text == null ? '' : text);
   if (art === 'fehler') {
@@ -137,22 +139,42 @@ function meldung(text, art = 'info') {
     const box = offen.length ? offen[offen.length - 1].querySelector('.modal') : null;
     if (box) { meldungImFenster(box, t); return; }
   }
+  const h = hinweisZeigen((art === 'fehler' ? '⚠ ' : '') + t, art);
+  if (h && art !== 'fehler' && !t.includes('\n') && t.length <= 120) setTimeout(() => h.remove(), HINWEIS_DAUER_MS);
+}
+function hinweisMitKnopf(text, knopfText, aktion) {
+  const h = hinweisZeigen(String(text == null ? '' : text), 'info', { text: knopfText, aktion });
+  if (h) setTimeout(() => h.remove(), HINWEIS_KNOPF_DAUER_MS);
+  return h;
+}
+// Baut einen Hinweis unten in #hinweise (höchstens HINWEISE_MAX, die ältesten gehen) und liefert
+// ihn - oder null ohne Leiste. knopf: { text, aktion } vor dem ✕.
+function hinweisZeigen(t, art, knopf) {
   const leiste = document.getElementById('hinweise');
-  if (!leiste) return;
+  if (!leiste) return null;
   const h = document.createElement('div');
   h.className = 'hinweis' + (art === 'fehler' ? ' hinweis-fehler' : '');
   h.setAttribute('role', art === 'fehler' ? 'alert' : 'status');
   const inhalt = document.createElement('div');
   inhalt.className = 'hinweis-text';
-  inhalt.textContent = (art === 'fehler' ? '⚠ ' : '') + t;
+  inhalt.textContent = t;
+  const teile = [inhalt];
+  if (knopf) {
+    const k = document.createElement('button');
+    k.type = 'button'; k.className = 'hinweis-knopf'; k.textContent = knopf.text;
+    let benutzt = false;   // wirkt genau einmal, auch bei schnellem Doppeltippen
+    k.addEventListener('click', () => { if (benutzt) return; benutzt = true; h.remove(); knopf.aktion(); });
+    teile.push(k);
+  }
   const zu = document.createElement('button');
   zu.type = 'button'; zu.className = 'hinweis-zu'; zu.textContent = '✕';
   zu.setAttribute('aria-label', 'Hinweis schließen');
   zu.addEventListener('click', () => h.remove());
-  h.append(inhalt, zu);
+  teile.push(zu);
+  h.append(...teile);
   leiste.appendChild(h);
   while (leiste.children.length > HINWEISE_MAX) leiste.firstElementChild.remove();
-  if (art !== 'fehler' && !t.includes('\n') && t.length <= 120) setTimeout(() => h.remove(), HINWEIS_DAUER_MS);
+  return h;
 }
 function meldungImFenster(box, t) {
   let m = box.querySelector('.modal-meldung');

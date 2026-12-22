@@ -3,6 +3,8 @@
 //     sonst unten als Hinweis; kurze Infos gehen nach 5 s, Fehler/laengere bleiben bis ✕; hoechstens 4.
 //  F) rueckfrage(text, {ja, gefahr}): eigenes Fenster, Promise true/false; Escape/Tippen daneben
 //     (closeModal) = nein; der Fokus kommt zurueck, auch in ein Fenster darunter.
+//  K) hinweisMitKnopf(text, knopfText, aktion) (2026-12-20, "↩ Rückgängig"): unten wie eine Info,
+//     Knopf vor dem ✕, bleibt 12 s; der Knopf schliesst und wirkt genau einmal, ✕ wirkt nicht.
 //  S) in der Seite gibt es keine alert()/confirm()-Aufrufe mehr, jede Rueckfrage wird abgewartet.
 // Die echten Funktionen laufen auf einem kleinen nachgebauten DOM (nur was sie brauchen).
 const { liesSeite } = require('../lib/quelle');
@@ -102,7 +104,7 @@ const zu = html.indexOf('function closeModal(id) {');
 const code = html.slice(a, html.indexOf('\n}\n', zu) + 3);
 const uhren = [];
 const api = new Function('document', 'setTimeout', `let _modalReturnFocus = null;\n${code}
-  return { meldung, rueckfrage, rueckfrageAntwort, rueckfrageTeile, openModal, closeModal,
+  return { meldung, hinweisMitKnopf, rueckfrage, rueckfrageAntwort, rueckfrageTeile, openModal, closeModal,
     rueckkehr: () => _modalReturnFocus };`)(doc, (fn, ms) => { uhren.push({ fn, ms }); return uhren.length; });
 
 // ── M) meldung ───────────────────────────────────────────────────────────────
@@ -148,6 +150,34 @@ api.openModal('modal-a');
 api.meldung('Eine Info, auch bei offenem Fenster.');
 pruefe('M11 Infos gehen immer nach unten', leiste.children.length === 1 && fa.querySelectorAll('.modal-meldung').length === 0);
 leiste.kinder.slice().forEach(x => x.remove());
+api.closeModal('modal-a');
+
+// ── K) hinweisMitKnopf ───────────────────────────────────────────────────────
+let gewirkt = 0;
+const uhrenVorher = uhren.length;
+const hk = api.hinweisMitKnopf('cleo ist aus dem Talk genommen.', '↩ Rückgängig', () => { gewirkt++; });
+pruefe('K1 unten als Info: Text, dann der Knopf, dann ✕ - und eine Uhr ueber 12 s',
+  leiste.children.length === 1 && leiste.children[0] === hk && hk.hat('hinweis') && !hk.hat('hinweis-fehler')
+  && hk.getAttribute('role') === 'status' && hk.children.length === 3
+  && hk.children[0].textContent === 'cleo ist aus dem Talk genommen.'
+  && hk.children[1].hat('hinweis-knopf') && hk.children[1].tagName === 'BUTTON' && hk.children[1].attrs.type === 'button'
+  && hk.children[1].textContent === '↩ Rückgängig' && hk.children[2].textContent === '✕'
+  && uhren.length === uhrenVorher + 1 && uhren.at(-1).ms === 12000, hk.children.map(x => x.textContent));
+hk.children[1].click();
+pruefe('K2 Knopf: Hinweis weg, Aktion genau einmal', leiste.children.length === 0 && gewirkt === 1);
+hk.children[1].click();
+pruefe('K3 nochmal auf den Knopf (Doppeltippen): die Aktion laeuft nicht noch einmal', leiste.children.length === 0 && gewirkt === 1);
+const hk2 = api.hinweisMitKnopf('bo ist aus dem Talk genommen.', '↩ Rückgängig', () => { gewirkt += 10; });
+hk2.children[2].click();
+pruefe('K4 ✕ schliesst, ohne die Aktion', leiste.children.length === 0 && gewirkt === 1);
+const hk3 = api.hinweisMitKnopf('dan ist aus dem Talk genommen.', '↩ Rückgängig', () => { gewirkt += 100; });
+uhren.at(-1).fn();
+pruefe('K5 nach 12 s von selbst weg, ohne die Aktion', leiste.children.length === 0 && !hk3.parentNode && gewirkt === 1);
+['a', 'b', 'c', 'd'].forEach(t => api.meldung('Info ' + t + '\nzweite Zeile'));
+api.hinweisMitKnopf('neu', 'OK', () => {});
+pruefe('K6 zaehlt bei den hoechstens 4 Hinweisen mit', leiste.children.length === 4 && leiste.children.at(-1).children[0].textContent === 'neu');
+leiste.kinder.slice().forEach(x => x.remove());
+api.openModal('modal-a');
 
 // ── F) rueckfrage ────────────────────────────────────────────────────────────
 const T = api.rueckfrageTeile;
