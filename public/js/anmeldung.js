@@ -15,6 +15,7 @@ async function doLogin() {
     const d = await r.json();
     if (!r.ok) { err.textContent = d.error; btn.disabled=false; btn.textContent='Anmelden →'; return; }
     me = d;
+    lernstandZuordnen(true);
     showApp();
   } catch {
     err.textContent = 'Verbindungsfehler – bitte Seite neu laden.';
@@ -23,18 +24,20 @@ async function doLogin() {
 }
 
 async function doLogout() {
-  // Save all lerntheke progress to server BEFORE clearing localStorage
-  const ltKeys = Object.keys(localStorage).filter(k => k.startsWith('lerntheke_'));
-  await Promise.all(ltKeys.map(k => {
-    const v = localStorage.getItem(k);
-    if (!v) return Promise.resolve();
-    return fetch('/api/progress', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: k, value: v })
-    }).catch(() => {});
-  }));
-  await fetch('/api/logout', { method: 'POST' });
-  ltKeys.forEach(k => localStorage.removeItem(k));
+  // Erst nachreichen, was noch nicht auf dem Server ist. Klappt das nicht, bleibt es auf dem Gerät und wird
+  // gespeichert, wenn sich dieselbe Person hier wieder anmeldet (lernstand.js) - gelöscht wird nur Gespeichertes.
+  const gespeichert = !(me && me.role === 'student') || await lernstandSenden();
+  if (!gespeichert && !(await rueckfrage('Trotzdem abmelden?\n\nDein letzter Stand in der Lerntheke ist noch nicht gespeichert. '
+    + 'Er bleibt auf diesem Gerät, bis du dich hier wieder anmeldest – meldet sich vorher jemand anderes an, ist er weg.',
+    { ja: 'Trotzdem abmelden', gefahr: true }))) return;
+  try {
+    const r = await fetch('/api/logout', { method: 'POST' });
+    if (!r.ok) throw new Error(String(r.status));
+  } catch {
+    meldung('Das Abmelden hat nicht geklappt – du bist auf diesem Gerät noch angemeldet. Bitte prüfe die Verbindung und versuch es noch einmal.', 'fehler');
+    return;
+  }
+  if (gespeichert) lernstandSchluessel().forEach(k => localStorage.removeItem(k));
   me = null;
   location.reload();
 }

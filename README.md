@@ -35,7 +35,7 @@ Interaktive Lerntheken für den Mathematikunterricht mit Multi-User-Unterstützu
 | `public/css/*.css` | Aussehen. Die Reihenfolge der Einbindung ist die Kaskade – nicht umsortieren |
 | `public/js/*.js` | Verhalten, nach Themen (`kern`, `woche`, `kalender`, `talks`, `halbjahr` …) |
 | `public/js/start.js` | alles, was beim Laden passiert (Sitzung prüfen, Tasten, Fenster) |
-| `public/lerntheken/` | die Lerntheken (eigene Seiten, laufen im iframe) |
+| `public/lerntheken/` | die Lerntheken (eigene Seiten, laufen im iframe); gespeichert wird über `public/js/lernstand.js` |
 | `public/tag.html` | öffentliche Tagesansicht für Taskcards |
 | `server.js` | Einstieg: `.env` laden, Datenbank anlegen/migrieren, App starten |
 | `server/app.js` | Express-App: Middleware, Startseite mit Stand, statische Dateien, Sitzungen, dann die Router in fester Reihenfolge, zuletzt der Catch-all |

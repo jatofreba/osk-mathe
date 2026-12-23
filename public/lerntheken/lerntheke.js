@@ -79,67 +79,180 @@ function enhanceInputs() {
   });
 }
 
-// ── Generic station check/reset (used by stations with cell-inputs) ──────────
-function checkStation(stId) {
+// ── Antworten prüfen ─────────────────────────────────────────────────────────
+// EINE Prüfung für alle Stationen (seit 2026-12-23, vorher zwölf Kopien): jedes Feld mit data-ans in der
+// offenen Station, das Ergebnis steht in .check-result. Die Regeln:
+//  - Ganze Zahlen müssen genau stimmen (bis dahin galt 58 als richtig, wenn 60 herauskam). 3 % Abweichung
+//    gibt es für gerundete Ergebnisse: bei Lösungen mit Nachkommastellen immer, bei ganzen Zahlen nur mit
+//    data-tol='0.03' am Feld (π, gerundete Angaben in der Aufgabe).
+//  - "5.000" ist fünftausend. "3.141" kann 3141 oder (vom Taschenrechner) 3,141 sein - es zählt, was passt.
+//  - Eine Lösung mit Buchstaben ("2x+4y") wird als Term verglichen, Reihenfolge und Malpunkte sind egal.
+//  - data-ans='rep-text': data-check nennt richtige Schreibweisen, mit ; getrennt; "3 und -3" = beide
+//    Zahlen müssen dastehen. data-ans='rep-open': irgendeine Antwort.
+const RUNDUNG = 0.03;
+
+function zeichenGleich(s) {
+  return String(s || '').replace(/[−–—]/g, '-').replace(/[·×∙⋅]/g, '*').replace(/[:÷]/g, '/').replace(/\s+/g, '');
+}
+// Alle Zahlen, die eine Eingabe meinen kann ([] = keine). Einheiten dahinter und "x =" davor stören nicht,
+// kleine Rechnungen sind erlaubt ("5/6*100", "80:100·25").
+function zahlLesarten(eingabe) {
+  const mitZahl = zeichenGleich(eingabe).split('=').filter(t => /\d/.test(t));
+  const s = (mitZahl.pop() || '').replace(/^(?:≈|~|ca\.?)+/i, '').replace(/[a-zA-ZäöüÄÖÜß²³€%°]+$/, '');
+  const lesen = tausender => s.replace(/[\d.,]+/g, z =>
+    (tausender && /^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(z) ? z.replace(/\./g, '') : z).replace(/,/g, '.'));
+  return [...new Set([lesen(true), lesen(false)])].map(ausrechnen).filter(w => !isNaN(w));
+}
+function ausrechnen(s) {
+  if (/\d*\.\d*\./.test(s)) return NaN;   // zwei Kommas/Punkte in einer Zahl
+  // Nur Ziffern und Rechenzeichen kommen durch - ausgewertet wird also nie etwas anderes.
+  if (/\d/.test(s) && /^[\d+\-*/().]+$/.test(s)) {
+    try {
+      const w = Function('"use strict";return(' + s + ')')();
+      if (typeof w === 'number' && isFinite(w)) return w;
+    } catch (e) { /* z.B. "3-" - dann zählt der Anfang */ }
+  }
+  return parseFloat(s);
+}
+function zahlStimmt(eingabe, loesung, tol) {
+  const soll = parseFloat(loesung);
+  const erlaubt = tol ? parseFloat(tol) : Number.isInteger(soll) ? 0 : RUNDUNG;
+  const spiel = Math.max(Math.abs(soll) * erlaubt, Math.max(1, Math.abs(soll)) * 1e-12);
+  return zahlLesarten(eingabe).some(w => Math.abs(w - soll) <= spiel);
+}
+// "4·y + 2x" → "2x+4y": ohne Malpunkte, Summanden sortiert, Zahl vor dem Buchstaben, 1x = x.
+function termForm(s) {
+  return zeichenGleich(s).toLowerCase().replace(/\*/g, '').replace(/-/g, '+-').split('+').filter(Boolean)
+    .map(x => x.replace(/^(-?)([a-z])(\d+)$/, '$1$3$2').replace(/^(-?)1(?=[a-z])/, '$1')).sort().join('+');
+}
+function termStimmt(eingabe, loesung) {
+  return zeichenGleich(eingabe).split('=').some(teil => termForm(teil) === termForm(loesung));
+}
+function textStimmt(eingabe, moegliche) {
+  const form = s => zeichenGleich(s).toLowerCase().replace(/\*/g, '').replace(/,/g, '.');
+  const da = form(eingabe);
+  return String(moegliche || '').split(';').map(s => s.trim()).filter(Boolean).some(m => {
+    if (!/\sund\s/.test(m)) return da.includes(form(m));
+    const zahlen = s => [...new Set(s.replace(/[−–—]/g, '-').replace(/(?:±|\+\s*\/?\s*-)\s*(\d+(?:,\d+)?)/g, ' $1 -$1')
+      .replace(/-\s+(?=\d)/g, '-').match(/-?\d+(?:,\d+)?/g) || [])].sort().join(' ');
+    return zahlen(eingabe) === zahlen(m);
+  });
+}
+function feldStand(feld) {
+  const wert = feld.value.trim(), loesung = feld.dataset.ans;
+  if (!wert) return 'leer';
+  if (loesung === 'rep-open') return 'offen';
+  const stimmt = loesung === 'rep-text' ? textStimmt(wert, feld.dataset.check)
+    : /[a-z]/i.test(loesung) ? termStimmt(wert, loesung) : zahlStimmt(wert, loesung, feld.dataset.tol);
+  return stimmt ? 'richtig' : 'falsch';
+}
+const FELD_KLASSEN = { leer: 'input-empty', offen: 'input-open', richtig: 'input-ok', falsch: 'input-err' };
+
+function ergebnisZeigen(art, html) {
+  const el = document.querySelector('#st-body .check-result');
+  if (el) { el.innerHTML = html; el.className = 'check-result' + (art ? ' ' + art : ''); }
+}
+function loesungZeigen(frei) {
+  const wrap = document.querySelector('#st-body .sol-wrap'), schloss = document.querySelector('#st-body .sol-lock');
+  if (!wrap) return;   // ohne Lösung, oder sie kommt erst nach "Als erledigt markieren" dazu (solLocked)
+  wrap.style.display = frei ? '' : 'none';
+  if (schloss) schloss.style.display = frei ? 'none' : 'flex';
+}
+// Station geschafft. In der "Ansicht von …" der Lernbegleitung wird nichts eingetragen.
+function stationErledigt() {
+  if (nurAnsicht || done.has(cur)) return;
+  done.add(cur); save(); updProg(); buildOverview();
+}
+// fehlt: optional, liefert einen Hinweis, wenn außer den Feldern noch etwas auszufüllen ist.
+function pruefeStation(fehlt) {
   saveInputs();
-  const inputs = document.querySelectorAll('#st-body .cell-input');
-  let correct=0, total=0, empty=0;
-  inputs.forEach(inp => {
-    total++;
-    const ans = parseFloat(inp.dataset.ans);
-    const val = parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if (!inp.value.trim()) { inp.classList.add('input-empty'); empty++; }
-    else if (approxEq(val, ans)) { inp.classList.add('input-ok'); correct++; }
-    else { inp.classList.add('input-err'); }
+  let richtig = 0, gesamt = 0, leer = 0;
+  document.querySelectorAll('#st-body [data-ans]').forEach(feld => {
+    const stand = feldStand(feld);
+    feld.classList.remove(...Object.values(FELD_KLASSEN));
+    feld.classList.add(FELD_KLASSEN[stand]);
+    gesamt++;
+    if (stand === 'leer') leer++; else if (stand !== 'falsch') richtig++;
   });
-  const pct = Math.round(correct/total*100);
-  const passed = pct >= 75 && empty === 0;
-  const res = document.getElementById('check-result-'+stId);
-  if (res) {
-    if (empty > 0) { res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.'; res.className='check-result warn'; }
-    else if (pct===100) { res.innerHTML='🎉 <strong>100% richtig!</strong> Perfekt!'; res.className='check-result success'; }
-    else if (passed) { res.innerHTML='✓ <strong>'+pct+'%</strong> richtig – Lösung freigeschaltet!'; res.className='check-result success'; }
-    else { res.innerHTML='✗ <strong>'+pct+'%</strong> ('+correct+'/'+total+') – mind. 75% zum Freischalten.'; res.className='check-result error'; }
-  }
-  const solWrap = document.querySelector('.sol-wrap');
-  const solLock = document.getElementById('sol-lock-'+stId);
-  if (passed) {
-    if (solWrap) solWrap.style.display = '';
-    if (solLock) solLock.style.display = 'none';
-    if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-  } else {
-    if (solWrap) solWrap.style.display = 'none';
-    if (solLock) solLock.style.display = 'flex';
-  }
+  if (!gesamt) return;
+  const pct = Math.round(richtig / gesamt * 100);
+  const hinweis = leer ? '⚠️ Noch <strong>' + leer + '</strong> Feld' + (leer === 1 ? '' : 'er') + ' leer.' : (fehlt ? fehlt() : '');
+  const bestanden = pct >= 75 && !hinweis;
+  if (hinweis) ergebnisZeigen('warn', hinweis);
+  else if (pct === 100) ergebnisZeigen('success', '🎉 <strong>100 % richtig!</strong> Perfekt!');
+  else if (bestanden) ergebnisZeigen('success', '✓ <strong>' + pct + ' %</strong> richtig – Lösung freigeschaltet!');
+  else ergebnisZeigen('error', '✗ <strong>' + pct + ' %</strong> richtig (' + richtig + '/' + gesamt + ') – mind. 75 % zum Freischalten.');
+  loesungZeigen(bestanden);
+  if (bestanden) stationErledigt();
 }
-function resetStation(stId) {
-  document.querySelectorAll('#st-body .cell-input').forEach(inp => {
-    inp.value = ''; inp.classList.remove('input-ok','input-err','input-empty');
+function leereStation() {
+  document.querySelectorAll('#st-body [data-ans]').forEach(feld => {
+    feld.value = '';
+    feld.classList.remove(...Object.values(FELD_KLASSEN));
   });
-  const res = document.getElementById('check-result-'+stId);
-  if (res) { res.textContent = ''; res.className = 'check-result'; }
+  ergebnisZeigen('', '');
 }
-function abgebenStation(stId, taId) {
-  const ta = document.getElementById(taId);
-  const res = document.getElementById('check-result-'+stId);
-  if (!ta || !ta.value.trim()) {
-    if (res) { res.innerHTML='⚠️ Bitte etwas eintragen.'; res.className='check-result warn'; }
+
+// Offene Aufgaben (Textfelder): abgegeben ist, was nicht leer ist.
+function gibStationAb(...ids) {
+  const leer = ids.filter(id => { const el = document.getElementById(id); return !el || !el.value.trim(); }).length;
+  if (leer) {
+    ergebnisZeigen('warn', ids.length > 1 ? '⚠️ Bitte alle Felder ausfüllen (' + leer + (leer === 1 ? ' fehlt' : ' fehlen') + ' noch).'
+      : '⚠️ Bitte erst etwas eintragen.');
     return;
   }
-  if (res) { res.innerHTML='✓ <strong>Abgegeben!</strong>'; res.className='check-result success'; }
-  if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
+  ergebnisZeigen('success', '✓ <strong>Abgegeben!</strong>');
+  loesungZeigen(true);
+  stationErledigt();
+}
+function leereTexte(...ids) {
+  ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ergebnisZeigen('', '');
 }
 
-function save(){
-  const val=JSON.stringify([...done]);
-  localStorage.setItem(KEY,val);
-  // Only sync to server after initial load is done (prevent overwriting with empty state)
-  if(serverSyncDone){
-    window.parent.postMessage({type:'SAVE_PROGRESS',key:KEY,value:val},'*');
-  }
+// Die Namen stehen in den Stations-JSONs an den Knöpfen (onclick='checkPizza()').
+function checkStation() { pruefeStation(); }
+function resetStation() { leereStation(); }
+function abgebenStation(stId, taId) { gibStationAb(taId); }
+const checkEinheiten = checkStation, resetEinheiten = resetStation;
+const checkEinheitenFlaeche = checkStation, resetEinheitenFlaeche = resetStation;
+const checkEinheitenVolumen = checkStation, resetEinheitenVolumen = resetStation;
+const checkRep = checkStation, resetRep = resetStation;
+const checkFA = checkStation, resetFA = resetStation;
+const checkRing = checkStation, resetRing = resetStation;
+const checkKreisaus = checkStation, resetKreisaus = resetStation;
+const checkFrisbee = checkStation, resetFrisbee = resetStation;
+const checkPizza = checkStation, resetPizza = resetStation;
+const checkFlugzeug = checkStation, resetFlugzeug = resetStation;
+const checkSonnensystem = checkStation, resetSonnensystem = resetStation;
+const checkGeraet = checkStation, resetGeraet = resetStation;
+const checkTunnel = checkStation, resetTunnel = resetStation;
+const checkLondon = checkStation, resetLondon = resetStation;
+function checkSeil() {
+  const ta = document.getElementById('seil-textarea');
+  pruefeStation(() => ta && !ta.value.trim() ? '⚠️ Bitte Aufgabe c) ausfüllen.' : '');
 }
+function resetSeil() { leereStation(); leereTexte('seil-textarea'); }
+function checkReifen() { gibStationAb('reifen-textarea'); }
+function resetReifen() { leereTexte('reifen-textarea'); }
+function checkSportplatz() { gibStationAb('sportplatz-textarea'); }
+function resetSportplatz() { leereTexte('sportplatz-textarea'); }
+function checkMinipizza() { gibStationAb('minipizza-a', 'minipizza-b', 'minipizza-c'); }
+function resetMinipizza() { leereTexte('minipizza-a', 'minipizza-b', 'minipizza-c'); }
+function checkHippokrates() { gibStationAb('hippokrates-textarea'); }
+function resetHippokrates() { leereTexte('hippokrates-textarea'); }
 
+// ── Speichern ────────────────────────────────────────────────────────────────
+// Erst in den Speicher dieses Geräts, dann der Hauptseite melden - die schickt es an den Server und reicht
+// nach, was nicht ankommt (public/js/lernstand.js). Bevor der Stand geladen ist (serverSyncDone) und in der
+// Ansicht der Lernbegleitung (nurAnsicht) wird nichts gespeichert: sonst überschriebe ein leerer Stand alles.
+let nurAnsicht = false;
+function speichere(key, wert) {
+  if (nurAnsicht || !serverSyncDone) return;
+  localStorage.setItem(key, wert);
+  window.parent.postMessage({ type: 'SAVE_PROGRESS', key, value: wert }, '*');
+}
+function save(){ speichere(KEY, JSON.stringify([...done])); }
 
 // Kursstufe – gesetzt via _kurs in localStorage (injiziert vom Parent beim Sync)
 let KURS = 'E';
@@ -147,27 +260,24 @@ function activeGroups() { return KURS === 'G' ? GROUP_ORDER.filter(g => g !== 'A
 
 window.addEventListener('message', e => {
   if (!e.data) return;
-  if (e.data.type === 'RELOAD_KORREKTUR') {
-    korrekturState = e.data.data || {};
-    buildOverview();
+  // Die Hauptseite hat den Stand bereitgelegt. ansicht: { korrektur, lzk } = eine Lernbegleitung sieht
+  // sich den Stand einer Schüler:in an ("Ansicht von …") - deren Korrektur und LZK, und nichts speichern.
+  if (e.data.type !== 'RELOAD_PROGRESS') return;
+  const gelesen = (key, leer) => { try { return JSON.parse(localStorage.getItem(key)) || leer; } catch { return leer; } };
+  const ansicht = e.data.ansicht;
+  nurAnsicht = !!ansicht;
+  KURS = localStorage.getItem('_kurs') || 'E';
+  done = new Set(gelesen(KEY, []));
+  abgabeState = gelesen(ABGABE_KEY, {});
+  serverSyncDone = true;
+  // War schon eine Station offen, fehlen ihr noch die gespeicherten Eingaben (Getipptes bleibt).
+  if (cur !== null && document.getElementById('view-st').classList.contains('active')) loadInputs(cur, true);
+  if (ansicht) {
+    korrekturState = ansicht.korrektur || {};
+    lzkState = ansicht.lzk || [];
+    updProg(); buildOverview();
     return;
   }
-
-  if (e.data.type !== 'RELOAD_PROGRESS') return;
-  KURS = localStorage.getItem('_kurs') || 'E';
-  const stored = localStorage.getItem(KEY);
-  if (stored) { try { done = new Set(JSON.parse(stored)); } catch {} }
-  const storedAbgabe = localStorage.getItem(ABGABE_KEY);
-  if (storedAbgabe) { try { abgabeState = JSON.parse(storedAbgabe); } catch {} }
-  serverSyncDone = true;
-  if (done.size > 0) save();
-  // Sync abgabe back to server (ensures server always has the latest)
-  if (abgabeState && Object.keys(abgabeState).some(k => abgabeState[k])) {
-    const enc = JSON.stringify(abgabeState);
-    localStorage.setItem(ABGABE_KEY, enc);
-    window.parent.postMessage({type:'SAVE_PROGRESS', key:ABGABE_KEY, value:enc}, '*');
-  }
-  // Load korrektur + lzk then build overview
   Promise.all([loadKorrektur(), loadLzk()]).then(() => { updProg(); buildOverview(); });
 });
 
@@ -560,6 +670,7 @@ function toggleSol(btn){
 }
 
 function toggleDone(){
+  if(nurAnsicht)return;
   if(done.has(cur))done.delete(cur);else done.add(cur);
   save();updProg();
   const isDone=done.has(cur);
@@ -590,573 +701,15 @@ function showH(idx){
 }
 
 
-function parseVal(str) {
-  if (!str) return NaN;
-  let s = str.trim().replace(/,/g, '.').replace(/\s+/g, '').replace(/[a-zA-Zäöü²³]+$/, '');
-  // Allow simple arithmetic expressions (e.g. "5/6*100", "80:100·25", "1/4") - strict allow-list
-  // of digits/operators only, evaluated safely (never letters, brackets can't escape the expression).
-  // ":" and "·" are accepted alongside "/" and "*" since that's the notation taught in the stations.
-  if (/\d/.test(s) && /^[\d+\-*/:·().]+$/.test(s)) {
-    try {
-      const expr = s.replace(/:/g, '/').replace(/·/g, '*');
-      const result = Function('"use strict";return(' + expr + ')')();
-      if (typeof result === 'number' && isFinite(result)) return result;
-    } catch (e) {}
-  }
-  return parseFloat(s);
-}
-function approxEq(a, b) {
-  if (isNaN(a) || isNaN(b)) return false;
-  if (a === 0 && b === 0) return true;
-  const rel = Math.abs(a - b) / Math.max(Math.abs(b), 1e-15); return rel < 0.03;
-}
-function checkEinheiten() {
-  saveInputs();
-  const inputs = document.querySelectorAll('#st-body .cell-input');
-  let correct=0, total=0, wrong=0, empty=0;
-  inputs.forEach(inp => {
-    total++;
-    const ans = parseFloat(inp.dataset.ans);
-    const val = parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if (inp.value.trim()==='') { inp.classList.add('input-empty'); empty++; }
-    else if (approxEq(val, ans)) { inp.classList.add('input-ok'); correct++; }
-    else { inp.classList.add('input-err'); wrong++; }
-  });
-  const pct = Math.round(correct / total * 100);
-  const passed = pct >= 75 && empty === 0;
-  const res = document.getElementById('check-result-einheiten');
-  if (empty > 0) {
-    res.innerHTML = '⚠️ Noch <strong>' + empty + '</strong> Feld' + (empty===1?'':'er') + ' leer.';
-    res.className = 'check-result warn';
-  } else if (pct === 100) {
-    res.innerHTML = '🎉 <strong>100 % richtig!</strong> Perfekt!';
-    res.className = 'check-result success';
-  } else if (passed) {
-    res.innerHTML = '✓ <strong>' + pct + ' %</strong> richtig – Lösung freigeschaltet!';
-    res.className = 'check-result success';
-  } else {
-    res.innerHTML = '✗ <strong>' + pct + ' %</strong> richtig (' + correct + '/' + total + ') – mind. 75 % zum Freischalten.';
-    res.className = 'check-result error';
-  }
-  const solWrap = document.querySelector('.sol-wrap');
-  const solLock = document.getElementById('sol-lock-einheiten');
-  if (passed) {
-    if (solWrap) solWrap.style.display = '';
-    if (solLock) solLock.style.display = 'none';
-    if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-  } else {
-    if (solWrap) solWrap.style.display = 'none';
-    if (solLock) solLock.style.display = 'flex';
-  }
-}
-function resetEinheiten() {
-  document.querySelectorAll('.cell-input').forEach(inp => {
-    inp.value = '';
-    inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const res = document.getElementById('check-result-einheiten');
-  if (res) { res.textContent=''; res.className='check-result'; }
-}
-
-function checkRep() {
-  saveInputs();
-  const inputs = [...document.querySelectorAll('.rep-inputs .cell-input'),
-                  ...document.querySelectorAll('.rep-inputs .cell-textarea')];
-  let correct=0, total=0, open_count=0, empty=0;
-  inputs.forEach(inp => {
-    const ans = inp.dataset.ans;
-    const val = inp.value.trim();
-    inp.classList.remove('input-ok','input-err','input-empty','input-open');
-    if (ans === 'rep-open') {
-      // Open text question - just check not empty
-      total++;
-      if (!val) { inp.classList.add('input-empty'); empty++; }
-      else { inp.classList.add('input-open'); correct++; open_count++; }
-    } else if (ans === 'rep-text') {
-      // Text answer - check against alternatives in data-check
-      total++;
-      const checks = (inp.dataset.check || '').split(';').map(s => s.trim().toLowerCase());
-      const valNorm = val.toLowerCase().replace(/\s+/g,'').replace(/·/g,'*');
-      const match = checks.some(c => {
-        const cNorm = c.replace(/\s+/g,'').replace(/·/g,'*');
-        return valNorm === cNorm || valNorm.includes(cNorm) || cNorm.includes(valNorm);
-      });
-      if (!val) { inp.classList.add('input-empty'); empty++; }
-      else if (match) { inp.classList.add('input-ok'); correct++; }
-      else { inp.classList.add('input-err'); }
-    } else {
-      // Numeric
-      total++;
-      const numAns = parseFloat(ans);
-      const numVal = parseVal(val);
-      if (!val) { inp.classList.add('input-empty'); empty++; }
-      else if (approxEq(numVal, numAns)) { inp.classList.add('input-ok'); correct++; }
-      else { inp.classList.add('input-err'); }
-    }
-  });
-  const pct = Math.round(correct / total * 100);
-  const passed = pct >= 75 && empty === 0;
-  const res = document.getElementById('check-result-rep');
-  if (empty > 0) {
-    res.innerHTML = '⚠️ Noch <strong>' + empty + '</strong> Feld' + (empty===1?'':'er') + ' leer.';
-    res.className = 'check-result warn';
-  } else if (pct === 100) {
-    res.innerHTML = '🎉 <strong>100 % richtig!</strong> Super!';
-    res.className = 'check-result success';
-  } else if (passed) {
-    res.innerHTML = '✓ <strong>' + pct + ' %</strong> richtig – Lösung freigeschaltet!';
-    res.className = 'check-result success';
-  } else {
-    res.innerHTML = '✗ <strong>' + pct + ' %</strong> richtig (' + correct + '/' + total + ') – mind. 75 % zum Freischalten.';
-    res.className = 'check-result error';
-  }
-  const solWrap = document.querySelector('.sol-wrap');
-  const solLock = document.getElementById('sol-lock-rep');
-  if (passed) {
-    if (solWrap) solWrap.style.display = '';
-    if (solLock) solLock.style.display = 'none';
-    if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-  } else {
-    if (solWrap) solWrap.style.display = 'none';
-    if (solLock) solLock.style.display = 'flex';
-  }
-}
-function resetRep() {
-  document.querySelectorAll('.rep-inputs .cell-input, .rep-inputs .cell-textarea').forEach(inp => {
-    inp.value = '';
-    inp.classList.remove('input-ok','input-err','input-empty','input-open');
-  });
-  const res = document.getElementById('check-result-rep');
-  if (res) { res.textContent=''; res.className='check-result'; }
-}
-function checkFA() {
-  const inputs = document.querySelectorAll('.fa-table .cell-input');
-  let correct=0, total=0, empty=0;
-  inputs.forEach(inp => {
-    total++;
-    const ans = parseFloat(inp.dataset.ans);
-    const val = parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if (inp.value.trim()==='') { inp.classList.add('input-empty'); empty++; }
-    else if (approxEq(val, ans)) { inp.classList.add('input-ok'); correct++; }
-    else { inp.classList.add('input-err'); }
-  });
-  const pct = Math.round(correct / total * 100);
-  const passed = pct >= 75 && empty === 0;
-  const res = document.getElementById('check-result-fa');
-  if (empty > 0) {
-    res.innerHTML = '⚠️ Noch <strong>' + empty + '</strong> Feld' + (empty===1?'':'er') + ' leer.';
-    res.className = 'check-result warn';
-  } else if (pct === 100) {
-    res.innerHTML = '🎉 <strong>100 % richtig!</strong> Perfekt!';
-    res.className = 'check-result success';
-  } else if (passed) {
-    res.innerHTML = '✓ <strong>' + pct + ' %</strong> richtig – Lösung freigeschaltet!';
-    res.className = 'check-result success';
-  } else {
-    res.innerHTML = '✗ <strong>' + pct + ' %</strong> richtig (' + correct + '/' + total + ') – mind. 75 % zum Freischalten.';
-    res.className = 'check-result error';
-  }
-  const solWrap = document.querySelector('.sol-wrap');
-  const solLock = document.getElementById('sol-lock-fa');
-  if (passed) {
-    if (solWrap) solWrap.style.display = '';
-    if (solLock) solLock.style.display = 'none';
-    if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-  } else {
-    if (solWrap) solWrap.style.display = 'none';
-    if (solLock) solLock.style.display = 'flex';
-  }
-}
-function resetFA() {
-  document.querySelectorAll('.fa-table .cell-input').forEach(inp => {
-    inp.value = '';
-    inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const res = document.getElementById('check-result-fa');
-  if (res) { res.textContent=''; res.className='check-result'; }
-}
-
-function checkKA() {
-  const inputs = document.querySelectorAll('.ka-card .cell-input');
-  let correct=0, total=0, empty=0;
-  inputs.forEach(inp => {
-    total++;
-    const ans = parseFloat(inp.dataset.ans);
-    const val = parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if (inp.value.trim()==='') { inp.classList.add('input-empty'); empty++; }
-    else if (approxEq(val, ans)) { inp.classList.add('input-ok'); correct++; }
-    else { inp.classList.add('input-err'); }
-  });
-  const pct = Math.round(correct/total*100);
-  const passed = pct>=75 && empty===0;
-  const res = document.getElementById('check-result-ka');
-  if (empty>0) { res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.'; res.className='check-result warn'; }
-  else if (pct===100) { res.innerHTML='🎉 <strong>100 % richtig!</strong>'; res.className='check-result success'; }
-  else if (passed) { res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!'; res.className='check-result success'; }
-  else { res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – mind. 75 % zum Freischalten.'; res.className='check-result error'; }
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-ka');
-  if (passed) { if(solWrap) solWrap.style.display=''; if(solLock) solLock.style.display='none'; if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();} }
-  else { if(solWrap) solWrap.style.display='none'; if(solLock) solLock.style.display='flex'; }
-}
-function resetKA() {
-  document.querySelectorAll('.ka-card .cell-input').forEach(inp=>{inp.value='';inp.classList.remove('input-ok','input-err','input-empty');});
-  const res=document.getElementById('check-result-ka');
-  if(res){res.textContent='';res.className='check-result';}
-}
-
-function makeCheckFn(selector, resultId, lockId) {
-  return function() {
-    saveInputs();
-    const inputs = document.querySelectorAll(selector + ' .cell-input');
-    let correct=0, total=0, empty=0;
-    inputs.forEach(inp => {
-      total++;
-      const ans = parseFloat(inp.dataset.ans);
-      const val = parseVal(inp.value);
-      inp.classList.remove('input-ok','input-err','input-empty');
-      if (inp.value.trim()==='') { inp.classList.add('input-empty'); empty++; }
-      else if (approxEq(val, ans)) { inp.classList.add('input-ok'); correct++; }
-      else { inp.classList.add('input-err'); }
-    });
-    const pct = Math.round(correct/total*100);
-    const passed = pct>=75 && empty===0;
-    const res = document.getElementById(resultId);
-    if (empty>0) {
-      res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.';
-      res.className='check-result warn';
-    } else if (pct===100) {
-      res.innerHTML='🎉 <strong>100 % richtig!</strong> Perfekt!';
-      res.className='check-result success';
-    } else if (passed) {
-      res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!';
-      res.className='check-result success';
-    } else {
-      res.innerHTML='✗ <strong>'+pct+' %</strong> richtig ('+correct+'/'+total+') – mind. 75 % zum Freischalten.';
-      res.className='check-result error';
-    }
-    const solWrap=document.querySelector('.sol-wrap');
-    const solLock=document.getElementById(lockId);
-    if (passed) {
-      if (solWrap) solWrap.style.display='';
-      if (solLock) solLock.style.display='none';
-      if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-    } else {
-      if (solWrap) solWrap.style.display='none';
-      if (solLock) solLock.style.display='flex';
-    }
-  };
-}
-function resetInputs(selector, resultId) {
-  document.querySelectorAll(selector+' .cell-input').forEach(inp=>{
-    inp.value='';
-    inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const res=document.getElementById(resultId);
-  if(res){res.textContent='';res.className='check-result';}
-}
-const checkRing = makeCheckFn('.ring-grid','check-result-ring','sol-lock-ring');
-const checkKreisaus = makeCheckFn('.ring-grid','check-result-kreisaus','sol-lock-kreisaus');
-function resetRing(){resetInputs('.ring-grid','check-result-ring');}
-function resetKreisaus(){resetInputs('.ring-grid','check-result-kreisaus');}
-
-function checkFrisbee2() {
-  const inputs = document.querySelectorAll('#st-body .cell-input');
-  let correct=0,total=0,empty=0;
-  inputs.forEach(inp=>{
-    total++;
-    const ans=parseFloat(inp.dataset.ans);
-    const val=parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if(!inp.value.trim()){inp.classList.add('input-empty');empty++;}
-    else if(approxEq(val,ans)){inp.classList.add('input-ok');correct++;}
-    else{inp.classList.add('input-err');}
-  });
-  const pct=Math.round(correct/total*100);
-  const passed=pct>=75&&empty===0;
-  const res=document.getElementById('check-result-frisbee');
-  if(empty>0){res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.';res.className='check-result warn';}
-  else if(pct===100){res.innerHTML='🎉 <strong>100 % richtig!</strong>';res.className='check-result success';}
-  else if(passed){res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!';res.className='check-result success';}
-  else{res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – mind. 75 %.';res.className='check-result error';}
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-frisbee');
-  if(passed){if(solWrap)solWrap.style.display='';if(solLock)solLock.style.display='none';if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}}
-  else{if(solWrap)solWrap.style.display='none';if(solLock)solLock.style.display='flex';}
-}
-function checkFrisbee(){saveInputs();checkFrisbee2();}
-function resetFrisbee(){
-  document.querySelectorAll('#st-body .cell-input').forEach(inp=>{
-    inp.value='';inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const res=document.getElementById('check-result-frisbee');
-  if(res){res.textContent='';res.className='check-result';}
-}
-
-function checkPizza() {
-  const inputs = document.querySelectorAll('#st-body .cell-input');
-  let correct=0,total=0,empty=0;
-  inputs.forEach(inp=>{
-    total++;
-    const ans=parseFloat(inp.dataset.ans);
-    const val=parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if(!inp.value.trim()){inp.classList.add('input-empty');empty++;}
-    else if(approxEq(val,ans)){inp.classList.add('input-ok');correct++;}
-    else{inp.classList.add('input-err');}
-  });
-  const pct=Math.round(correct/total*100);
-  const passed=pct>=75&&empty===0;
-  const res=document.getElementById('check-result-pizza');
-  if(empty>0){res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.';res.className='check-result warn';}
-  else if(pct===100){res.innerHTML='🎉 <strong>100 % richtig!</strong> Perfekt!';res.className='check-result success';}
-  else if(passed){res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!';res.className='check-result success';}
-  else{res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – mind. 75 % zum Freischalten.';res.className='check-result error';}
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-pizza');
-  if(passed){if(solWrap)solWrap.style.display='';if(solLock)solLock.style.display='none';if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}}
-  else{if(solWrap)solWrap.style.display='none';if(solLock)solLock.style.display='flex';}
-}
-function resetPizza(){
-  document.querySelectorAll('#st-body .cell-input').forEach(inp=>{
-    inp.value='';inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const res=document.getElementById('check-result-pizza');
-  if(res){res.textContent='';res.className='check-result';}
-}
-function checkReifen() {
-  const ta=document.getElementById('reifen-textarea');
-  const res=document.getElementById('check-result-reifen');
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-reifen');
-  if(!ta||!ta.value.trim()){
-    if(res){res.innerHTML='⚠️ Bitte erst etwas eintragen.';res.className='check-result warn';}
-    return;
-  }
-  res.innerHTML='✓ <strong>Abgegeben!</strong> Lösung freigeschaltet.';res.className='check-result success';
-  if(solWrap)solWrap.style.display='';
-  if(solLock)solLock.style.display='none';
-  if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}
-}
-function resetReifen(){
-  const ta=document.getElementById('reifen-textarea');
-  if(ta)ta.value='';
-  const res=document.getElementById('check-result-reifen');
-  if(res){res.textContent='';res.className='check-result';}
-}
-function checkSportplatz() {
-  const ta=document.getElementById('sportplatz-textarea');
-  const res=document.getElementById('check-result-sportplatz');
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-sportplatz');
-  if(!ta||!ta.value.trim()){
-    if(res){res.innerHTML='⚠️ Bitte erst etwas eintragen.';res.className='check-result warn';}
-    return;
-  }
-  res.innerHTML='✓ <strong>Abgegeben!</strong> Lösung freigeschaltet.';res.className='check-result success';
-  if(solWrap)solWrap.style.display='';
-  if(solLock)solLock.style.display='none';
-  if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}
-}
-function resetSportplatz(){
-  const ta=document.getElementById('sportplatz-textarea');
-  if(ta)ta.value='';
-  const res=document.getElementById('check-result-sportplatz');
-  if(res){res.textContent='';res.className='check-result';}
-}
-function checkMinipizza() {
-  const ids = ['minipizza-a','minipizza-b','minipizza-c'];
-  const empty = ids.filter(id => { const el=document.getElementById(id); return !el||!el.value.trim(); });
-  const res = document.getElementById('check-result-minipizza');
-  const solWrap = document.querySelector('.sol-wrap');
-  const solLock = document.getElementById('sol-lock-minipizza');
-  if (empty.length > 0) {
-    res.innerHTML='⚠️ Bitte alle Felder ausfüllen ('+empty.length+' fehlen noch).'; res.className='check-result warn';
-    return;
-  }
-  res.innerHTML='✓ <strong>Abgegeben!</strong> Lösung freigeschaltet.'; res.className='check-result success';
-  if(solWrap) solWrap.style.display='';
-  if(solLock) solLock.style.display='none';
-  if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}
-}
-function resetMinipizza() {
-  ['minipizza-a','minipizza-b','minipizza-c'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
-  const res=document.getElementById('check-result-minipizza');
-  if(res){res.textContent='';res.className='check-result';}
-}
-function checkSeil() {
-  const inputs = document.querySelectorAll('.seil-inputs .cell-input');
-  let correct=0, total=0, empty=0;
-  inputs.forEach(inp => {
-    total++;
-    const ans = parseFloat(inp.dataset.ans);
-    const val = parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if (!inp.value.trim()) { inp.classList.add('input-empty'); empty++; }
-    else if (approxEq(val, ans)) { inp.classList.add('input-ok'); correct++; }
-    else { inp.classList.add('input-err'); }
-  });
-  const ta = document.getElementById('seil-textarea');
-  const res = document.getElementById('check-result-seil');
-  if (empty > 0) {
-    res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.'; res.className='check-result warn'; return;
-  }
-  if (!ta || !ta.value.trim()) {
-    res.innerHTML='⚠️ Bitte Aufgabe c) ausfüllen.'; res.className='check-result warn'; return;
-  }
-  const pct = Math.round(correct/total*100);
-  const passed = pct >= 75;
-  if (pct===100) { res.innerHTML='🎉 <strong>100 % richtig!</strong> Perfekt!'; res.className='check-result success'; }
-  else if (passed) { res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – weiter so!'; res.className='check-result success'; }
-  else { res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – überprüfe deine Rechnung.'; res.className='check-result error'; }
-  if (passed && !done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-}
-function resetSeil() {
-  document.querySelectorAll('.seil-inputs .cell-input').forEach(inp => {
-    inp.value=''; inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const ta = document.getElementById('seil-textarea');
-  if (ta) ta.value='';
-  const res = document.getElementById('check-result-seil');
-  if (res) { res.textContent=''; res.className='check-result'; }
-}
-function checkHippokrates() {
-  const ta = document.getElementById('hippokrates-textarea');
-  const res = document.getElementById('check-result-hippokrates');
-  if (!ta || !ta.value.trim()) {
-    res.innerHTML = '⚠️ Bitte etwas eintragen.'; res.className = 'check-result warn'; return;
-  }
-  res.innerHTML = '✓ <strong>Abgegeben!</strong>'; res.className = 'check-result success';
-  if (!done.has(cur)) { done.add(cur); save(); updProg(); buildOverview(); }
-}
-function resetHippokrates() {
-  const ta = document.getElementById('hippokrates-textarea');
-  if (ta) ta.value = '';
-  const res = document.getElementById('check-result-hippokrates');
-  if (res) { res.textContent = ''; res.className = 'check-result'; }
-}
-
-
-
-
-
-
-function checkFlugzeug() {
-  const inputs = document.querySelectorAll('#st-body .cell-input');
-  let correct=0,total=0,empty=0;
-  inputs.forEach(inp=>{
-    total++;
-    const ans=parseFloat(inp.dataset.ans);
-    const val=parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if(!inp.value.trim()){inp.classList.add('input-empty');empty++;}
-    else if(approxEq(val,ans)){inp.classList.add('input-ok');correct++;}
-    else{inp.classList.add('input-err');}
-  });
-  const pct=Math.round(correct/total*100);
-  const passed=pct>=75&&empty===0;
-  const res=document.getElementById('check-result-flugzeug');
-  if(empty>0){res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.';res.className='check-result warn';}
-  else if(pct===100){res.innerHTML='🎉 <strong>100 % richtig!</strong>';res.className='check-result success';}
-  else if(passed){res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!';res.className='check-result success';}
-  else{res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – mind. 75 %.';res.className='check-result error';}
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-flugzeug');
-  if(passed){if(solWrap)solWrap.style.display='';if(solLock)solLock.style.display='none';if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}}
-  else{if(solWrap)solWrap.style.display='none';if(solLock)solLock.style.display='flex';}
-}
-function resetFlugzeug(){
-  document.querySelectorAll('#st-body .cell-input').forEach(inp=>{
-    inp.value='';inp.classList.remove('input-ok','input-err','input-empty');
-  });
-  const res=document.getElementById('check-result-flugzeug');
-  if(res){res.textContent='';res.className='check-result';}
-}
-
-function checkSonnensystem() {
-  const inputs = document.querySelectorAll('#st-body .cell-input');
-  let correct=0,total=0,empty=0;
-  inputs.forEach(inp=>{
-    total++;
-    const ans=parseFloat(inp.dataset.ans);
-    const val=parseVal(inp.value);
-    inp.classList.remove('input-ok','input-err','input-empty');
-    if(!inp.value.trim()){inp.classList.add('input-empty');empty++;}
-    else if(approxEq(val,ans)){inp.classList.add('input-ok');correct++;}
-    else{inp.classList.add('input-err');}
-  });
-  const pct=Math.round(correct/total*100);
-  const passed=pct>=75&&empty===0;
-  const res=document.getElementById('check-result-sonnensystem');
-  if(empty>0){res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.';res.className='check-result warn';}
-  else if(pct===100){res.innerHTML='🎉 <strong>100 % richtig!</strong> Super!';res.className='check-result success';}
-  else if(passed){res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!';res.className='check-result success';}
-  else{res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – mind. 75 %.';res.className='check-result error';}
-  const solWrap=document.querySelector('.sol-wrap');
-  const solLock=document.getElementById('sol-lock-sonnensystem');
-  if(passed){if(solWrap)solWrap.style.display='';if(solLock)solLock.style.display='none';if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}}
-  else{if(solWrap)solWrap.style.display='none';if(solLock)solLock.style.display='flex';}
-}
-function resetSonnensystem(){
-  document.querySelectorAll('#st-body .cell-input').forEach(inp=>{inp.value='';inp.classList.remove('input-ok','input-err','input-empty');});
-  const res=document.getElementById('check-result-sonnensystem');
-  if(res){res.textContent='';res.className='check-result';}
-}
-
-function makeCheckGeneric(resultId, lockId) {
-  return function() {
-    saveInputs();
-    const inputs = document.querySelectorAll('#st-body .cell-input');
-    let correct=0,total=0,empty=0;
-    inputs.forEach(inp=>{
-      total++;
-      const ans=parseFloat(inp.dataset.ans);
-      const val=parseVal(inp.value);
-      inp.classList.remove('input-ok','input-err','input-empty');
-      if(!inp.value.trim()){inp.classList.add('input-empty');empty++;}
-      else if(approxEq(val,ans)){inp.classList.add('input-ok');correct++;}
-      else{inp.classList.add('input-err');}
-    });
-    const pct=Math.round(correct/total*100);
-    const passed=pct>=75&&empty===0;
-    const res=document.getElementById(resultId);
-    if(empty>0){res.innerHTML='⚠️ Noch <strong>'+empty+'</strong> Feld'+(empty===1?'':'er')+' leer.';res.className='check-result warn';}
-    else if(pct===100){res.innerHTML='🎉 <strong>100 % richtig!</strong>';res.className='check-result success';}
-    else if(passed){res.innerHTML='✓ <strong>'+pct+' %</strong> richtig – Lösung freigeschaltet!';res.className='check-result success';}
-    else{res.innerHTML='✗ <strong>'+pct+' %</strong> ('+correct+'/'+total+') – mind. 75 %.';res.className='check-result error';}
-    const solWrap=document.querySelector('.sol-wrap');
-    const solLock=document.getElementById(lockId);
-    if(passed){if(solWrap)solWrap.style.display='';if(solLock)solLock.style.display='none';if(!done.has(cur)){done.add(cur);save();updProg();buildOverview();}}
-    else{if(solWrap)solWrap.style.display='none';if(solLock)solLock.style.display='flex';}
-  };
-}
-function makeResetGeneric(resultId){
-  return function(){
-    document.querySelectorAll('#st-body .cell-input').forEach(inp=>{inp.value='';inp.classList.remove('input-ok','input-err','input-empty');});
-    const res=document.getElementById(resultId);
-    if(res){res.textContent='';res.className='check-result';}
-  };
-}
-const checkGeraet=makeCheckGeneric('check-result-geraet','sol-lock-geraet');
-const resetGeraet=makeResetGeneric('check-result-geraet');
-const checkTunnel=makeCheckGeneric('check-result-tunnel','sol-lock-tunnel');
-const resetTunnel=makeResetGeneric('check-result-tunnel');
-
-const checkLondon=makeCheckGeneric('check-result-london','sol-lock-london');
-const resetLondon=makeResetGeneric('check-result-london');
-
 let korrekturState={};
 async function loadKorrektur(){
-  try{const r=await fetch('/api/korrektur?lerntheke='+encodeURIComponent(KEY));if(r.ok)korrekturState=await r.json();}catch(e){}
+  try{const r=await fetch('/api/korrektur?lerntheke='+encodeURIComponent(KEY));if(r.ok){const d=await r.json();if(!nurAnsicht)korrekturState=d;}}catch(e){}
 }
 
 // lzkState: array of {typ, lerntheke, datum, status, pokale}
 let lzkState=[];
 async function loadLzk(){
-  try{const r=await fetch('/api/lzk');if(r.ok)lzkState=await r.json();}catch(e){}
+  try{const r=await fetch('/api/lzk');if(r.ok){const d=await r.json();if(!nurAnsicht)lzkState=d;}}catch(e){}
 }
 function lzkForGruppe(g){
   return lzkState.find(l=>l.lerntheke===KEY && l.typ===g)||null;
@@ -1168,7 +721,7 @@ function lzkVoraussetzungErfuellt(g){
   return false;
 }
 async function setLzkTermin(g,datum){
-  if(!datum)return;
+  if(!datum||nurAnsicht)return;
   // Das ist eine Anfrage: die Lernbegleitung bestaetigt den Termin.
   const r=await fetch('/api/lzk/termin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lerntheke:KEY,typ:g,datum})});
   if(!r.ok){const d=await r.json().catch(()=>({}));alert(d.error||'Die Anfrage hat nicht geklappt.');}
@@ -1180,21 +733,15 @@ if(window.self!==window.top){ loadKorrektur(); loadLzk(); }
 let abgabeState = _inIframe ? {} : JSON.parse(localStorage.getItem(ABGABE_KEY)||'{}');
 function abgabeChecked(g){return !!abgabeState[g];}
 function toggleAbgabe(g,val){
+  if(nurAnsicht||!serverSyncDone){buildOverview();return;}
   abgabeState[g]=val;
-  const encoded=JSON.stringify(abgabeState);
-  localStorage.setItem(ABGABE_KEY,encoded);
-  if(serverSyncDone) window.parent.postMessage({type:'SAVE_PROGRESS',key:ABGABE_KEY,value:encoded},'*');
+  speichere(ABGABE_KEY,JSON.stringify(abgabeState));
   if(val && korrekturState[g] && korrekturState[g].status==='nicht_bestanden'){
     window.parent.postMessage({type:'RESET_KORREKTUR', gruppe:g, lerntheke:KEY}, '*');
     delete korrekturState[g];
   }
   buildOverview();
 }
-
-const checkEinheitenFlaeche = makeCheckGeneric('check-result-einheiten-flaeche','sol-lock-einheiten-f');
-const resetEinheitenFlaeche = makeResetGeneric('check-result-einheiten-flaeche');
-const checkEinheitenVolumen = makeCheckGeneric('check-result-einheiten-volumen','sol-lock-einheiten-v');
-const resetEinheitenVolumen = makeResetGeneric('check-result-einheiten-volumen');
 
 function _inputKey(id){ return KEY+'_i'+id; }
 function saveInputs(){
@@ -1203,13 +750,14 @@ function saveInputs(){
   if(!inputs.length) return;
   const vals = {};
   inputs.forEach((inp,i) => { vals[i] = inp.value; });
-  const key = _inputKey(cur);
-  const encoded = JSON.stringify(vals);
-  localStorage.setItem(key, encoded);
-  window.parent.postMessage({type:'SAVE_PROGRESS', key, value: encoded}, '*');
+  const key = _inputKey(cur), wert = JSON.stringify(vals), alt = localStorage.getItem(key);
+  // Nur melden, was sich geändert hat - gespeichert wird auch beim bloßen Blättern.
+  if (alt === wert || (alt === null && Object.values(vals).every(v => !v))) return;
+  speichere(key, wert);
 }
 
-function loadInputs(id){
+// nurLeere: Felder, in denen schon etwas steht, bleiben (Stand kam erst nach dem Öffnen der Station).
+function loadInputs(id, nurLeere){
   const key = _inputKey(id);
   // also try legacy key for backward compat
   const raw = localStorage.getItem(key) || localStorage.getItem('lerntheke_inputs_' + id);
@@ -1218,7 +766,7 @@ function loadInputs(id){
     const vals = JSON.parse(raw);
     const inputs = document.querySelectorAll('#st-body .cell-input, #st-body textarea');
     inputs.forEach((inp,i) => {
-      if(vals[i] !== undefined && vals[i] !== '') inp.value = vals[i];
+      if(vals[i] !== undefined && vals[i] !== '' && !(nurLeere && inp.value)) inp.value = vals[i];
     });
   } catch(e) {}
 }

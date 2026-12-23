@@ -98,14 +98,17 @@ function buildTalkingPickerSummaryHtml(data, subject) {
   const currentHj = currentHalbjahrGuess();
   const allGroups = talkingGroupByHalbjahr(data.presenting, data.invitations);
   const groups = [allGroups.find(g => g.halbjahr === currentHj) || { halbjahr: currentHj, presenting: [], listening: [] }];
-  const pendingCount = (data.invitations || []).filter(i => i.status === 'eingeladen').length
-    + (data.mitVortragOffen || []).length;
+  // Vorbei = vor heute: dann ist nichts mehr zu beantworten, und was noch nicht bewertet ist, wartet auf
+  // die Lernbegleitung (bis 2026-12-23 stand dort „Verpasst?“).
+  const vorbei = t => new Date(t.datum) < new Date(new Date().toDateString());
+  const pendingCount = [...(data.invitations || []).filter(i => i.status === 'eingeladen'),
+    ...(data.mitVortragOffen || [])].filter(t => !vorbei(t)).length;
 
   const presentCell = (s, grey) => {
     if (!s) return `<div class="tsum-cell ${grey ? 'grey' : 'white'}"><span class="tsum-empty">– frei –</span></div>`;
     const quality = s.presentedStatus === 'erledigt'
       ? `${talkingPokalStr(s.pokale || 0, talkMaxFlammen(s, true))}${s.qualityEmoji ? ' ' + s.qualityEmoji : ''}`
-      : s.presentedStatus === 'nicht_erledigt' ? '✗ nicht gehalten' : '⏳ ausstehend';
+      : s.presentedStatus === 'nicht_erledigt' ? '✗ nicht gehalten' : vorbei(s) ? '⏳ wird noch bewertet' : '⏳ ausstehend';
     return `<div class="tsum-cell ${grey ? 'grey' : 'white'}">
       <div class="tsum-field-label">Topic:</div>
       <div class="tsum-field-value">${escHtml(s.thema)}</div>
@@ -115,10 +118,10 @@ function buildTalkingPickerSummaryHtml(data, subject) {
   };
   const listenCell = (i, grey) => {
     if (!i) return `<div class="tsum-cell ${grey ? 'grey' : 'white'}"><span class="tsum-empty">– frei –</span></div>`;
-    const missed = i.attendedStatus === 'ausstehend' && new Date(i.datum) < new Date(new Date().toDateString());
     const quality = i.attendedStatus === 'erledigt'
       ? `${talkingPokalStr(i.pokale || 0, talkMaxFlammen(i, false))}${i.qualityEmoji ? ' ' + i.qualityEmoji : ''}`
-      : i.attendedStatus === 'nicht_erledigt' ? '✗ nicht teilgenommen' : (missed ? 'Verpasst?' : '⏳ ausstehend');
+      : i.attendedStatus === 'nicht_erledigt' ? '✗ nicht teilgenommen' : !vorbei(i) ? '⏳ ausstehend'
+      : i.status === 'eingeladen' ? 'nicht beantwortet' : '⏳ wird noch bewertet';
     return `<div class="tsum-cell ${grey ? 'grey' : 'white'}">
       <div class="tsum-field-label">Von:</div>
       <div class="tsum-field-value">${[i.presenter_username, ...(i.coPresenterNames || [])].map(escHtml).join(' & ')}</div>

@@ -13,6 +13,7 @@
 // auch fuer Elemente, die die Seite selbst per innerHTML gerendert hat (Zustand aus dem Markup:
 // checked, display:none, value; nach neuem Rendern frisch). Sonst null. querySelectorAll
 // beantwortet setzeQsa(fn); fetch/alert lassen sich ueber seite.kontext ersetzen.
+// Mit seite.ereignis('message', { data }) laufen die Handler, die die Seite an window gehaengt hat.
 const vm = require('vm');
 const { liesSeite } = require('./quelle');
 
@@ -105,10 +106,15 @@ function ladeSeite(optionen = {}) {
     },
     set() { return true; },
   });
+  const hoerer = {};
+  const fenster = new Proxy(function () {}, {
+    get(_, k) { return k === 'addEventListener' ? (typ, f) => { (hoerer[typ] = hoerer[typ] || []).push(f); } : U[k]; },
+    set() { return true; }, has() { return true; },
+  });
   const kontext = {
     console, Math, Date: DateK, JSON, Array, Object, String, Number, Boolean, Set, Map, Promise, RegExp,
     parseInt, parseFloat, isNaN, isFinite, Intl, Symbol, Error, encodeURIComponent, decodeURIComponent,
-    document: documentAttrappe, window: U, navigator: U, location: U, history: U, localStorage: U,
+    document: documentAttrappe, window: fenster, navigator: U, location: U, history: U, localStorage: U,
     sessionStorage: U, fetch: () => new Promise(() => {}), setTimeout: () => 0, clearTimeout() {},
     setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 0, alert() {}, confirm: () => true,
     addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -131,6 +137,7 @@ function ladeSeite(optionen = {}) {
     // Code im Seiten-Kontext; werte stehen dort als __werte bereit.
     lauf: (code, werte) => { kontext.__werte = werte || {}; return vm.runInContext(code, kontext); },
     setzeQsa: f => { qsa = f; },
+    ereignis: (typ, e) => Promise.all((hoerer[typ] || []).map(f => f(e))),
     leere: () => { for (const k of Object.keys(elemente)) delete elemente[k]; },
   };
 }

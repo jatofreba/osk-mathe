@@ -41,11 +41,12 @@ async function loadStudents() {
         ${statCards}
       `;
     }
-    renderTable(allStudents);
+    filterTable();
   } catch(e) { console.error('loadStudents error:', e); }
 }
 
-function renderTable(students) {
+// Zeichnet die Tabelle; gesucht = der Suchbegriff, nach dem `students` schon gefiltert ist (filterTable).
+function renderTable(students, gesucht = '') {
   // Passive Schüler:innen (Klassen-Übersicht → "⏸ Passiv") tauchen in der Lerntheken-Übersicht
   // nicht mehr auf - Verwaltung/Reaktivierung bleibt weiterhin über die Klassen-Übersicht möglich.
   students = students.filter(s => s.aktiv !== false);
@@ -55,7 +56,7 @@ function renderTable(students) {
 
   if (!students.length) {
     if (thead) thead.innerHTML = '<th>Name</th><th>–</th>';
-    tbody.innerHTML = `<tr><td colspan="2" style="color:var(--ink2);text-align:center;padding:24px;">Noch keine Schüler:innen angelegt.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="2" style="color:var(--ink2);text-align:center;padding:24px;">${gesucht ? `Niemand gefunden für „${escHtml(gesucht)}“.` : 'Noch keine Schüler:innen angelegt.'}</td></tr>`;
     return;
   }
 
@@ -262,21 +263,20 @@ function ltGruppenPills(lt, groups) {
   }).join('');
 }
 
+// Die Tabelle mit der Suche, die gerade im Feld steht. Alles, was neu zeichnet, geht hier durch - die
+// Übersicht lädt alle 30 s neu, und dabei sprang sie bis 2026-12-23 auf alle zurück.
 function filterTable() {
-  const q = document.getElementById('search-inp').value.toLowerCase();
-  const filtered = allStudents.filter(s => s.username.toLowerCase().includes(q));
-  renderTable(filtered);
+  const feld = document.getElementById('search-inp');
+  const q = String((feld && feld.value) || '').trim().toLowerCase();
+  renderTable(allStudents.filter(s => String(s.username || '').toLowerCase().includes(q)), q);
 }
 
 // ══ CSV Export ════════════════════════════════════════════════════════════════
 
 async function setKorrektur(userId, gruppe, status, lerntheke, event) {
   event.stopPropagation();
-  await fetch('/api/admin/korrektur', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ userId, gruppe, status, lerntheke: lerntheke || '' })
-  });
+  await sendeOderMelde('/api/admin/korrektur', { userId, gruppe, status, lerntheke: lerntheke || '' },
+    'Die Korrektur ließ sich nicht speichern.');
   loadStudents();
 }
 
@@ -285,11 +285,7 @@ async function setKorrektur(userId, gruppe, status, lerntheke, event) {
 // ── Kurs-Buttons ──────────────────────────────────────────────────────────────
 async function setKurs(e, userId, newKurs, btn, subjectId) {
   e.stopPropagation();
-  const r = await fetch('/api/admin/set-kurs', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ userId, kurs: newKurs, subjectId })
-  });
-  if (!r.ok) return;
+  if (!(await sendeOderMelde('/api/admin/set-kurs', { userId, kurs: newKurs, subjectId }, 'Der Kurs ließ sich nicht ändern.'))) return;
   const s = allStudents.find(st => st.id === userId);
   if (s) {
     const subj = subjectId ? subjectById(subjectId) : subjectByKey('mathe');
@@ -303,11 +299,7 @@ async function setKurs(e, userId, newKurs, btn, subjectId) {
 
 async function setAktiv(e, userId, newAktiv) {
   e.stopPropagation();
-  const r = await fetch('/api/admin/set-aktiv', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ userId, aktiv: newAktiv })
-  });
-  if (!r.ok) return;
+  if (!(await sendeOderMelde('/api/admin/set-aktiv', { userId, aktiv: newAktiv }, 'Das ließ sich nicht ändern.'))) return;
   const s = allStudents.find(st => st.id === userId);
   if (s) s.aktiv = newAktiv;
   // Volles Re-Render statt In-Place-Patch, da sich die Zeilenposition ändert
@@ -317,11 +309,7 @@ async function setAktiv(e, userId, newAktiv) {
 
 async function setKursLt(e, userId, ltKey, newKurs, btn, globalKurs) {
   e.stopPropagation();
-  const r = await fetch('/api/admin/set-kurs', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ userId, kurs: newKurs, lerntheke: ltKey })
-  });
-  if (!r.ok) return;
+  if (!(await sendeOderMelde('/api/admin/set-kurs', { userId, kurs: newKurs, lerntheke: ltKey }, 'Der Kurs ließ sich nicht ändern.'))) return;
   const s = allStudents.find(st => st.id === userId);
   if (s) {
     const acc = (s.access||[]).find(a => a.lerntheke === ltKey);
@@ -336,60 +324,55 @@ async function setKursLt(e, userId, ltKey, newKurs, btn, globalKurs) {
 
 // ── Access Toggle ─────────────────────────────────────────────────────────────
 async function toggleAccess(userId, lerntheke, gesperrt, btn) {
-  await fetch('/api/admin/access', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ userId, lerntheke, gesperrt })
-  });
+  if (!(await sendeOderMelde('/api/admin/access', { userId, lerntheke, gesperrt },
+    gesperrt ? 'Das Sperren hat nicht geklappt.' : 'Das Freischalten hat nicht geklappt.'))) return;
+  // Auch in den geladenen Daten - sonst zeigt die Suche bis zum nächsten Laden den alten Stand.
+  const s = allStudents.find(st => st.id === userId);
+  if (s) {
+    const acc = (s.access || []).find(a => a.lerntheke === lerntheke);
+    if (acc) acc.gesperrt = gesperrt; else (s.access = s.access || []).push({ lerntheke, gesperrt, kurs: null });
+  }
   btn.className = `access-btn ${gesperrt?'locked':'open'}`;
   btn.innerHTML = `${gesperrt?'🔒':'🔓'} ${btn.textContent.trim().split(' ').slice(-1)[0]}`;
   btn.onclick = () => toggleAccess(userId, lerntheke, !gesperrt, btn);
 }
 
+// ── Ansicht einer Schüler:in ("Ansicht von …") ────────────────────────────────
+// Zeigt die zuletzt bearbeitete Lerntheke (oder die in der Auswahl gewählte) so, wie die Person sie sieht: ihr Stand, ihre Kursung, ihre
+// Korrektur und LZK. Nur zum Ansehen - das iframe speichert nichts (ansicht in RELOAD_PROGRESS), und
+// lernstandMerken() nimmt von Lernbegleitungen nichts an.
 let viewingStudent = null;
 
-async function viewStudent(userId, username) {
+async function viewStudent(userId, username, ltKey) {
+  const s = allStudents.find(st => st.id === userId);
+  const lai = s && s.last_active_info;   // zuletzt bearbeitet
+  const lt = ltMeta.find(l => l.key === ltKey) || (lai && ltMeta.find(l => lai.key && lai.key.startsWith(l.key.split('_v')[0]))) || ltMeta[0];
+  if (!s || !lt) return;
+  let progress, korrektur;
   try {
-    const r = await fetch('/api/admin/student-progress/' + userId);
-    if (!r.ok) return;
-    const data = await r.json();
-    viewingStudent = { userId, username, progress: data.progress };
-
-    // Bugfix (2026-08-06): vorher wurde nur in das GERADE geladene iframe injiziert, ohne
-    // sicherzustellen, dass dort auch die richtige (zuletzt von dieser Person bearbeitete)
-    // Mathe-Lerntheke läuft, und ohne auf ein zuverlässiges Lade-Event zu warten - dadurch
-    // "funktionierte" die Vorschau nur zufällig, wenn gerade schon die passende Lerntheke lief.
-    const s = allStudents.find(st => st.id === userId);
-    const lai = s && s.last_active_info;
-    const lastLt = lai ? ltMeta.find(l => lai.key && lai.key.startsWith(l.key.split('_v')[0])) : null;
-    const targetLt = lastLt || ltMeta[0];
-    if (!targetLt) return;
-
-    const frame = document.getElementById('lerntheke-frame');
-    showView('lerntheke');
-
-    frame.onload = async () => {
-      await new Promise(res => setTimeout(res, 100));
-      if (!frame.contentWindow) return;
-      Object.keys(frame.contentWindow.localStorage)
-        .filter(k => k.startsWith('lerntheke_'))
-        .forEach(k => frame.contentWindow.localStorage.removeItem(k));
-      Object.entries(data.progress).forEach(([k, v]) => {
-        frame.contentWindow.localStorage.setItem(k, v);
-      });
-      frame.contentWindow.postMessage({ type: 'RELOAD_PROGRESS' }, '*');
-
-      try {
-        const kr = await fetch('/api/admin/korrektur/' + userId + '?lerntheke=' + encodeURIComponent(targetLt.key));
-        if (kr.ok) {
-          const korrData = await kr.json();
-          frame.contentWindow.postMessage({ type: 'RELOAD_KORREKTUR', data: korrData }, '*');
-        }
-      } catch {}
-
-      showStudentBanner(username);
-    };
-    frame.src = targetLt.url + '?v=' + Date.now();
-  } catch(e) { console.error('viewStudent error:', e); }
+    const [pr, kr] = await Promise.all([fetch('/api/admin/student-progress/' + userId),
+      fetch('/api/admin/korrektur/' + userId + '?lerntheke=' + encodeURIComponent(lt.key))]);
+    if (!pr.ok || !kr.ok) throw new Error(pr.status + '/' + kr.status);
+    progress = (await pr.json()).progress; korrektur = await kr.json();
+  } catch (e) {
+    console.error('viewStudent error:', e);
+    meldung('Der Stand von ' + username + ' ließ sich nicht laden.', 'fehler');
+    return;
+  }
+  viewingStudent = { userId, username };
+  const frame = document.getElementById('lerntheke-frame');
+  showView('lerntheke');
+  showStudentBanner(username);
+  document.getElementById('lt-select').value = lt.url;
+  frame.onload = async () => {
+    await new Promise(res => setTimeout(res, 100));
+    if (!frame.contentWindow || !viewingStudent || viewingStudent.userId !== userId) return;
+    lernstandSchluessel().forEach(k => localStorage.removeItem(k));
+    Object.entries(progress).forEach(([k, v]) => localStorage.setItem(k, v));
+    localStorage.setItem('_kurs', (s.access || []).find(a => a.lerntheke === lt.key)?.kurs || s.kurs || 'E');
+    frame.contentWindow.postMessage({ type: 'RELOAD_PROGRESS', ansicht: { korrektur, lzk: s.lzk || [] } }, '*');
+  };
+  frame.src = lt.url + '?v=' + Date.now();
 }
 
 function showStudentBanner(username) {
@@ -401,22 +384,20 @@ function showStudentBanner(username) {
     const tabsEl = document.getElementById('app-tabs');
     tabsEl.parentNode.insertBefore(banner, tabsEl.nextSibling);
   }
-  banner.innerHTML = '👁 Ansicht von: <strong>' + username + '</strong> &nbsp;–&nbsp; Nur Lesemodus <button onclick="exitStudentView()" style="margin-left:auto;background:rgba(255,255,255,.2);border:none;color:white;padding:4px 10px;border-radius:5px;cursor:pointer;font-weight:600;">✕ Beenden</button>';
+  banner.innerHTML = '👁 Ansicht von: <strong>' + escHtml(username) + '</strong> &nbsp;–&nbsp; Nur Lesemodus <button onclick="exitStudentView()" style="margin-left:auto;background:rgba(255,255,255,.2);border:none;color:white;padding:4px 10px;border-radius:5px;cursor:pointer;font-weight:600;">✕ Beenden</button>';
   banner.style.display = 'flex';
 }
 
-async function exitStudentView() {
+function exitStudentView() {
   viewingStudent = null;
   const banner = document.getElementById('student-view-banner');
   if (banner) banner.style.display = 'none';
-  // Restore admin's own (empty) state
+  // Nichts von der Person stehen lassen - weder im Speicher noch im iframe.
+  lernstandSchluessel().forEach(k => localStorage.removeItem(k));
+  localStorage.removeItem('_kurs');
   const frame = document.getElementById('lerntheke-frame');
-  if (frame.contentWindow) {
-    Object.keys(frame.contentWindow.localStorage)
-      .filter(k => k.startsWith('lerntheke_'))
-      .forEach(k => frame.contentWindow.localStorage.removeItem(k));
-    frame.contentWindow.postMessage({ type: 'RELOAD_PROGRESS' }, '*');
-  }
+  frame.onload = null;
+  frame.src = 'about:blank';
   showView('admin');
 }
 

@@ -307,8 +307,6 @@ function openTalkingSlotModal(vorbelegung) {
   _tslotFachId = subj.id;
   _tslotQuelle = v.quelle || 'admin';
   document.getElementById('tslot-titel').textContent = `${subj.name}-Talk-Termin anlegen`;
-  document.getElementById('tslot-halbjahr').value =
-    (v.datum && halbjahrForDateClient(v.datum + 'T00:00:00')) || currentHalbjahrGuess();
   document.getElementById('tslot-datum').value = v.datum || '';
   document.getElementById('tslot-uhrzeit').value = v.uhrzeit || '';
   // Talks haben seit 2026-12-02 eine eigene Standarddauer je Fach (Vorgabe 15 Min).
@@ -333,11 +331,9 @@ function toggleTalkingRecurring() {
 }
 
 async function submitTalkingSlot() {
-  const halbjahr = document.getElementById('tslot-halbjahr').value.trim();
   const uhrzeit = document.getElementById('tslot-uhrzeit').value.trim();
   const dauer = parseInt(document.getElementById('tslot-dauer').value) || 15;
   const ort = document.getElementById('tslot-ort').value.trim();
-  if (!halbjahr) { meldung('Bitte Halbjahr angeben.', 'fehler'); return; }
   const subjectId = _tslotFachId;
   const fmt = talkFormatAusFeldern('tslot');
   if (fmt.fehler) { meldung(fmt.fehler, 'fehler'); return; }
@@ -348,11 +344,11 @@ async function submitTalkingSlot() {
     const von = document.getElementById('tslot-von').value;
     const bis = document.getElementById('tslot-bis').value;
     if (!von || !bis) { meldung('Bitte Zeitraum angeben.', 'fehler'); return; }
-    body = { halbjahr, uhrzeit, dauer, ort, subjectId, recurring: { weekday, von, bis } };
+    body = { uhrzeit, dauer, ort, subjectId, recurring: { weekday, von, bis } };
   } else {
     const datum = document.getElementById('tslot-datum').value;
     if (!datum) { meldung('Bitte Datum angeben.', 'fehler'); return; }
-    body = { halbjahr, uhrzeit, dauer, ort, subjectId, datum };
+    body = { uhrzeit, dauer, ort, subjectId, datum };
   }
   if (fmt.format) body.format = fmt.format;
   const r = await fetch('/api/admin/talking-slots', {
@@ -374,15 +370,25 @@ let _talkingEditSessionId = null;
 // steuert, welche Ansicht nach dem Speichern neu geladen wird (siehe submitTalkingSlotEdit()).
 let _talkingEditSlotSource = 'admin';
 let _talkingEditIstTalk = false;
+// Der Termin aus der Liste, aus der heraus bearbeitet wird. Die andere kann veraltet sein (sie lädt erst
+// beim Öffnen ihrer Ansicht neu) - bis 2026-12-23 kam aus dem Kalender der Stand des Talks-Reiters, und
+// Speichern machte eine Verschiebung wieder rückgängig.
+function terminZumBearbeiten(id, source) {
+  const kalender = calData.slots || [], talks = talkingAdminSlots || [];
+  const finde = liste => liste.find(sl => sl.id === id);
+  return source === 'calendar' ? finde(kalender) || finde(talks) : finde(talks) || finde(kalender);
+}
+// Tag eines Termins als JJJJ-MM-TT: der Kalender liefert ihn so, die Talks-Liste als Zeitpunkt
+// (Mitternacht des Servers) - der gehört zum hiesigen Kalendertag, nicht zum Tag in UTC.
+function terminTag(datum) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(datum)) ? String(datum) : calDateStr(new Date(datum));
+}
 function openTalkingSlotEditModal(id, source) {
-  const s = talkingAdminSlots.find(sl => sl.id === id) || (calData.slots || []).find(sl => sl.id === id);
+  const s = terminZumBearbeiten(id, source);
   if (!s) return;
   _talkingEditSlotId = id;
   _talkingEditSlotSource = source || 'admin';
-  // Halbjahr ergibt sich aus dem Datum: Altbestand ohne gespeichertes Halbjahr (v.a. früher
-  // angelegte Fachbüro-Termine) wird daraus vorbelegt, statt ein leeres Pflichtfeld zu zeigen.
-  document.getElementById('tsedit-halbjahr').value = s.halbjahr || halbjahrForDateClient(s.datum) || '';
-  document.getElementById('tsedit-datum').value = new Date(s.datum).toISOString().slice(0, 10);
+  document.getElementById('tsedit-datum').value = terminTag(s.datum);
   planFristSetzen(['tsedit-datum'], 'tsedit-frist', document.getElementById('tsedit-datum').value);
   document.getElementById('tsedit-uhrzeit').value = toTimeInputValue(s.uhrzeit);
   document.getElementById('tsedit-dauer').value = s.dauer || 45;
@@ -439,17 +445,16 @@ function tseditFachbueroGewaehlt() {
 async function submitTalkingSlotEdit() {
   const errEl = document.getElementById('tsedit-error');
   errEl.style.display = 'none';
-  const halbjahr = document.getElementById('tsedit-halbjahr').value.trim();
   const datum = document.getElementById('tsedit-datum').value;
   const uhrzeit = document.getElementById('tsedit-uhrzeit').value.trim();
   const dauer = parseInt(document.getElementById('tsedit-dauer').value) || 45;
   const ort = document.getElementById('tsedit-ort').value.trim();
   const thema = document.getElementById('tsedit-thema').value.trim();
-  if (!halbjahr) { meldung('Bitte Halbjahr angeben.', 'fehler'); return; }
   if (!datum) { meldung('Bitte Datum angeben.', 'fehler'); return; }
   // Bei einem gebuchten Termin bleibt das ausgeschriebene Thema unberuehrt (deshalb ohne
   // thema-Feld) - dort zaehlt das der Buchung, das gleich darunter gesetzt wird.
-  const slotBody = { datum, uhrzeit, dauer, ort, halbjahr };
+  // Das Halbjahr rechnet der Server aus dem Datum.
+  const slotBody = { datum, uhrzeit, dauer, ort };
   // Gruppenarbeit nur mitschicken, wo es sie gibt (sonst bleibt sie, wie sie ist).
   const gruppe = document.getElementById('tsedit-gruppe-zeile').style.display !== 'none'
     ? document.getElementById('tsedit-gruppe').checked : undefined;
@@ -463,11 +468,19 @@ async function submitTalkingSlotEdit() {
     if (fmt.fehler) { errEl.textContent = fmt.fehler; errEl.style.display = 'block'; return; }
     slotBody.format = fmt.format;
   }
-  const r = await fetch(`/api/admin/talking-slots/${_talkingEditSlotId}/reschedule`, {
+  const senden = body => fetch(`/api/admin/talking-slots/${_talkingEditSlotId}/reschedule`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify(slotBody)
+    body: JSON.stringify(body)
   });
-  const d = await r.json().catch(() => ({}));
+  let r = await senden(slotBody);
+  let d = await r.json().catch(() => ({}));
+  // Jemand aus dem Termin hat zur neuen Zeit schon etwas anderes: nachfragen statt ablehnen - oft ist es
+  // mit den Leuten abgesprochen.
+  if (r.status === 409 && Array.isArray(d.konflikte) && d.konflikte.length) {
+    if (!(await rueckfrage(`Trotzdem verschieben?\n\n${d.error || ''}`, { ja: 'Trotzdem verschieben' }))) return;
+    r = await senden({ ...slotBody, trotzdem: true });
+    d = await r.json().catch(() => ({}));
+  }
   if (!r.ok) { errEl.textContent = d.error || 'Fehler beim Verschieben.'; errEl.style.display = 'block'; return; }
   // Leeres Feld laesst das Thema der Buchung stehen, statt es zu loeschen - eine Buchung
   // ohne Thema gibt es nicht.

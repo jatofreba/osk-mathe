@@ -102,7 +102,8 @@ async function loadAdminPeers() {
     if (!r.ok) return;
     const peers = await r.json();
     if (!peers.length) { panel.style.display = 'none'; return; }
-    // Fach zuweisen, zum Super-Admin machen und löschen darf nur ein Super-Admin.
+    // Fach zuweisen, zum Super-Admin machen und löschen darf nur ein Super-Admin - und das Passwort eines
+    // Super-Admins zurücksetzen auch (der Server prüft es ebenso).
     const canManage = !!(me && me.superAdmin);
     list.innerHTML = peers.map(p => `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -116,7 +117,7 @@ async function loadAdminPeers() {
             </select>
             <button class="btn-icon" title="${p.superAdmin ? 'Super-Admin-Status entziehen' : 'Zum Super-Admin machen'}"
               onclick="setPeerSuperAdmin(${p.id},'${escHtml(p.username)}',${p.superAdmin ? 'false' : 'true'})">${p.superAdmin ? '★' : '☆'}</button>` : ''}
-          <button class="btn-icon" onclick="openResetAdmin(${p.id},'${p.username}')" title="Passwort zurücksetzen">🔑</button>
+          ${canManage || !p.superAdmin ? `<button class="btn-icon" onclick="openResetAdmin(${p.id},'${p.username}')" title="Passwort zurücksetzen">🔑</button>` : ''}
           ${canManage ? `<button class="btn-icon red" onclick="deleteAdminPeer(${p.id},'${p.username}')" title="Admin-Account löschen">🗑</button>` : ''}
         </div>
       </div>
@@ -151,8 +152,16 @@ async function setPeerSuperAdmin(id, name, makeSuper) {
 
 async function deleteAdminPeer(id, name) {
   if (!(await rueckfrage(`${name} wirklich als Admin-Account löschen? Das kann nicht rückgängig gemacht werden.`, { ja: 'Löschen', gefahr: true }))) return;
-  const r = await fetch(`/api/admin/peer/${id}`, { method:'DELETE' });
-  const d = await r.json().catch(() => ({}));
+  let r = await fetch(`/api/admin/peer/${id}`, { method:'DELETE' });
+  let d = await r.json().catch(() => ({}));
+  if (r.status === 409 && d.termine) {
+    const n = d.termine;
+    if (!(await rueckfrage(`${name} hat noch ${n} ${n === 1 ? 'anstehenden Termin' : 'anstehende Termine'}. Trotzdem löschen?\n\n`
+      + `${n === 1 ? 'Er bleibt' : 'Sie bleiben'} samt Buchungen stehen, aber ohne Lernbegleitung – ändern oder absagen `
+      + `kann ${n === 1 ? 'ihn' : 'sie'} dann nur noch ein Super-Admin.`, { ja: 'Trotzdem löschen', gefahr: true }))) return;
+    r = await fetch(`/api/admin/peer/${id}?trotzdem=1`, { method:'DELETE' });
+    d = await r.json().catch(() => ({}));
+  }
   if (!r.ok) { meldung(d.error || 'Fehler beim Löschen.', 'fehler'); return; }
   loadAdminPeers();
 }
@@ -224,9 +233,8 @@ function renderKlasseTable() {
 
 async function deleteStudent(id, name) {
   if (!(await rueckfrage(`${name} wirklich löschen? Alle Fortschrittsdaten gehen verloren.`, { ja: 'Löschen', gefahr: true }))) return;
-  const r = await fetch(`/api/admin/student/${id}`, { method:'DELETE' });
-  if (!r.ok) return;
+  if (!(await sendeOderMelde(`/api/admin/student/${id}`, undefined, `${name} ließ sich nicht löschen.`, 'DELETE'))) return;
   allStudents = allStudents.filter(s => s.id !== id);
-  if (document.getElementById('stbl')) renderTable(allStudents);
+  if (document.getElementById('stbl')) filterTable();
   if (document.getElementById('klasse-tbl')) renderKlasseTable();
 }

@@ -254,6 +254,33 @@ function closeModal(id) {
   _modalReturnFocus = null;
 }
 
+// Speichern-Knöpfe in Fenstern: onclick="einmal(this, submitX)". Bis die Antwort da ist, ist der Knopf
+// gesperrt - doppeltes Tippen am iPad legte sonst denselben Termin zweimal an (2026-12-23).
+async function einmal(knopf, aufgabe) {
+  if (knopf.disabled) return;
+  knopf.disabled = true;
+  try {
+    await aufgabe();
+  } catch (e) {
+    console.error(e);
+    meldung('Das hat nicht geklappt – bitte prüfe die Verbindung und versuch es noch einmal.', 'fehler');
+  } finally { knopf.disabled = false; }
+}
+
+// Schickt eine Änderung an den Server. true = gespeichert; sonst steht der Grund als Meldung da und
+// die Anzeige bleibt, wie sie war (bis 2026-12-23 sah ein Fehlschlag an mehreren Stellen wie Erfolg aus).
+async function sendeOderMelde(url, body, fehler = 'Das hat nicht geklappt.', methode = 'POST') {
+  let r;
+  try {
+    r = await fetch(url, body === undefined ? { method: methode }
+      : { method: methode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { meldung(fehler + ' Bitte prüfe die Verbindung.', 'fehler'); return false; }
+  if (r.ok) return true;
+  const d = await r.json().catch(() => ({}));
+  meldung(d.error || fehler, 'fehler');
+  return false;
+}
+
 function showMsg(id, text, type) {
   const el = document.getElementById(id);
   el.innerHTML = `<div class="msg ${type}">${text}</div>`;

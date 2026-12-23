@@ -9,7 +9,8 @@ let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e !== undefined ? '\n      ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
 const schneide = k => { const a = html.indexOf(k); if (a < 0) throw new Error('nicht gefunden: ' + k); return html.slice(a, html.indexOf('\n}\n', a) + 2); };
 
-const HEUTE = new Date().toISOString().slice(0, 10);
+// Ortszeit wie im Dialog (calDateStr) - in Weltzeit war der Test zwischen 0 und 2 Uhr rot.
+const HEUTE = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date());
 const tag = n => { const d = new Date(HEUTE + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 const FAECHER = [

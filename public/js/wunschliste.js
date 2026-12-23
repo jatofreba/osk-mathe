@@ -81,7 +81,7 @@ function renderWuenscheHome() {
       <input class="form-input" id="wu-titel" style="flex:1 1 240px;" maxlength="120"
              placeholder="z.B. Bruchrechnen noch mal von vorn" oninput="wunschAehnliche()"
              onkeydown="if(event.key==='Enter'){event.preventDefault();wunschNeu();}" aria-label="Wunsch">
-      <button type="button" class="mw-book-btn" onclick="wunschNeu()">Wunsch eintragen</button>
+      <button type="button" class="mw-book-btn" onclick="einmal(this, wunschNeu)">Wunsch eintragen</button>
     </div>
     <div id="wu-aehnlich" class="wu-aehnlich" style="display:none;"></div>
     <div id="wu-fehler" style="color:var(--md-error);font-size:12.5px;margin-bottom:8px;display:none;"></div>
@@ -137,12 +137,14 @@ async function wunschInteresse(id) {
 }
 
 async function wunschLoeschen(id) {
-  // Fuer die Lernbegleitung ein Klick: sie raeumt die Liste laufend auf, und eine
-  // Rueckfrage pro Zeile haelt nur auf. Schueler:innen werden gefragt - dort ist es
-  // der eigene Wunsch, und ein Fehlgriff kostet die Eingabe.
-  const istAdmin = me && me.role === 'admin';
-  if (!istAdmin && !(await rueckfrage('Diesen Wunsch zurückziehen?', { ja: 'Zurückziehen', gefahr: true }))) return;
-  await fetch(`/api/wuensche/${id}`, { method: 'DELETE' });
+  // Beide werden gefragt (Lernbegleitungen seit 2026-12-23): das × steht direkt neben "Ablehnen",
+  // und ein gelöschter Wunsch ist samt allen "ich auch" weg.
+  const w = _wuensche.find(x => x.id === id);
+  const frage = me && me.role === 'admin'
+    ? `Wunsch${w ? ` „${w.titel}“` : ''} löschen?\n\nEr verschwindet für alle${w && w.anzahl > 1 ? `, auch für die ${w.anzahl} Interessierten` : ''}. Mit „Ablehnen“ sehen sie stattdessen, warum.`
+    : 'Diesen Wunsch zurückziehen?';
+  if (!(await rueckfrage(frage, { ja: me && me.role === 'admin' ? 'Löschen' : 'Zurückziehen', gefahr: true }))) return;
+  await sendeOderMelde(`/api/wuensche/${id}`, undefined, 'Der Wunsch ließ sich nicht löschen.', 'DELETE');
   await loadWuensche();
 }
 
@@ -218,10 +220,7 @@ function renderWuenscheAdmin() {
 async function wunschAblehnen(id) {
   const grund = prompt('Kurz sagen, warum – die Schüler:innen sehen das:', '');
   if (grund === null) return;
-  await fetch(`/api/admin/wuensche/${id}/status`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: 'abgelehnt', notiz: grund })
-  });
+  await sendeOderMelde(`/api/admin/wuensche/${id}/status`, { status: 'abgelehnt', notiz: grund }, 'Das Ablehnen hat nicht geklappt.');
   await loadWuensche();
 }
 

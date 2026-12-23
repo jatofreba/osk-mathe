@@ -118,51 +118,10 @@ async function showApp() {
   }
 }
 
-async function syncProgressToFrame() {
-  // Wait a tick to ensure iframe JS has initialized
-  await new Promise(r => setTimeout(r, 100));
-  try {
-    const r = await fetch('/api/progress');
-    if (!r.ok) return;
-    const data = await r.json();
-    const frame = document.getElementById('lerntheke-frame');
-    if (!frame.contentWindow) return;
-    // Inject server data into iframe localStorage
-    Object.entries(data).forEach(([k, v]) => {
-      // For abgabe keys: merge server + local (union of all true values)
-      if (k.includes('_abgabe_')) {
-        const existing = frame.contentWindow.localStorage.getItem(k);
-        if (existing && existing !== '{}') {
-          try {
-            const merged = Object.assign({}, JSON.parse(v || '{}'), JSON.parse(existing));
-            frame.contentWindow.localStorage.setItem(k, JSON.stringify(merged));
-            return;
-          } catch {}
-        }
-      }
-      // For progress arrays: take union of DB + local (preserves locally-saved progress on session expiry)
-      const existing = frame.contentWindow.localStorage.getItem(k);
-      try {
-        const dbArr = JSON.parse(v || '[]');
-        const localArr = JSON.parse(existing || '[]');
-        if (Array.isArray(dbArr) && Array.isArray(localArr)) {
-          frame.contentWindow.localStorage.setItem(k, JSON.stringify([...new Set([...dbArr, ...localArr])]));
-          return;
-        }
-      } catch {}
-      const isEmpty = !v || v === '[]' || v === '{}';
-      const existingEmpty = !existing || existing === '[]' || existing === '{}';
-      if (!isEmpty || existingEmpty) {
-        frame.contentWindow.localStorage.setItem(k, v);
-      }
-    });
-    // Inject kurs for this lerntheke
-    const _frameLt = ltMeta.find(l => frame.src.includes(l.url.split('?')[0]));
-    frame.contentWindow.localStorage.setItem('_kurs', _frameLt ? effectiveKurs(_frameLt.key) : (me?.kurs || 'E'));
-    // Signal iframe: server data is ready, unlock saves
-    frame.contentWindow.postMessage({ type: 'RELOAD_PROGRESS' }, '*');
-    console.log('[Sync] Sent RELOAD_PROGRESS with keys:', Object.keys(data));
-  } catch(e) { console.warn('[Sync] Progress sync failed:', e); }
+// Direkt geladenes iframe (loadLerntheken, ohne startLerntheke): Stand holen und Bescheid sagen.
+function syncProgressToFrame() {
+  const frame = document.getElementById('lerntheke-frame');
+  return lernstandInsFrame(frame, ltMeta.find(l => frame.src.includes(l.url.split('?')[0])), lernstandHolen(), syncProgressToFrame);
 }
 
 // iPad: Nach dem Tippen (Tastatur geht zu) laesst iOS die Seite manchmal hochgeschoben stehen -

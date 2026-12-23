@@ -1,4 +1,4 @@
-// Lerntheken: Metadaten, Stand je Gruppe, Kursung, Auswahl und Start im iframe.
+// Lerntheken: Metadaten, Stand je Gruppe, Kursung, Auswahl und Start im iframe (Speichern: lernstand.js).
 
 // Lerntheke metadata – loaded dynamically from /api/lerntheken-meta
 let ltMeta = [];
@@ -12,7 +12,7 @@ function toggleAdminView() {
   adminViewMode = adminViewMode === 'groups' ? 'matrix' : 'groups';
   const btn = document.getElementById('btn-view-toggle');
   if (btn) btn.textContent = adminViewMode === 'groups' ? '📊 Baustein-Übersicht' : '📋 Gruppen-Detail';
-  renderTable(allStudents);
+  filterTable();
 }
 
 function buildAp(s, lt) {
@@ -140,6 +140,11 @@ async function loadLerntheken() {
 }
 
 function switchLerntheke(url) {
+  // In der "Ansicht von …": dieselbe Person, andere Lerntheke.
+  if (viewingStudent) {
+    const lt = ltMeta.find(l => l.url === url);
+    return viewStudent(viewingStudent.userId, viewingStudent.username, lt && lt.key);
+  }
   const frame = document.getElementById('lerntheke-frame');
   frame.src = url + '?v=' + Date.now();
   localStorage.setItem('lastLerntheke', url);
@@ -157,41 +162,8 @@ async function startLerntheke(url) {
   const _ltForUrl = ltMeta.find(l => l.url === url);
   if (_ltForUrl) localStorage.setItem('_lastLt', _ltForUrl.key);
   const frame = document.getElementById('lerntheke-frame');
-  // Fetch progress in parallel with iframe load
-  const progressPromise = fetch('/api/progress').then(r => r.ok ? r.json() : {}).catch(() => ({}));
-  frame.onload = async () => {
-    await new Promise(r => setTimeout(r, 100));
-    try {
-      const data = await progressPromise;
-      if (!frame.contentWindow) return;
-      Object.entries(data).forEach(([k, v]) => {
-        if (k.includes('_abgabe_')) {
-          const existing = frame.contentWindow.localStorage.getItem(k);
-          if (existing && existing !== '{}') {
-            try {
-              const merged = Object.assign({}, JSON.parse(v || '{}'), JSON.parse(existing));
-              frame.contentWindow.localStorage.setItem(k, JSON.stringify(merged));
-              return;
-            } catch {}
-          }
-        }
-        const existing = frame.contentWindow.localStorage.getItem(k);
-        try {
-          const dbArr = JSON.parse(v || '[]');
-          const localArr = JSON.parse(existing || '[]');
-          if (Array.isArray(dbArr) && Array.isArray(localArr)) {
-            frame.contentWindow.localStorage.setItem(k, JSON.stringify([...new Set([...dbArr, ...localArr])]));
-            return;
-          }
-        } catch {}
-        const isEmpty = !v || v === '[]' || v === '{}';
-        const existingEmpty = !existing || existing === '[]' || existing === '{}';
-        if (!isEmpty || existingEmpty) frame.contentWindow.localStorage.setItem(k, v);
-      });
-      frame.contentWindow.localStorage.setItem('_kurs', _ltForUrl ? effectiveKurs(_ltForUrl.key) : (me?.kurs || 'E'));
-      frame.contentWindow.postMessage({ type: 'RELOAD_PROGRESS' }, '*');
-    } catch(e) { console.warn('[Sync] Progress sync failed:', e); }
-  };
+  const geladen = lernstandHolen();   // neben dem Laden des iframes
+  frame.onload = () => lernstandInsFrame(frame, _ltForUrl, geladen, () => startLerntheke(url));
   frame.src = url + '?v=' + Date.now();
   localStorage.setItem('lastLerntheke', url);
 

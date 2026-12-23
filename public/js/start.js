@@ -9,7 +9,7 @@
   try {
     const r = await fetch('/api/me');
     const d = await r.json();
-    if (d.loggedIn) { loggedIn = true; me = d; showApp(); }
+    if (d.loggedIn) { loggedIn = true; me = d; lernstandZuordnen(false); showApp(); }
   } catch {}
   if (!loggedIn) loadLoginWeek();
 })();
@@ -26,23 +26,15 @@ document.addEventListener('fullscreenchange', () => {
   plVollbildKnopf();
 });
 
-// ── Lerntheke im iframe (rahmen.js) ──────────────────────────────────────────────────────
-// Listen for progress saves from the iframe
+// ── Lerntheke im iframe (rahmen.js, lernstand.js) ─────────────────────────────────────────
 window.addEventListener('message', async (e) => {
   if (!e.data) return;
   if (e.data.type === 'SAVE_PROGRESS') {
-    const { key, value } = e.data;
-    const r = await fetch('/api/progress', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ key, value })
-    });
-    if (!r.ok) console.error('[Save] Failed:', r.status);
+    lernstandMerken(e.data.key, e.data.value);
   } else if (e.data.type === 'RESET_KORREKTUR') {
     const { gruppe, lerntheke } = e.data;
-    await fetch('/api/korrektur/reset', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ gruppe, lerntheke: lerntheke || '' })
-    });
+    if (me && me.role === 'student')
+      await sendeOderMelde('/api/korrektur/reset', { gruppe, lerntheke: lerntheke || '' }, 'Die neue Abgabe ließ sich nicht melden.');
   } else if (e.data.type === 'SCROLL_TOP') {
     window.scrollTo(0, 0);
   } else if (e.data.type === 'STATION_VIEW') {
@@ -52,6 +44,13 @@ window.addEventListener('message', async (e) => {
 });
 
 if (window.visualViewport) window.visualViewport.addEventListener('resize', ltSeiteNachOben);
+
+// Verbindung wieder da: gleich nachreichen, was noch nicht gespeichert ist (lernstand.js).
+window.addEventListener('online', () => { if (me && me.role === 'student' && lernstandOffen().length) lernstandSenden(); });
+// In einem anderen Tab hat sich jemand anderes angemeldet: hier nicht unter dem alten Namen weitermachen.
+window.addEventListener('storage', e => {
+  if (e.key === LS_PERSON && me && e.newValue && e.newValue !== String(me.userId)) location.reload();
+});
 
 // ── Höhe der Kopfleiste (rahmen.js) ──────────────────────────────────────────────────────
 // Die Tabs kleben per CSS unter der Topbar (top:var(--shell-h)). Deren Höhe ändert

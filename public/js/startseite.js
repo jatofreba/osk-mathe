@@ -60,8 +60,7 @@ async function loadPickerData() {
   ltMeta.forEach(lt => {
     if (accessData[lt.key] !== false) return;
     const kurs = effectiveKurs(lt.key);
-    const pv = localStorage.getItem(lt.key) || allProg[lt.key];
-    const { groups } = computeLtStats(lt, pv, localStorage.getItem(lt.abgabeKey) || allProg[lt.abgabeKey], korData, lzkRows, kurs);
+    const { groups } = computeLtStats(lt, lernstandWert(lt.key, allProg), lernstandWert(lt.abgabeKey, allProg), korData, lzkRows, kurs);
     Object.entries(lt.groups || {}).forEach(([g, grp]) => {
       if (kurs === 'G' && g === 'Aufbau') return;
       if (grp.total <= 0) return;
@@ -181,9 +180,7 @@ async function loadPickerData() {
   // Full cards for unlocked lerntheken only
   const unlockedHtml = unlockedMeta.map(lt => {
     const kurs = effectiveKurs(lt.key);
-    const progVal   = localStorage.getItem(lt.key)       || allProg[lt.key];
-    const abgabeVal = localStorage.getItem(lt.abgabeKey) || allProg[lt.abgabeKey];
-    const { groups } = computeLtStats(lt, progVal, abgabeVal, korData, lzkRows, kurs);
+    const { groups } = computeLtStats(lt, lernstandWert(lt.key, allProg), lernstandWert(lt.abgabeKey, allProg), korData, lzkRows, kurs);
     const hasAny = Object.values(groups).some(st => st.done > 0);
     // Aufbau ausblenden, wenn der Kurs es nicht vorsieht - sonst zählen unerreichbare Stationen mit
     const groupEntries = Object.entries(groups).filter(([g]) => !(kurs === 'G' && g === 'Aufbau'));

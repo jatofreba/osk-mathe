@@ -125,6 +125,8 @@ function slotVorbei(s) {
 }
 
 function calSlotState(it) {
+  // Eine Einladung, die man noch nicht beantwortet hat, ist noch kein eigener Termin (gelb, siehe Legende).
+  if (it.mineAsListener && it.myInvitationStatus === 'eingeladen') return slotVorbei(it) ? 'offengeblieben' : 'eingeladen';
   if (it.mineAsPresenter || it.mineAsListener) return 'mine';
   if (me && me.role === 'admin') return it.booked ? 'closed' : 'free';
   if (slotVorbei(it)) return 'closed';
@@ -214,7 +216,8 @@ function renderCalendar() {
       // welchem Fach der Termin gehoert - dadurch sah das ganze Raster blau aus. Das
       // SVG erbt per currentColor die Fachfarbe.
       const zustand = calSlotState(it);
-      const st = { mine: 'dein Termin', join: 'mitmachen möglich',
+      const st = { mine: 'dein Termin', eingeladen: 'Einladung – bitte antworten',
+                   offengeblieben: 'Einladung nicht beantwortet', join: 'mitmachen möglich',
                    free: 'offen – buchbar',
                    closed: isAdminView ? 'gebucht' : 'ausgebucht' }[zustand];
       // Die FACHFARBE bleibt in jedem Zustand erhalten - sie ist die Orientierung im
@@ -225,6 +228,8 @@ function renderCalendar() {
       // verlieren - sonst ist der ganze Monat grau und die Faecher-Legende gelogen.
       const style = {
         mine:   `background:${subj.color};color:#fff;border-color:${subj.color};`,
+        eingeladen: 'background:#fef9c3;color:#854d0e;border-color:#ca8a04;',
+        offengeblieben: 'background:#eef1f5;color:#64748b;border-color:#cbd5e1;',
         join:   `background:${subj.colorBg};color:${subj.color};border-color:${subj.color}66;`,
         free:   `background:#fff;color:${subj.color};border-color:${subj.color}88;`,
         closed: isAdminView
@@ -315,6 +320,8 @@ function renderCalDetail() {
       if (!isAdmin && eigenerTalkVerwaltbar(it)) {
         // Eigener Talk: weitere einladen oder ausladen (2026-12-09, vorher im Talks-Reiter).
         actions = `<button class="btn-act btn-outline" onclick="openEigenerTalk(${Number(it.session_id)}, ${Number(it.subjectId)})">👥 Einladen / ausladen</button>`;
+      } else if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'eingeladen' && slotVorbei(it)) {
+        actions = `<span class="pill" style="font-size:10px;">Termin ist vorbei</span>`;
       } else if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'eingeladen' && it.presentedStatus === 'ausstehend') {
         actions = `<button class="btn-act btn-green" onclick="calRespondInvite(${it.myInvitationId}, true)">Annehmen</button>
                    <button class="btn-cancel" onclick="calRespondInvite(${it.myInvitationId}, false)">Ablehnen</button>`;
@@ -617,7 +624,7 @@ function adminSlotAnfragenHtml() {
 function eingeladenHtml(nachDatum) {
   const neu = (calData.slots || []).filter(s =>
     s.mineAsListener && s.myInvitationHerkunft === 'zugewiesen' && !s.myInvitationGesehen
-    && s.presentedStatus === 'ausstehend' && !slotVorbei(s)).sort(nachDatum);
+    && s.presentedStatus === 'ausstehend' && !s.ausfall && !slotVorbei(s)).sort(nachDatum);
   if (!neu.length) return '';
   return `<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:12px;padding:14px;margin-bottom:14px;">
     <div style="font-weight:800;color:#1d4ed8;margin-bottom:8px;">📋 Deine Lernbegleitung hat dich eingeladen (${neu.length})</div>
@@ -667,8 +674,9 @@ function renderCalInvites() {
   if (me && me.role === 'admin') { el.innerHTML = adminAnfragenHtml(); return; }
   const lzkAnfragen = eigeneLzkAnfragenHtml();
   const nachDatum = (a,b) => ((a.datum||'') + (a.uhrzeit||'')).localeCompare((b.datum||'') + (b.uhrzeit||''));
-  const pending = (calData.slots || [])
-    .filter(s => s.mineAsListener && s.myInvitationStatus === 'eingeladen' && s.presentedStatus === 'ausstehend')
+  // Nur, was noch zu beantworten ist: nicht vorbei, nicht ausgefallen (wie die Zahl am Reiter).
+  const pending = mwOffeneEinladungen(calData.slots)
+    .filter(s => s.presentedStatus === 'ausstehend')
     .sort(nachDatum);
   const vonLb = lzkAnfragen + eingeladenHtml(nachDatum);
   if (!pending.length) { el.innerHTML = vonLb; return; }
