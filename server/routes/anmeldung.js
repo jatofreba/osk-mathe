@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { fehlerLog, serverfehler } = require('../lib/hilfen');
 const { requireLogin, requireSuperAdmin, OEFFENTLICHE_PASSWOERTER } = require('../auth');
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -18,7 +19,7 @@ router.post('/api/login', async (req, res) => {
       klasse: user.klasse, role: user.role
     });
     res.json({ ok: true, userId: user.id, username: user.username, klasse: user.klasse, role: user.role, mustChangePassword: user.must_change_password, defaultSubjectId: user.default_subject_id, superAdmin: !!user.super_admin });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/logout', (req, res) => {
@@ -29,7 +30,11 @@ router.get('/api/me', async (req, res) => {
   if (!req.session.userId) return res.json({ loggedIn: false });
   // mustChangePassword auch hier (nicht nur beim Anmelden): sonst war der Zwangswechsel nach dem
   // Neuladen der Seite verschwunden.
-  const kr = await pool.query('SELECT kurs, default_subject_id AS "defaultSubjectId", super_admin AS "superAdmin", must_change_password AS "mustChangePassword" FROM users WHERE id=$1', [req.session.userId]).catch(() => ({ rows: [] }));
+  const kr = await pool.query('SELECT kurs, default_subject_id AS "defaultSubjectId", super_admin AS "superAdmin", must_change_password AS "mustChangePassword" FROM users WHERE id=$1', [req.session.userId])
+    .catch(e => { fehlerLog(req, e); return null; });
+  // Konto gelöscht (nicht: Datenbank gerade nicht erreichbar) - dann ist auch die Sitzung vorbei.
+  if (kr && !kr.rows.length) return req.session.destroy(() => res.json({ loggedIn: false }));
+  const konto = kr ? kr.rows[0] : {};
   // Kursung je Fach - seit dem Fächer-System hat jede Person pro Fach einen eigenen
   // E/G-Wert. users.kurs bleibt der gespiegelte MATHE-Wert (davon lebt die
   // Lerntheken-Logik) und wird weiterhin als `kurs` mitgeliefert.
@@ -42,11 +47,11 @@ router.get('/api/me', async (req, res) => {
   res.json({
     loggedIn: true, userId: req.session.userId,
     username: req.session.username, klasse: req.session.klasse, role: req.session.role,
-    kurs: kr.rows[0]?.kurs || 'E',
+    kurs: konto.kurs || 'E',
     subjectKurs,
-    defaultSubjectId: kr.rows[0]?.defaultSubjectId ?? null,
-    superAdmin: !!kr.rows[0]?.superAdmin,
-    mustChangePassword: !!kr.rows[0]?.mustChangePassword
+    defaultSubjectId: konto.defaultSubjectId ?? null,
+    superAdmin: !!konto.superAdmin,
+    mustChangePassword: !!konto.mustChangePassword
   });
 });
 
@@ -61,7 +66,7 @@ router.post('/api/set-default-subject', requireSuperAdmin, async (req, res) => {
     }
     await pool.query('UPDATE users SET default_subject_id=$1 WHERE id=$2', [subjectId ?? null, req.session.userId]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/change-password', requireLogin, async (req, res) => {
@@ -80,7 +85,7 @@ router.post('/api/change-password', requireLogin, async (req, res) => {
     await pool.query('UPDATE users SET password_hash=$1, must_change_password=FALSE WHERE id=$2',
       [await bcrypt.hash(newPassword, 10), req.session.userId]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

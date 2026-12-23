@@ -2,7 +2,8 @@
 // Fach-Einstellungen.
 const router = require('express').Router();
 
-const { pool } = require('../db');
+const { pool, verbindung } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin, requireAdmin, isSuperAdmin } = require('../auth');
 const { planStichtag } = require('../lib/planung');
 const {
@@ -42,7 +43,7 @@ router.get('/api/admin/termine', requireAdmin, async (req, res) => {
       WHERE s.klasse = $1 AND s.datum >= CURRENT_DATE AND ($2::boolean OR s.admin_id = $3)
       ORDER BY s.datum, s.uhrzeit, s.id`, [req.session.klasse, alle, req.session.userId]);
     res.json({ superAdmin: alle, stichtag: planStichtag(), termine: r.rows });
-  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Mehrere Termine auf einmal. aktion:
@@ -57,7 +58,8 @@ router.post('/api/admin/termine/sammel', requireAdmin, async (req, res) => {
   if (!ids.length || !['stornieren', 'loeschen'].includes(aktion)) return res.status(400).json({ error: 'Fehlende Angaben' });
   const gebuchteAuch = req.body.gebuchteAuch === true;
   const alle = await isSuperAdmin(req.session.userId);
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     const r = await client.query(`
@@ -89,7 +91,7 @@ router.post('/api/admin/termine/sammel', requireAdmin, async (req, res) => {
     res.json({ ok: true, erledigt, uebersprungen });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally {
     client.release();
   }
@@ -106,12 +108,13 @@ router.post('/api/admin/termine/sammel', requireAdmin, async (req, res) => {
 router.delete('/api/admin/talking-slots/:id', requireAdmin, async (req, res) => {
   const mitBuchung = req.query.mitBuchung === '1';
   const mitBewertung = req.query.mitBewertung === '1';
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - siehe Presenter-Tausch.
     const fehler = async (code, text) => { await client.query('ROLLBACK'); return res.status(code).json({ error: text }); };
-    const may = await mayManageSlot(req, req.params.id);
+    const may = await mayManageSlot(req, req.params.id, client);
     if (!may.ok) return await fehler(may.status, may.error);
     const t = await client.query(`
       SELECT ${NACHBUCHEN_TERMIN_FELDER}, ${TERMIN_BEWERTET_SQL} AS bewertet, ${TERMIN_LISTE_BEWERTET_SQL} AS "listeBewertet"
@@ -129,7 +132,7 @@ router.delete('/api/admin/talking-slots/:id', requireAdmin, async (req, res) => 
     res.json({ ok: true, nachbuchen: personen.length });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -167,7 +170,7 @@ router.post('/api/admin/talking-sessions', requireAdmin, async (req, res) => {
       );
     }
     res.json({ ok: true, sessionId, assigned: okIds.length, conflicts });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Lernbegleitung teilt einen freien TALK-Termin fest ein (Wunsch einer Kollegin, 2026-11-18): sie
@@ -178,7 +181,8 @@ router.post('/api/admin/talking-sessions', requireAdmin, async (req, res) => {
 router.post('/api/admin/talking-slots/:id/einteilen', requireAdmin, async (req, res) => {
   const uid = parseInt(req.body.userId);
   if (!uid) return res.status(400).json({ error: 'Bitte wählen, wer den Talk hält.' });
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - wie beim Austauschen der buchenden Person.
@@ -196,7 +200,7 @@ router.post('/api/admin/talking-slots/:id/einteilen', requireAdmin, async (req, 
     const wer = await client.query(
       `SELECT id FROM users WHERE id=$1 AND role='student' AND klasse=$2 AND aktiv=true`, [uid, req.session.klasse]);
     if (!wer.rows.length) return await fehler(400, 'Ungültige Person');
-    const konflikt = await hasScheduleConflict(uid, sl.id);
+    const konflikt = await hasScheduleConflict(uid, sl.id, client);
     if (konflikt)
       return await fehler(409, konfliktText(konflikt, 'Zeitkonflikt: Die Person hat zu dieser Uhrzeit schon einen anderen Termin.', 'die Person'));
     const s = await client.query(
@@ -207,7 +211,7 @@ router.post('/api/admin/talking-slots/:id/einteilen', requireAdmin, async (req, 
     await client.query('ROLLBACK').catch(() => {});
     // Gleichzeitig gebucht (slot_id ist eindeutig) - wie beim Buchen durch Schueler:innen.
     if (e.code === '23505') return res.status(409).json({ error: 'Termin bereits gebucht' });
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -227,7 +231,8 @@ router.post('/api/admin/talking-slots/:id/einteilen', requireAdmin, async (req, 
 // Tag uebersprungen und gemeldet. Buchungen bleiben stehen; sie zaehlen nur nirgends mehr.
 router.post('/api/admin/talking-slots/:id/ausfall', requireAdmin, async (req, res) => {
   const an = req.body.ausfall !== false;
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - wie beim Austauschen der buchenden Person.
@@ -258,7 +263,7 @@ router.post('/api/admin/talking-slots/:id/ausfall', requireAdmin, async (req, re
     res.json({ ok: true, anzahl: ids.length, uebersprungen: bewertet.length });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -276,7 +281,7 @@ router.post('/api/admin/talking-slots/:id/geschlossen', requireAdmin, async (req
     if (!may.ok) return res.status(may.status).json({ error: may.error });
     await pool.query('UPDATE talking_slots SET geschlossen=$1 WHERE id=$2', [geschlossen, slot.rows[0].id]);
     res.json({ ok: true, geschlossen });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/talking-sessions/:id/thema', requireAdmin, async (req, res) => {
@@ -296,7 +301,7 @@ router.post('/api/admin/talking-sessions/:id/thema', requireAdmin, async (req, r
       [thema, req.session.userId, sess.rows[0].id]
     );
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/talking-sessions/:id/assign', requireAdmin, async (req, res) => {
@@ -365,7 +370,7 @@ router.post('/api/admin/talking-sessions/:id/assign', requireAdmin, async (req, 
       );
     }
     res.json({ ok: true, assigned: okIds.length, conflicts });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Lernbegleitung tauscht die buchende Person eines Talks aus. Die Bewertung des Vortrags haengt
@@ -375,7 +380,8 @@ router.post('/api/admin/talking-sessions/:id/presenter', requireAdmin, async (re
   const neuId = parseInt(req.body.userId);
   const altBleibt = req.body.altBleibt !== false;
   if (!neuId) return res.status(400).json({ error: 'Fehlende Angaben' });
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     const sess = await client.query(
@@ -394,10 +400,12 @@ router.post('/api/admin/talking-sessions/:id/presenter', requireAdmin, async (re
     const neu = await client.query(`SELECT id FROM users WHERE id=$1 AND role='student' AND klasse=$2`, [neuId, req.session.klasse]);
     if (!neu.rows.length) return await fehler(400, 'Ungültige Person');
     const zeile = await client.query(
-      `SELECT id, attended_status FROM talking_invitations WHERE session_id=$1 AND listener_id=$2`, [s.id, neuId]);
+      `SELECT id, status, attended_status FROM talking_invitations WHERE session_id=$1 AND listener_id=$2`, [s.id, neuId]);
     if (zeile.rows.length && zeile.rows[0].attended_status !== 'ausstehend')
       return await fehler(409, 'Für diese Person ist hier schon eine Bewertung eingetragen - erst zurücksetzen.');
-    const konflikt = !zeile.rows.length && await hasScheduleConflict(neuId, s.slotId);
+    // Wer hier schon zugesagt hat, hat die Zeit frei - nur eingeladen (oder abgesagt) heisst das nicht.
+    const zugesagt = zeile.rows.length && zeile.rows[0].status === 'angenommen';
+    const konflikt = !zugesagt && await hasScheduleConflict(neuId, s.slotId, client);
     if (konflikt)
       return await fehler(409, konfliktText(konflikt, 'Zeitkonflikt: Die Person hat zu dieser Uhrzeit schon einen anderen Termin.', 'die Person'));
     // Die neue Person steht jetzt an der Buchung, nicht mehr auf der Liste.
@@ -414,7 +422,7 @@ router.post('/api/admin/talking-sessions/:id/presenter', requireAdmin, async (re
     res.json({ ok: true });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -426,7 +434,8 @@ router.post('/api/admin/talking-sessions/:id/presenter', requireAdmin, async (re
 // am Vortrag bleibt alles stehen - ausser mit body.mitBewertung === true (2026-12-20, 🤒 =
 // herausnehmen, auch nach einer Bewertung): dann geht die eigene Bewertung bewusst mit weg.
 router.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async (req, res) => {
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - wie beim Austauschen der buchenden Person.
@@ -460,7 +469,7 @@ router.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async 
     res.json({ ok: true, neuId: n.uid });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -487,7 +496,7 @@ router.delete('/api/admin/talking-sessions/:id/presenter', requireAdmin, async (
     await dropEmptySession(Number(req.params.id));
     const bleibt = await pool.query('SELECT 1 FROM talking_sessions WHERE id=$1', [req.params.id]);
     res.json({ ok: true, frei: !bleibt.rows.length });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/talking-sessions/:id/confirm-presented', requireAdmin, async (req, res) => {
@@ -514,7 +523,7 @@ router.post('/api/admin/talking-sessions/:id/confirm-presented', requireAdmin, a
         talkFeldMit(req.body, 'qualityEmoji')]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/talking-invitations/:id/confirm-attended', requireAdmin, async (req, res) => {
@@ -540,14 +549,15 @@ router.post('/api/admin/talking-invitations/:id/confirm-attended', requireAdmin,
         talkFeldMit(req.body, 'qualityEmoji')]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Stornieren: die Buchung (samt Einladungen) ist weg, der Termin wird wieder frei. Seit 2026-11-25
 // mit body.nachbuchen = [user-ids]: diese Beteiligten bekommen "Bitte neu buchen" (nur Talks).
 // Als Transaktion, damit Stornieren und Aufforderung nur zusammen passieren.
 router.delete('/api/admin/talking-sessions/:id', requireAdmin, async (req, res) => {
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - siehe Presenter-Tausch.
@@ -557,7 +567,7 @@ router.delete('/api/admin/talking-sessions/:id', requireAdmin, async (req, res) 
       WHERE ts.id=$1 AND sl.klasse=$2 FOR UPDATE OF ts`, [req.params.id, req.session.klasse]);
     if (!t.rows.length) return await fehler(404, 'Nicht gefunden');
     // Buchung gehört zum Slot - deshalb entscheidet dessen Lernbegleitung über das Stornieren.
-    const may = await mayManageSlot(req, t.rows[0].slotId);
+    const may = await mayManageSlot(req, t.rows[0].slotId, client);
     if (!may.ok) return await fehler(may.status, may.error);
     const personen = await nachbuchenPersonen(client, t.rows[0], req.body && req.body.nachbuchen);
     await client.query('DELETE FROM talking_sessions WHERE id=$1', [t.rows[0].sessionId]);
@@ -566,7 +576,7 @@ router.delete('/api/admin/talking-sessions/:id', requireAdmin, async (req, res) 
     res.json({ ok: true, nachbuchen: personen.length });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -577,13 +587,13 @@ router.post('/api/nachbuchen/:id/gesehen', requireLogin, async (req, res) => {
     await pool.query('UPDATE talk_nachbuchen SET gesehen_am = COALESCE(gesehen_am, NOW()) WHERE id=$1 AND user_id=$2',
       [req.params.id, req.session.userId]);
     res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 // Offene Aufforderungen eines Fachs fuer den Talks-Reiter ("📅 Sollen neu buchen").
 router.get('/api/admin/nachbuchen', requireAdmin, async (req, res) => {
   try {
     res.json(await offeneNachbuchen(req.session.klasse, { subjectKey: req.query.subject || null }));
-  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 // Zuruecknehmen - wie die Infos darf das jede Lernbegleitung des Tandems.
 router.delete('/api/admin/nachbuchen/:id', requireAdmin, async (req, res) => {
@@ -592,7 +602,7 @@ router.delete('/api/admin/nachbuchen/:id', requireAdmin, async (req, res) => {
       [req.params.id, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

@@ -4,6 +4,7 @@ const fs = require('fs');
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const {
   readStationsDir, replaceJsConstant, extractJSValue, ltMetaCache, getLerntheckenMeta
 } = require('../lerntheken-dateien');
@@ -108,7 +109,7 @@ router.post('/api/admin/sync-stations/:lerntheke', requireAdmin, async (req, res
     }
 
     res.json({ ok: true, stations: data.stations.length, progressCleaned: cleaned });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // ── Lerntheken list ───────────────────────────────────────────────────────────
@@ -128,7 +129,7 @@ router.get('/api/lerntheken', requireLogin, (req, res) => {
 
 router.get('/api/lerntheken-meta', requireLogin, (req, res) => {
   try { res.json(getLerntheckenMeta()); }
-  catch(e) { res.status(500).json({ error: 'Fehler beim Lesen der Metadaten' }); }
+  catch (e) { serverfehler(req, res, e, 'Fehler beim Lesen der Metadaten'); }
 });
 
 module.exports = router;

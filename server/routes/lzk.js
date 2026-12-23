@@ -3,6 +3,7 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { getLerntheckenMeta } = require('../lerntheken-dateien');
 const { requireLogin, requireAdmin } = require('../auth');
 const { halbjahrForDate, halbjahrCountsForUser, buildTargetsResolver } = require('../lib/halbjahr');
@@ -51,7 +52,7 @@ router.get('/api/subjects', requireLogin, async (req, res) => {
       };
     });
     res.json(rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Nur die vom Admin konfigurierbaren Default-Werte (Name/Farbe/Key bleiben fest).
@@ -121,7 +122,7 @@ router.post('/api/admin/subjects/:id', requireAdmin, async (req, res) => {
       `, [req.params.id, hj, isNaN(pp) ? 1 : pp, isNaN(pz) ? 2 : pz, isNaN(op) ? 2 : op, isNaN(oz) ? 1 : oz]);
     }
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/leaderboard', requireLogin, async (req, res) => {
@@ -333,7 +334,7 @@ router.get('/api/leaderboard', requireLogin, async (req, res) => {
       if (imTandem.has(r.user_id)) halbjahre.add((r.halbjahr && String(r.halbjahr).trim()) || halbjahrForDate(r.datum));
     });
     res.json({ rows, globalMax, halbjahr: hj, ich, halbjahre: [...halbjahre].filter(hjGueltig).sort().reverse() });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/lzk', requireLogin, async (req, res) => {
@@ -343,7 +344,7 @@ router.get('/api/lzk', requireLogin, async (req, res) => {
       [req.session.userId]
     );
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Schueler:in fragt eine freie LZK an (ohne Lerntheke). Schueler:innen legen LZK-Termine
@@ -382,7 +383,7 @@ router.post('/api/lzk', requireLogin, async (req, res) => {
       return { id: r.rows[0].id, vorhanden: false };
     });
     res.json({ ok: true, id: neu.id, anfrage: 'offen', vorhanden: neu.vorhanden });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Schueler:in zieht eine eigene Anfrage zurueck bzw. blendet eine abgelehnte aus. Ein
@@ -401,7 +402,7 @@ router.delete('/api/lzk/:id', requireLogin, async (req, res) => {
     if (!l.anfrage) return res.status(409).json({ error: 'Der Termin ist bestätigt – sprich die Lernbegleitung an.' });
     await pool.query('DELETE FROM lzk WHERE id=$1', [l.id]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Student: set LZK datum (only if prerequisites met – server trusts client check, admin can always set)
@@ -429,7 +430,7 @@ router.post('/api/lzk/termin', requireLogin, async (req, res) => {
     `, [req.session.userId, lerntheke, typ, datum, anfrage]);
     if (!r.rows.length) return res.status(409).json({ error: 'Diese LZK ist schon bewertet.' });
     res.json({ ok: true, anfrage });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Admin: get all LZK entries for students in their class
@@ -442,7 +443,7 @@ router.get('/api/admin/lzk', requireAdmin, async (req, res) => {
       ORDER BY u.username, l.lerntheke, l.typ
     `, [req.session.klasse]);
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Admin: LZK einer Lerntheke setzen (datum, status, pokale). Wird auch vom Python-Tool
@@ -474,7 +475,7 @@ router.post('/api/admin/lzk', requireAdmin, async (req, res) => {
         erg.status || 'ausstehend', erg.pokale || 0, req.session.userId,
         hatDatum, erg.status !== undefined, erg.pokale !== undefined]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Admin: freie LZK fuer eine oder mehrere Schueler:innen anlegen (ohne Lerntheke,
@@ -524,7 +525,7 @@ router.post('/api/admin/lzk/eintrag', requireAdmin, async (req, res) => {
     });
     const ids = userIds.map(u => idJe.get(u));
     res.json({ ok: true, id: ids[0], ids, vorhanden });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Admin: eine LZK aendern - Datum, Thema, Ergebnis (Status/Flammen) und/oder eine
@@ -576,7 +577,7 @@ router.patch('/api/admin/lzk/:id', requireAdmin, async (req, res) => {
     werte.push(cur.rows[0].id);
     await pool.query(`UPDATE lzk SET ${sets.join(', ')}, updated_at=NOW() WHERE id=$${werte.length}`, werte);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.delete('/api/admin/lzk/:id', requireAdmin, async (req, res) => {
@@ -588,7 +589,7 @@ router.delete('/api/admin/lzk/:id', requireAdmin, async (req, res) => {
     `, [req.params.id, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Admin: get full progress (including inputs) of a specific student
@@ -609,7 +610,7 @@ router.get('/api/admin/student-progress/:userId', requireAdmin, async (req, res)
     const progress = {};
     rows.rows.forEach(r => { progress[r.key] = r.value; });
     res.json({ username: user.rows[0].username, progress });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

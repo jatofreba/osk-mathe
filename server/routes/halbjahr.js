@@ -2,6 +2,7 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin, requireAdmin } = require('../auth');
 const { halbjahrForDate } = require('../lib/halbjahr');
 const { TALKING_STATUS_VALUES } = require('../lib/talks');
@@ -259,7 +260,7 @@ async function halbjahrOverview(klasse, onlyUid) {
 
 router.get('/api/admin/halbjahr-uebersicht', requireAdmin, async (req, res) => {
   try { res.json(await halbjahrOverview(req.session.klasse)); }
-  catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/my-halbjahr', requireLogin, async (req, res) => {
@@ -268,7 +269,7 @@ router.get('/api/my-halbjahr', requireLogin, async (req, res) => {
     const meRow = data.students[0] || { byHalbjahr: {}, subjectKurs: {} };
     res.json({ halbjahre: data.halbjahre, byHalbjahr: meRow.byHalbjahr,
                subjectKurs: meRow.subjectKurs || {}, formate: meRow.formate || {} });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

@@ -1,6 +1,7 @@
 // Rechte: angemeldet, Lernbegleitung (Admin), Super-Admin; erzwungener Passwortwechsel.
 const bcrypt = require('bcrypt');
 const { pool } = require('./db');
+const { serverfehler } = require('./lib/hilfen');
 
 // ── Öffentlich bekannte Passwörter (2026-12-14) ───────────────────────────────────
 // Diese Passwörter standen im Klartext im Code (server.js, später server/schema.js) und stehen damit
@@ -33,16 +34,20 @@ async function passwortwechselVerlangen() {
 // dann zwar nur das Passwort-Formular, aber /api/* ist auch direkt erreichbar - deshalb prüft der
 // Server selbst. Frisch aus der DB (wie isSuperAdmin): so sind auch Sitzungen gesperrt, die schon
 // offen waren, als das Konto markiert wurde (beim Start oder durch einen Passwort-Reset).
+// Gibt es das Konto nicht mehr (gelöscht), endet die Sitzung hier (2026-12-23): vorher blieb ein
+// gelöschtes Konto bis zu 7 Tage angemeldet und konnte weiter alles sehen und - als Lernbegleitung - ändern.
 const OHNE_PASSWORTWECHSEL = new Set(['/api/login', '/api/logout', '/api/me', '/api/change-password', '/api/version']);
 async function passwortwechselErzwingen(req, res, next) {
   if (!req.session || !req.session.userId || !req.path.startsWith('/api/') || OHNE_PASSWORTWECHSEL.has(req.path))
     return next();
   try {
     const r = await pool.query('SELECT must_change_password FROM users WHERE id = $1', [req.session.userId]);
-    if (r.rows[0] && r.rows[0].must_change_password)
+    if (!r.rows.length)
+      return req.session.destroy(() => res.status(401).json({ error: 'Nicht angemeldet' }));
+    if (r.rows[0].must_change_password)
       return res.status(403).json({ error: 'Bitte zuerst ein neues Passwort wählen.', mustChangePassword: true });
-  } catch {
-    return res.status(500).json({ error: 'Serverfehler' });
+  } catch (e) {
+    return serverfehler(req, res, e);
   }
   next();
 }
@@ -56,10 +61,11 @@ const requireAdmin = (req, res, next) =>
 
 // Super-Admin-Status bewusst frisch aus der DB lesen statt aus der Session: sonst müssten
 // bestehende Sessions (und frisch beförderte Admins) sich erst neu einloggen.
-async function isSuperAdmin(userId) {
+// q = Verbindung einer offenen Transaktion (siehe verbindung() in db.js).
+async function isSuperAdmin(userId, q = pool) {
   if (!userId) return false;
   try {
-    const r = await pool.query('SELECT super_admin FROM users WHERE id=$1', [userId]);
+    const r = await q.query('SELECT super_admin FROM users WHERE id=$1', [userId]);
     return !!(r.rows[0] && r.rows[0].super_admin);
   } catch { return false; }
 }
@@ -70,7 +76,16 @@ const requireSuperAdmin = async (req, res, next) => {
   return res.status(403).json({ error: 'Nur Super-Admins dürfen das' });
 };
 
+// Ist das eine Schüler:in des eigenen Tandems? Jede Route, die eine userId aus der Anfrage nimmt,
+// prüft das - sonst ließen sich mit einer fremden Nummer die Daten anderer Tandems lesen und ändern.
+async function istSchuelerImTandem(req, userId) {
+  const id = Number(userId);
+  if (!Number.isInteger(id)) return false;
+  const r = await pool.query(`SELECT 1 FROM users WHERE id=$1 AND klasse=$2 AND role='student'`, [id, req.session.klasse]);
+  return r.rows.length > 0;
+}
+
 module.exports = {
-  requireLogin, requireAdmin, isSuperAdmin, requireSuperAdmin,
+  requireLogin, requireAdmin, isSuperAdmin, requireSuperAdmin, istSchuelerImTandem,
   OEFFENTLICHE_PASSWOERTER, passwortwechselVerlangen, passwortwechselErzwingen,
 };

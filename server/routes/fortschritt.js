@@ -2,6 +2,7 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin } = require('../auth');
 
 // ── Progress ──────────────────────────────────────────────────────────────────
@@ -11,7 +12,7 @@ router.get('/api/progress', requireLogin, async (req, res) => {
     const out = {};
     r.rows.forEach(row => { out[row.key] = row.value; });
     res.json(out);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/progress', requireLogin, async (req, res) => {
@@ -19,6 +20,10 @@ router.post('/api/progress', requireLogin, async (req, res) => {
     const { key, value } = req.body;
     if (!key) return res.status(400).json({ error: 'key fehlt' });
     const uid = req.session.userId;
+    // Die Seite sagt dazu, wessen Stand es ist: hat sich im selben Browser inzwischen jemand anderes
+    // angemeldet (anderer Tab), landet er sonst im falschen Konto (2026-12-23).
+    if (req.body.userId != null && Number(req.body.userId) !== Number(uid))
+      return res.status(409).json({ error: 'Auf diesem Gerät ist inzwischen jemand anderes angemeldet.' });
     // Nur echte Stations-Done-Sets tracken: Wert ist ein Array, kein _abgabe_- und kein _iN-Key
     // (spiegelt den Filter aus /api/leaderboard).
     const isDoneSet = /^\[/.test(String(value).trim()) && !key.includes('_abgabe_') && !/_i\d+$/.test(key);
@@ -51,7 +56,7 @@ router.post('/api/progress', requireLogin, async (req, res) => {
       } catch(e) { /* Logging-Fehler bewusst ignorieren - Fortschritt ist gespeichert */ }
     }
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

@@ -5,6 +5,7 @@ const crypto = require('crypto');
 
 const { pool } = require('./db');
 const { passwortwechselVerlangen } = require('./auth');
+const { halbjahrForDate } = require('./lib/halbjahr');
 const { syncAllStations } = require('./lerntheken-dateien');
 
 // ── Schema ────────────────────────────────────────────────────────────────────
@@ -624,6 +625,23 @@ async function initDB() {
   const tn = talkNachtrag.rows[0] || {};
   if (tn.s || tn.i)
     console.log(`✓ Talks: ${tn.s} Vortrags- und ${tn.i} Einladungs-Bewertung(en) mit Flammen auf "hat stattgefunden" gesetzt`);
+
+  // Kommende Talks mit dem Halbjahr von frueher (2026-12-23): eine Reihe ueber den 1. Februar (oder
+  // August) hinweg bekam ueberall das Halbjahr des ersten Termins und zaehlte danach im falschen.
+  // Nur ab heute und nur, wenn das gespeicherte VOR dem des Datums liegt - so entstand der Fehler.
+  // Vergangene bleiben, wie sie sind (dort haengen Flammen und Notenlisten dran). Neue und
+  // verschobene Talks bekommen das Halbjahr seither immer aus ihrem Datum.
+  const talksAbHeute = await pool.query(`
+    SELECT id, to_char(datum,'YYYY-MM-DD') AS datum, halbjahr FROM talking_slots
+    WHERE typ = 'talk' AND datum >= CURRENT_DATE`);
+  let hjBerichtigt = 0;
+  for (const s of talksAbHeute.rows) {
+    const richtig = halbjahrForDate(s.datum);
+    if (!/^\d{4}_[12]$/.test(s.halbjahr) || s.halbjahr >= richtig) continue;
+    await pool.query('UPDATE talking_slots SET halbjahr=$1 WHERE id=$2', [richtig, s.id]);
+    hjBerichtigt++;
+  }
+  if (hjBerichtigt) console.log(`✓ Talks: ${hjBerichtigt} kommende(r) Termin(e) dem richtigen Halbjahr zugeordnet`);
 
   // Erst-Konten - nur, wenn es sie noch nicht gibt (frische Datenbank). Zufälliges Erstpasswort, das
   // nur einmal hier im Server-Log steht, und Passwortwechsel bei der ersten Anmeldung. Bis 2026-12-14

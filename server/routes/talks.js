@@ -1,16 +1,17 @@
 // Talks und Fachbüro: buchen, einladen, zu-/absagen, bewerten, Beteiligte bearbeiten.
 const router = require('express').Router();
 
-const { pool } = require('../db');
+const { pool, verbindung } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin, requireAdmin } = require('../auth');
 const { isoTagLokal, planStichtag, planFristText } = require('../lib/planung');
-const { halbjahrCountsForUser, buildTargetsResolver } = require('../lib/halbjahr');
+const { halbjahrForDate, halbjahrCountsForUser, buildTargetsResolver } = require('../lib/halbjahr');
 const {
   mayManageSlot, TALK_MITVORTRAG_JSON, talkGrenzen, SLOT_FORMAT_FELDER, talkFormatLesen,
-  talkZuhoerenZaehlt, computeTalkingTrophies
+  talkZuhoerenZaehlt, computeTalkingTrophies, belegteMitbringende
 } = require('../lib/talks');
 const {
-  parseUhrzeitMin, veranstaltungFuerAlle, tagKurz, hasScheduleConflict, konfliktText,
+  parseUhrzeitMin, veranstaltungFuerAlle, tagKurz, hasScheduleConflict, zeitKonflikt, konfliktText,
   dropEmptySession
 } = require('../lib/konflikte');
 const { NACHBUCHEN_TERMIN_FELDER, nachbuchenAnlegen } = require('../lib/nachbuchen');
@@ -25,7 +26,7 @@ router.get('/api/classmates', requireLogin, async (req, res) => {
       ['student', req.session.klasse, req.session.userId]
     );
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/talking-slots/open', requireLogin, async (req, res) => {
@@ -43,7 +44,7 @@ router.get('/api/talking-slots/open', requireLogin, async (req, res) => {
       ORDER BY s.datum, s.uhrzeit
     `, [req.session.klasse, typ, subjectKey]);
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
@@ -188,7 +189,7 @@ router.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
       mitVortragOffen,
       trophies
     });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Bucht einen offenen Termin: legt Session + Einladungen in einer Transaktion an,
@@ -203,7 +204,8 @@ router.post('/api/talking-sessions', requireLogin, async (req, res) => {
   const ids = [...new Set((Array.isArray(inviteeIds) ? inviteeIds : []).map(Number))]
     .filter(id => id && id !== req.session.userId && !mitIds.includes(id));
 
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     const slotCheck = await client.query(
@@ -283,7 +285,7 @@ router.post('/api/talking-sessions', requireLogin, async (req, res) => {
       }
     }
     // Überschneidungsschutz: der/die Buchende darf zu dieser Zeit nicht schon belegt sein.
-    const konflikt = await hasScheduleConflict(req.session.userId, slotId);
+    const konflikt = await hasScheduleConflict(req.session.userId, slotId, client);
     if (konflikt) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: konfliktText(konflikt, 'Zeitkonflikt: Du hast zu dieser Uhrzeit bereits einen anderen Termin.') });
@@ -298,6 +300,12 @@ router.post('/api/talking-sessions', requireLogin, async (req, res) => {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: 'Ungültige eingeladene Person' });
       }
+    }
+    // Beim Talk sagen die Eingeladenen selbst zu (respond prueft dann ihre Zeit) - am Fachbuero nicht.
+    const belegt = istTalk ? null : await belegteMitbringende(ids, slotId, client);
+    if (belegt) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: belegt });
     }
     const sessionResult = await client.query(
       'INSERT INTO talking_sessions (slot_id, presenter_id, thema) VALUES ($1,$2,$3) RETURNING id',
@@ -321,10 +329,10 @@ router.post('/api/talking-sessions', requireLogin, async (req, res) => {
     }
     await client.query('COMMIT');
     res.json({ ok: true, sessionId });
-  } catch(e) {
-    await client.query('ROLLBACK');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
     if (e.code === '23505') return res.status(409).json({ error: 'Termin bereits gebucht' });
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally {
     client.release();
   }
@@ -379,6 +387,9 @@ router.post('/api/talking-sessions/:id/invite', requireLogin, async (req, res) =
     );
     if (validInvitees.rows.length !== alle.length)
       return res.status(400).json({ error: 'Ungültige eingeladene Person' });
+    const belegt = istTalk ? null
+      : await belegteMitbringende(ids.filter(id => !aktiv.some(r => r.listener_id === id)), session.rows[0].slot_id);
+    if (belegt) return res.status(409).json({ error: belegt });
     for (const mitId of mitIds) {
       // Hat schon einmal abgesagt: dieselbe Zeile neu stellen (UNIQUE je Buchung und Person).
       await pool.query(
@@ -388,13 +399,18 @@ router.post('/api/talking-sessions/:id/invite', requireLogin, async (req, res) =
         [req.params.id, mitId]);
     }
     for (const listenerId of ids) {
+      // Wer abgesagt hat und neu eingeladen wird, wird auch wieder gefragt (bis 2026-12-23 blieb es
+      // still bei der Absage, obwohl die Seite "eingeladen" meldete) - ausser es haengt eine Bewertung daran.
       await pool.query(
-        'INSERT INTO talking_invitations (session_id, listener_id, status) VALUES ($1,$2,$3) ON CONFLICT (session_id, listener_id) DO NOTHING',
+        `INSERT INTO talking_invitations AS ti (session_id, listener_id, status) VALUES ($1,$2,$3)
+         ON CONFLICT (session_id, listener_id)
+         DO UPDATE SET status=EXCLUDED.status, rolle='zuhoeren', herkunft='selbst', gesehen_am=NULL, updated_at=NOW()
+         WHERE ti.status='abgelehnt' AND ti.attended_status='ausstehend'`,
         [req.params.id, listenerId, istTalk ? 'eingeladen' : 'angenommen']
       );
     }
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Presenter lädt eine bereits eingeladene Person wieder aus (solange noch nichts bewertet wurde).
@@ -415,7 +431,7 @@ router.delete('/api/talking-invitations/:id', requireLogin, async (req, res) => 
       return res.status(409).json({ error: 'Teilnahme bereits bewertet, kann nicht mehr entfernt werden' });
     await pool.query('DELETE FROM talking_invitations WHERE id=$1', [req.params.id]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Admin entfernt nachträglich eine Person aus einem Talk (Zuhören) oder Input (Teilnahme) - z.B.
@@ -428,7 +444,8 @@ router.delete('/api/talking-invitations/:id', requireLogin, async (req, res) => 
 // Bewertung mit weggeht. Ohne "Bitte neu buchen" kommt bei Talks eine Marke "rueckgaengig"
 // zurueck: POST .../zurueck stellt die Zeile damit genau wieder her.
 router.delete('/api/admin/talking-invitations/:id', requireAdmin, async (req, res) => {
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - siehe Presenter-Tausch.
@@ -464,14 +481,14 @@ router.delete('/api/admin/talking-invitations/:id', requireAdmin, async (req, re
     await client.query('COMMIT');
     // Ohne vortragende Person und ohne verbliebene Teilnehmende hängt am Termin nichts
     // mehr - dann wird er wieder frei, statt als leere Buchung stehen zu bleiben.
-    await dropEmptySession(row.sessionId);
+    await dropEmptySession(row.sessionId, client);
     // Mit "Bitte neu buchen" kein Rueckgaengig - sonst bliebe die Aufforderung stehen.
     const rueckgaengig = istTalk && !nachbuchen
       ? rueckgaengigMerken({ zeile: weg.rows[0], klasse: req.session.klasse, von: req.session.userId }) : null;
     res.json({ ok: true, rueckgaengig });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   } finally { client.release(); }
 });
 
@@ -504,7 +521,7 @@ router.post('/api/admin/talking-invitations/zurueck', requireAdmin, async (req, 
     rueckgaengigVergessen(marke);
     if (!r.rows.length) return res.status(409).json({ error: 'Die Person steht schon wieder in diesem Talk.' });
     res.json({ ok: true, id: r.rows[0].id });
-  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Annehmen/Ablehnen geht nur, solange die TS des Presenters noch nicht bewertet wurde (presented_status
@@ -587,7 +604,7 @@ router.post('/api/talking-slots/:id/request', requireLogin, async (req, res) => 
       [sessionId, req.session.userId]
     );
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Lernbegleitung entscheidet über eine Anfrage: zusagen (-> 'angenommen') oder ablehnen
@@ -620,7 +637,7 @@ router.post('/api/admin/talking-invitations/:id/decide', requireAdmin, async (re
       return res.status(409).json({ error: konfliktText(konflikt, `Zeitkonflikt: ${row.username} hat zu dieser Uhrzeit inzwischen einen anderen Termin`, row.username) });
     await pool.query(`UPDATE talking_invitations SET status='angenommen', updated_at=NOW() WHERE id=$1`, [req.params.id]);
     res.json({ ok: true, accepted: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Schüler:in trägt sich selbst wieder aus einem Fachbüro aus (seit 2026-10-04: Mitmachen
@@ -652,7 +669,7 @@ router.post('/api/talking-invitations/:id/withdraw', requireLogin, async (req, r
     // Termin danach wieder frei.
     await dropEmptySession(inv.rows[0].sessionId);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Schüler:in nimmt einen ihr ZUGEWIESENEN Termin zur Kenntnis ("Alles klar").
@@ -671,19 +688,23 @@ router.post('/api/talking-invitations/:id/gesehen', requireLogin, async (req, re
     `, [req.params.id, req.session.userId, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden oder schon bestätigt' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/talking-invitations/:id/respond', requireLogin, async (req, res) => {
   try {
     const { accept } = req.body;
+    const slot = await pool.query(`
+      SELECT ts.slot_id, (sl.datum < CURRENT_DATE) AS vorbei FROM talking_invitations ti
+      JOIN talking_sessions ts ON ts.id = ti.session_id
+      JOIN talking_slots sl ON sl.id = ts.slot_id
+      WHERE ti.id=$1 AND ti.listener_id=$2 AND ts.presented_status='ausstehend'
+    `, [req.params.id, req.session.userId]);
+    // Nach dem Termin gibt es nichts mehr zu- oder abzusagen - wer dabei war, traegt die Lernbegleitung ein.
+    if (slot.rows.length && slot.rows[0].vorbei)
+      return res.status(409).json({ error: 'Dieser Termin ist vorbei – sprich die Lernbegleitung an, wenn du dabei warst.' });
     // Zusagen nur ohne Zeitkonflikt: die Person darf zur Slot-Zeit nicht schon belegt sein.
     if (accept) {
-      const slot = await pool.query(`
-        SELECT ts.slot_id FROM talking_invitations ti
-        JOIN talking_sessions ts ON ts.id = ti.session_id
-        WHERE ti.id=$1 AND ti.listener_id=$2 AND ts.presented_status='ausstehend'
-      `, [req.params.id, req.session.userId]);
       const konflikt = slot.rows.length && await hasScheduleConflict(req.session.userId, slot.rows[0].slot_id);
       if (konflikt)
         return res.status(409).json({ error: konfliktText(konflikt, 'Zeitkonflikt: Du hast zu dieser Uhrzeit bereits einen anderen Termin.') });
@@ -697,16 +718,14 @@ router.post('/api/talking-invitations/:id/respond', requireLogin, async (req, re
     `, [status, req.params.id, req.session.userId]);
     if (!r.rows.length) return res.status(409).json({ error: 'Dieser Mathe-Talk wurde bereits bewertet - Einladung kann nicht mehr beantwortet werden.' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Lernbegleitung. typ='talk' (default) oder 'input'; dauer in Minuten (Default 45).
 router.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
   try {
-    const { datum, uhrzeit, ort, halbjahr, recurring, typ, dauer, subjectId, teacherId, thema } = req.body;
+    const { datum, uhrzeit, ort, recurring, typ, dauer, subjectId, teacherId, thema } = req.body;
     const slotTyp = typ === 'input' ? 'input' : 'talk';
-    // Input-Slots brauchen kein Halbjahr (nicht in die Pokale-Zählung eingebunden).
-    if (slotTyp === 'talk' && !halbjahr) return res.status(400).json({ error: 'Fehlende Angaben' });
     const slotDauer = Math.min(600, Math.max(5, parseInt(dauer) || 45));
     let subjId = subjectId, nurZugewiesen = false;
     if (!subjId) {
@@ -787,6 +806,9 @@ router.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     }
     if (!anlegen.length)
       return res.status(409).json({ error: `📌 Am ${tagKurz(gesperrt[0].datum)} ist in dieser Zeit „${gesperrt[0].titel}“ für die ganze Gruppe – da wird nichts angelegt.`, gesperrt });
+    // Das Halbjahr folgt je Termin aus SEINEM Datum (2026-12-23) - vorher bekam eine Reihe ueber den
+    // 1. Februar hinweg ueberall das heutige, und die Talks danach zaehlten im falschen Halbjahr.
+    // Fachbueros speichern keins (gelesen wird dort das Datum).
     const neueIds = [];
     for (const { d, z } of anlegen) {
       const r = await pool.query(`
@@ -794,7 +816,7 @@ router.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
                                    bezeichnung, zaehlt, min_vortragende, max_vortragende, min_zuhoerende, max_zuhoerende,
                                    flammen_vortrag, flammen_zuhoeren)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id
-      `, [req.session.klasse, d, z, ort || '', halbjahr || '', teacherUserId, slotTyp, slotDauer, subjId,
+      `, [req.session.klasse, d, z, ort || '', slotTyp === 'talk' ? halbjahrForDate(d) : '', teacherUserId, slotTyp, slotDauer, subjId,
           gruppenarbeit ? '' : (thema || '').trim(), gruppenarbeit,
           format.bezeichnung, format.zaehlt, format.minV, format.maxV, format.minZ, format.maxZ, format.fV, format.fZ]);
       neueIds.push(r.rows[0].id);
@@ -802,14 +824,14 @@ router.post('/api/admin/talking-slots', requireAdmin, async (req, res) => {
     // ids: damit der Aufrufer den erzeugten Termin weiterverwenden kann (z.B. einen
     // Wunsch daran haengen). Bei einer Serie ist der erste der frueheste.
     res.json({ ok: true, count: anlegen.length, ids: neueIds, gekuerzt: dates.length - imRahmen.length, stichtag, gesperrt });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
-// Termin verschieben (Datum/Uhrzeit/Ort/Halbjahr) - egal ob schon gebucht oder nicht.
+// Termin verschieben (Datum/Uhrzeit/Ort) - egal ob schon gebucht oder nicht. Das Halbjahr geht mit dem Datum.
 // Verhindert Terminkonflikte: kein zweiter Slot derselben Klasse am selben Datum+Uhrzeit.
 router.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req, res) => {
   try {
-    const { datum, uhrzeit, ort, halbjahr, dauer, thema } = req.body;
+    const { datum, uhrzeit, ort, dauer, thema } = req.body;
     if (!datum) return res.status(400).json({ error: 'Fehlende Angaben' });
     const may = await mayManageSlot(req, req.params.id);
     if (!may.ok) return res.status(may.status).json({ error: may.error });
@@ -822,7 +844,7 @@ router.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req,
         return res.status(400).json({ error: planFristText(stichtag), stichtag });
     }
     const vorher = await pool.query(
-      `SELECT to_char(sl.datum,'YYYY-MM-DD') AS d, sl.uhrzeit, sl.dauer, sl.typ, sl.gruppenarbeit,
+      `SELECT to_char(sl.datum,'YYYY-MM-DD') AS d, sl.uhrzeit, sl.dauer, sl.typ, sl.gruppenarbeit, sl.ausfall,
               COALESCE(sub.nur_zugewiesen, false) AS "nurZugewiesen"
        FROM talking_slots sl LEFT JOIN subjects sub ON sub.id = sl.subject_id WHERE sl.id=$1`, [req.params.id]);
     const v0 = vorher.rows[0];
@@ -872,12 +894,33 @@ router.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req,
       const sperre = await veranstaltungFuerAlle(req.session.klasse, String(datum).slice(0, 10), uhrzeit, slotDauer);
       if (sperre)
         return res.status(409).json({ error: `📌 In dieser Zeit ist „${sperre.titel}“ für die ganze Gruppe – dorthin lässt sich nichts verschieben.` });
+      // Wer am Termin haengt (bucht, eingeladen, dabei), hat vielleicht zur neuen Zeit schon etwas
+      // anderes (2026-12-23): die Seite fragt nach und schickt es mit trotzdem noch einmal.
+      if (v0 && !v0.ausfall && req.body.trotzdem !== true) {
+        const wer = await pool.query(`
+          SELECT u.id, u.username FROM users u WHERE u.role='student' AND u.id IN (
+            SELECT ts.presenter_id FROM talking_sessions ts WHERE ts.slot_id=$1
+            UNION SELECT ti.listener_id FROM talking_invitations ti JOIN talking_sessions ts ON ts.id = ti.session_id
+                  WHERE ts.slot_id=$1 AND ti.status IN ('eingeladen','angenommen'))
+          ORDER BY u.username`, [req.params.id]);
+        const zeit = { klasse: req.session.klasse, datum: String(datum).slice(0, 10), uhrzeit, dauer: slotDauer };
+        const konflikte = [];
+        for (const u of wer.rows) {
+          const k = await zeitKonflikt(u.id, zeit, Number(req.params.id));
+          if (k) konflikte.push({ userId: u.id, username: u.username, reason: konfliktText(k, 'anderer Termin', '') });
+        }
+        if (konflikte.length)
+          return res.status(409).json({ konflikte, error: 'Zur neuen Zeit schon belegt: '
+            + konflikte.map(k => `${k.username} (${k.reason})`).join(', ') + '.' });
+      }
     }
     const r = await pool.query(
       // Das Thema wird nur angefasst, wenn es mitgeschickt wurde - sonst wuerde ein
       // Dialog ohne Themafeld (Talk oder schon gebucht) das ausgeschriebene loeschen.
       // Eine Gruppenarbeit hat kein ausgeschriebenes Thema (das bringt die Gruppe mit).
-      `UPDATE talking_slots SET datum=$1, uhrzeit=$2, ort=$3, halbjahr=$4, dauer=$5,
+      // Halbjahr: folgt dem Datum, wenn sich das aendert (oder noch keins da steht); Fachbueros haben keins.
+      `UPDATE talking_slots SET datum=$1, uhrzeit=$2, ort=$3, dauer=$5,
+              halbjahr = CASE WHEN typ = 'input' THEN '' WHEN datum <> $1::date OR halbjahr = '' THEN $4 ELSE halbjahr END,
               thema = CASE WHEN $10::boolean THEN '' WHEN $8::boolean THEN $9 ELSE thema END,
               gruppenarbeit = $10::boolean,
               bezeichnung = CASE WHEN $11::boolean THEN $12::text ELSE bezeichnung END,
@@ -890,7 +933,7 @@ router.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req,
               flammen_zuhoeren = CASE WHEN $11::boolean THEN $20::int ELSE flammen_zuhoeren END,
               subject_id = COALESCE($18::int, subject_id)
        WHERE id=$6 AND klasse=$7 RETURNING id`,
-      [datum, uhrzeit || '', ort || '', halbjahr || '', slotDauer, req.params.id, req.session.klasse,
+      [String(datum).slice(0, 10), uhrzeit || '', ort || '', halbjahrForDate(String(datum).slice(0, 10)) || '', slotDauer, req.params.id, req.session.klasse,
        thema !== undefined, (thema || '').trim(), gruppenarbeit,
        !!format, format ? format.bezeichnung : null, format ? format.zaehlt : true,
        format ? format.minV : null, format ? format.maxV : null, format ? format.minZ : null, format ? format.maxZ : null, fachNeu,
@@ -907,7 +950,7 @@ router.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req,
       );
     }
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Vorschlaege fuer die Bezeichnung eines anderen Formats (2026-12-03): die im Fach schon benutzten,
@@ -925,7 +968,7 @@ router.get('/api/admin/talk-formate', requireAdmin, async (req, res) => {
         ORDER BY s.bezeichnung, s.datum DESC, s.id DESC) x
       ORDER BY zuletzt DESC, bezeichnung LIMIT 20`, [req.session.klasse, subjectId]);
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/admin/talking-slots', requireAdmin, async (req, res) => {
@@ -956,7 +999,7 @@ router.get('/api/admin/talking-slots', requireAdmin, async (req, res) => {
       ORDER BY s.datum DESC, s.uhrzeit
     `, [req.session.klasse, typ, subjectKey]);
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

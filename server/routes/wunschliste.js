@@ -2,6 +2,7 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin, requireAdmin } = require('../auth');
 const { mayManageSlot, assignStudentsToSlot } = require('../lib/talks');
 
@@ -44,7 +45,7 @@ router.get('/api/wuensche', requireLogin, async (req, res) => {
     // Wer den Wunsch gestellt hat und wer zugestimmt hat, sieht nur die Lernbegleitung.
     res.json(r.rows.map(w => istAdmin ? w
       : { ...w, interessierte: undefined, vonUsername: w.vonMir ? w.vonUsername : undefined }));
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/wuensche', requireLogin, async (req, res) => {
@@ -71,7 +72,7 @@ router.post('/api/wuensche', requireLogin, async (req, res) => {
       [r.rows[0].id, req.session.userId]
     );
     res.json({ ok: true, id: r.rows[0].id });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // "Ich auch" an- und abwählen. Nur solange der Wunsch offen ist: hängt schon ein
@@ -97,7 +98,7 @@ router.post('/api/wuensche/:id/interesse', requireLogin, async (req, res) => {
     }
     const n = await pool.query('SELECT COUNT(*)::int AS n FROM wunsch_interesse WHERE wunsch_id=$1', [req.params.id]);
     res.json({ ok: true, dabei: !vorhanden.rows.length, anzahl: n.rows[0].n });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Eigener Wunsch zurückziehen, solange er offen ist. Admins dürfen immer löschen.
@@ -110,7 +111,7 @@ router.delete('/api/wuensche/:id', requireLogin, async (req, res) => {
     if (!meiner && req.session.role !== 'admin') return res.status(403).json({ error: 'Kein Zugriff' });
     await pool.query('DELETE FROM wunsch WHERE id=$1', [req.params.id]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/wuensche/:id/status', requireAdmin, async (req, res) => {
@@ -123,7 +124,7 @@ router.post('/api/admin/wuensche/:id/status', requireAdmin, async (req, res) => 
       [status, (notiz || '').trim(), req.session.userId, req.params.id, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Aus einem Wunsch wird ein Termin: der Slot ist schon angelegt (neu oder vorhanden),
@@ -213,7 +214,7 @@ router.post('/api/admin/wuensche/:id/termin', requireAdmin, async (req, res) => 
       `UPDATE wunsch SET status='geplant', slot_id=$1, admin_id=$2, updated_at=NOW() WHERE id=$3`,
       [slotId, req.session.userId, req.params.id]);
     res.json({ ok: true, eingeladen, conflicts, schonDabei, abgesagt });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

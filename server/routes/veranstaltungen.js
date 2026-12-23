@@ -1,7 +1,8 @@
 // Veranstaltungen: Tage/Blöcke für die ganze Gruppe oder einen Teil sperren.
 const router = require('express').Router();
 
-const { pool } = require('../db');
+const { pool, verbindung } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireAdmin } = require('../auth');
 const { parseUhrzeitMin, veranstaltungTrifft } = require('../lib/konflikte');
 
@@ -60,7 +61,8 @@ async function veranstaltungSpeichern(req, res, id) {
   const e = veranstaltungLesen(req.body);
   if (e.fehler) return res.status(400).json({ error: e.fehler });
   const { v, personen } = e;
-  const client = await pool.connect();
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
     await client.query('BEGIN');
     // Immer mit "return await fehler(...)" - wie beim Austauschen der buchenden Person.
@@ -102,7 +104,7 @@ async function veranstaltungSpeichern(req, res, id) {
     res.json({ ok: true, id: Number(vid), geloescht, kollisionen });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, err);
   } finally { client.release(); }
 }
 router.post('/api/admin/veranstaltungen', requireAdmin, (req, res) => veranstaltungSpeichern(req, res, null));
@@ -112,7 +114,7 @@ router.delete('/api/admin/veranstaltungen/:id', requireAdmin, async (req, res) =
     const r = await pool.query('DELETE FROM veranstaltungen WHERE id=$1 AND klasse=$2 RETURNING id', [req.params.id, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/deadlines', requireAdmin, async (req, res) => {
@@ -124,7 +126,7 @@ router.post('/api/admin/deadlines', requireAdmin, async (req, res) => {
       [req.session.klasse, datum, titel.trim(), req.session.userId]
     );
     res.json({ ok: true, id: r.rows[0].id });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.delete('/api/admin/deadlines/:id', requireAdmin, async (req, res) => {
@@ -135,7 +137,7 @@ router.delete('/api/admin/deadlines/:id', requireAdmin, async (req, res) => {
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

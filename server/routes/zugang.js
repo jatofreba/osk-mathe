@@ -2,7 +2,8 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
-const { requireLogin, requireAdmin } = require('../auth');
+const { serverfehler } = require('../lib/hilfen');
+const { requireLogin, requireAdmin, istSchuelerImTandem } = require('../auth');
 
 // ── Lerntheke Access (Admin) ───────────────────────────────────────────────────
 router.post('/api/admin/access', requireAdmin, async (req, res) => {
@@ -10,13 +11,14 @@ router.post('/api/admin/access', requireAdmin, async (req, res) => {
     const { userId, lerntheke, gesperrt } = req.body;
     if (!Number.isInteger(Number(userId)) || typeof lerntheke !== 'string' || !lerntheke || typeof gesperrt !== 'boolean')
       return res.status(400).json({ error: 'userId, lerntheke und gesperrt nötig' });
+    if (!await istSchuelerImTandem(req, userId)) return res.status(404).json({ error: 'Nicht gefunden' });
     await pool.query(`
       INSERT INTO lerntheke_access (user_id, lerntheke, gesperrt, updated_at)
       VALUES ($1, $2, $3, NOW())
       ON CONFLICT (user_id, lerntheke) DO UPDATE SET gesperrt=$3, updated_at=NOW()
     `, [userId, lerntheke, gesperrt]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // ── Active Lerntheke (Student) ─────────────────────────────────────────────────
@@ -24,7 +26,7 @@ router.get('/api/active-lerntheke', requireLogin, async (req, res) => {
   try {
     const r = await pool.query('SELECT lerntheke FROM active_lerntheke WHERE user_id=$1', [req.session.userId]);
     res.json({ lerntheke: r.rows[0]?.lerntheke || null });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/active-lerntheke', requireLogin, async (req, res) => {
@@ -37,7 +39,7 @@ router.post('/api/active-lerntheke', requireLogin, async (req, res) => {
       ON CONFLICT (user_id) DO UPDATE SET lerntheke=$2, updated_at=NOW()
     `, [req.session.userId, lerntheke]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // ── Access check für Student ───────────────────────────────────────────────────
@@ -54,7 +56,7 @@ router.get('/api/access', requireLogin, async (req, res) => {
       if (row.kurs) out['_kurs_' + row.lerntheke] = row.kurs;
     });
     res.json(out);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // ── Admin: Kurs setzen (global/pro Fach oder pro Lerntheke) ────────────────────
@@ -88,7 +90,7 @@ router.post('/api/admin/set-kurs', requireAdmin, async (req, res) => {
       }
     }
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // ── Admin: Schüler:in passiv/aktiv setzen (verschwindet aus Übersichten/Ranglisten/
@@ -107,7 +109,7 @@ router.post('/api/admin/set-aktiv', requireAdmin, async (req, res) => {
       [aktiv, userId]
     );
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

@@ -6,8 +6,9 @@ const { hasScheduleConflict, konfliktText } = require('./konflikte');
 
 // Termine gehören der eingetragenen Lernbegleitung (talking_slots.admin_id). Normale Admins
 // dürfen nur ihre eigenen ändern/stornieren, Super-Admins alle des Tandems.
-async function mayManageSlot(req, slotId) {
-  const r = await pool.query('SELECT admin_id FROM talking_slots WHERE id=$1 AND klasse=$2',
+// q = Verbindung einer offenen Transaktion (siehe verbindung() in db.js).
+async function mayManageSlot(req, slotId, q = pool) {
+  const r = await q.query('SELECT admin_id FROM talking_slots WHERE id=$1 AND klasse=$2',
     [slotId, req.session.klasse]);
   if (!r.rows.length) return { ok: false, status: 404, error: 'Nicht gefunden' };
   // adminId = zuständige Lernbegleitung des Slots. Wird von der Terminkonflikt-Prüfung
@@ -15,7 +16,7 @@ async function mayManageSlot(req, slotId) {
   // (ein Super-Admin darf fremde Termine verschieben).
   const adminId = r.rows[0].admin_id;
   if (adminId === req.session.userId) return { ok: true, adminId };
-  if (await isSuperAdmin(req.session.userId)) return { ok: true, adminId };
+  if (await isSuperAdmin(req.session.userId, q)) return { ok: true, adminId };
   return { ok: false, status: 403, error: 'Dieser Termin gehört einer anderen Lernbegleitung - nur Super-Admins dürfen ihn ändern' };
 }
 
@@ -170,6 +171,17 @@ function computeTalkingTrophies(halbjahre, presenting, listening, targetsFor) {
   return { earned, max, byHalbjahr };
 }
 
+// Fachbuero: wer mitgebracht oder dazugeholt wird, ist ohne eigene Zusage dabei - also darf niemand
+// darunter sein, der in der Zeit schon etwas anderes hat (bis 2026-12-23 ungeprueft, Doppelbelegung).
+// Gibt die Meldung zurueck oder null. Ohne Grund: was die anderen vorhaben, geht Mitschueler:innen nichts an.
+async function belegteMitbringende(ids, slotId, q = pool) {
+  const belegt = [];
+  for (const id of ids) if (await hasScheduleConflict(id, slotId, q)) belegt.push(id);
+  if (!belegt.length) return null;
+  const namen = (await q.query('SELECT username FROM users WHERE id = ANY($1::int[]) ORDER BY username', [belegt])).rows.map(r => r.username);
+  return `${namen.join(', ')} ${namen.length === 1 ? 'hat' : 'haben'} zu dieser Uhrzeit schon etwas anderes – bitte ohne ${namen.length === 1 ? 'diese Person' : 'diese Personen'}.`;
+}
+
 // Weist einer bestehenden Session mehrere Schüler:innen zu (Admin-Zuweisung bei Input, seit 2026-08-06).
 // Prüft je Person auf Terminkonflikt (global über alle Fächer/Typen) und gibt zurück, wer angenommen wurde
 // bzw. wegen Konflikt ausgelassen wurde (Person + Grund) - für Feedback im Admin-UI.
@@ -199,4 +211,5 @@ module.exports = {
   mayManageSlot, TALK_MAX_VORTRAGENDE, TALK_MITVORTRAG_JSON, talkGrenzen, SLOT_FORMAT_FELDER,
   SLOT_MAX_FLAMMEN_SQL, talkFormatLesen, TALKING_QUALITY_EMOJIS, TALKING_STATUS_VALUES,
   talkErgebnis, talkFeldMit, talkZuhoerenZaehlt, computeTalkingTrophies, assignStudentsToSlot,
+  belegteMitbringende,
 };

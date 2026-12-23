@@ -5,6 +5,7 @@ const fs = require('fs');
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { fehlerLog, serverfehler } = require('../lib/hilfen');
 
 // Wurzel des Projekts (eine Ebene ueber server/) - dort liegen public/ und .env.
 const WURZEL = path.join(__dirname, '..', '..');
@@ -64,7 +65,7 @@ router.get('/api/public/week', async (req, res) => {
       `, [PUBLIC_WEEK_KLASSE, weekStart]),
     ]);
     res.json({ klasse: PUBLIC_WEEK_KLASSE, slots: slots.rows, deadlines: deadlines.rows });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // ── Öffentliche Tagesseiten (/montag … /freitag) ──────────────────────────────
@@ -99,7 +100,8 @@ router.get(['/montag','/dienstag','/mittwoch','/donnerstag','/freitag'], (req, r
         .split('__BESCHREIBUNG__').join(escAttr(beschreibung))
         .split('__URL__').join(escAttr(url))
     );
-  } catch(e) {
+  } catch (e) {
+    fehlerLog(req, e);
     res.status(500).send('Tagesübersicht gerade nicht verfügbar.');
   }
 });

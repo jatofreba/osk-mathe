@@ -54,6 +54,6 @@ pruefe('K7 ein Fach ohne Wert steht mit E da (wie in der Tandem-Uebersicht)',
 pruefe('S1 /api/me liefert die Kursung je Fach', srv.includes('subjectKurs,'), '');
 pruefe('S1b aus user_subject_kurs', srv.includes('FROM user_subject_kurs usk JOIN subjects s ON s.id = usk.subject_id'), '');
 pruefe('S2 users.kurs bleibt als Mathe-Spiegel erhalten',
-  srv.includes("kurs: kr.rows[0]?.kurs || 'E',"), '');
+  srv.includes("kurs: konto.kurs || 'E',"), '');
 pruefe('S3 ein Fehler beim Lesen kippt /api/me nicht', srv.slice(srv.indexOf('const skr =')).slice(0, 400).includes('.catch('), '');
 console.log('\n' + ok + ' Pruefungen bestanden.');

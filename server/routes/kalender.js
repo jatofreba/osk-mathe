@@ -2,6 +2,7 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin } = require('../auth');
 const { TALK_MITVORTRAG_JSON, SLOT_FORMAT_FELDER } = require('../lib/talks');
 const { VERANSTALTUNG_FELDER } = require('../lib/konflikte');
@@ -96,7 +97,7 @@ router.get('/api/calendar', requireLogin, async (req, res) => {
       return !nurZugewiesenIds.has(s.subjectId);
     });
     res.json({ slots: rows, deadlines: deadlines.rows, lzk: lzkRows.rows, veranstaltungen: vstRows.rows, nachbuchen });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

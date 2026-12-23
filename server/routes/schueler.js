@@ -2,9 +2,9 @@
 const bcrypt = require('bcrypt');
 const router = require('express').Router();
 
-const { pool } = require('../db');
-const { requireAdmin, requireSuperAdmin } = require('../auth');
-const { safeJSON } = require('../lib/hilfen');
+const { pool, verbindung } = require('../db');
+const { requireAdmin, requireSuperAdmin, isSuperAdmin } = require('../auth');
+const { safeJSON, serverfehler } = require('../lib/hilfen');
 
 // ── Admin: students ───────────────────────────────────────────────────────────
 router.get('/api/admin/students', requireAdmin, async (req, res) => {
@@ -39,7 +39,7 @@ router.get('/api/admin/students', requireAdmin, async (req, res) => {
       ...row,
       all_progress: safeJSON(row.all_progress)
     })));
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/admin/stats', requireAdmin, async (req, res) => {
@@ -53,7 +53,7 @@ router.get('/api/admin/stats', requireAdmin, async (req, res) => {
         AND p.updated_at > NOW() - INTERVAL '7 days'
     `, [k])).rows[0].n;
     res.json({ klasse: k, total: parseInt(total), active: parseInt(active) });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/create-student', requireAdmin, async (req, res) => {
@@ -68,7 +68,7 @@ router.post('/api/admin/create-student', requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch(e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Benutzername bereits vergeben' });
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   }
 });
 
@@ -86,7 +86,7 @@ router.post('/api/admin/create-admin', requireSuperAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch(e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Benutzername bereits vergeben' });
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   }
 });
 
@@ -106,7 +106,7 @@ router.post('/api/admin/bulk-create', requireAdmin, async (req, res) => {
       } catch { skipped++; }
     }
     res.json({ ok: true, created, skipped });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/reset-password', requireAdmin, async (req, res) => {
@@ -120,7 +120,7 @@ router.post('/api/admin/reset-password', requireAdmin, async (req, res) => {
     );
     if (!r.rowCount) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.get('/api/admin/peers', requireAdmin, async (req, res) => {
@@ -131,7 +131,7 @@ router.get('/api/admin/peers', requireAdmin, async (req, res) => {
       [req.session.klasse, 'admin', req.session.userId]
     );
     res.json(r.rows);
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Super-Admin legt das Fach einer anderen Lernbegleitung fest (Standard-Fach des Accounts).
@@ -148,7 +148,7 @@ router.post('/api/admin/peer/:id/default-subject', requireSuperAdmin, async (req
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Super-Admin befördert eine andere Lernbegleitung zum Super-Admin (oder nimmt den Status
@@ -166,42 +166,66 @@ router.post('/api/admin/peer/:id/super-admin', requireSuperAdmin, async (req, re
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
+// Passwort einer anderen Lernbegleitung zurücksetzen. Das eines Super-Admins nur als Super-Admin
+// (2026-12-23) - sonst wäre jede Lernbegleitung mit zwei Klicks selbst Super-Admin.
 router.post('/api/admin/reset-admin-password', requireAdmin, async (req, res) => {
   try {
     const { userId, newPassword } = req.body;
     if (!newPassword || newPassword.length < 4)
       return res.status(400).json({ error: 'Passwort mind. 4 Zeichen' });
-    const r = await pool.query(
-      'UPDATE users SET password_hash=$1, must_change_password=TRUE WHERE id=$2 AND klasse=$3 AND role=$4 AND id != $5',
-      [await bcrypt.hash(newPassword, 10), userId, req.session.klasse, 'admin', req.session.userId]
-    );
-    if (!r.rowCount) return res.status(404).json({ error: 'Nicht gefunden' });
+    const ziel = await pool.query(
+      'SELECT id, super_admin AS "superAdmin" FROM users WHERE id=$1 AND klasse=$2 AND role=$3 AND id != $4',
+      [userId, req.session.klasse, 'admin', req.session.userId]);
+    if (!ziel.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
+    if (ziel.rows[0].superAdmin && !await isSuperAdmin(req.session.userId))
+      return res.status(403).json({ error: 'Das Passwort eines Super-Admins kann nur ein Super-Admin zurücksetzen.' });
+    await pool.query('UPDATE users SET password_hash=$1, must_change_password=TRUE WHERE id=$2',
+      [await bcrypt.hash(newPassword, 10), ziel.rows[0].id]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
+// Wo eine Lernbegleitung als admin_id steht, ohne dass die Datenbank den Verweis beim Löschen selbst
+// leert (ältere Tabellen ohne ON DELETE SET NULL). Die Einträge bleiben, nur "von wem" wird leer.
+// Vollständigkeit prüft tests/db/t_rechte.mjs gegen die Fremdschlüssel der Datenbank.
+const ADMIN_VERWEISE = ['korrektur', 'lzk', 'talking_slots', 'talking_sessions', 'talking_invitations', 'math_deadlines', 'wunsch'];
+
 // Admin löscht einen Mit-Admin des eigenen Tandems - weder sich selbst noch den letzten
-// verbleibenden Admin-Account (sonst wäre das Tandem ausgesperrt).
+// verbleibenden Admin-Account (sonst wäre das Tandem ausgesperrt). Bis 2026-12-23 scheiterte das mit
+// "Serverfehler", sobald die Person einen Termin oder eine Bewertung hatte. Hat sie noch Termine ab
+// heute, fragt die Seite erst nach (409 mit termine) - mit ?trotzdem=1 bleiben sie ohne Lernbegleitung
+// stehen; ändern und löschen können sie dann nur Super-Admins (mayManageSlot).
 router.delete('/api/admin/peer/:id', requireSuperAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (id === req.session.userId)
+    return res.status(400).json({ error: 'Eigener Account kann nicht gelöscht werden' });
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
-    if (Number(req.params.id) === req.session.userId)
-      return res.status(400).json({ error: 'Eigener Account kann nicht gelöscht werden' });
-    const countRes = await pool.query(
-      'SELECT COUNT(*) n FROM users WHERE klasse=$1 AND role=$2',
-      [req.session.klasse, 'admin']
-    );
-    if (parseInt(countRes.rows[0].n) <= 1)
-      return res.status(400).json({ error: 'Letzter Admin-Account des Tandems kann nicht gelöscht werden' });
-    const r = await pool.query(
-      'DELETE FROM users WHERE id=$1 AND klasse=$2 AND role=$3',
-      [req.params.id, req.session.klasse, 'admin']
-    );
-    if (!r.rowCount) return res.status(404).json({ error: 'Nicht gefunden' });
+    await client.query('BEGIN');
+    // Immer mit "return await fehler(...)" - siehe Presenter-Tausch (termine.js).
+    const fehler = async (code, text, extra) => { await client.query('ROLLBACK'); return res.status(code).json({ error: text, ...extra }); };
+    const admins = await client.query(
+      'SELECT id, username FROM users WHERE klasse=$1 AND role=$2 FOR UPDATE', [req.session.klasse, 'admin']);
+    if (admins.rows.length <= 1) return await fehler(400, 'Letzter Admin-Account des Tandems kann nicht gelöscht werden');
+    const person = admins.rows.find(a => a.id === id);
+    if (!person) return await fehler(404, 'Nicht gefunden');
+    const kommend = (await client.query(
+      'SELECT count(*)::int AS n FROM talking_slots WHERE admin_id=$1 AND datum >= CURRENT_DATE', [id])).rows[0].n;
+    if (kommend && req.query.trotzdem !== '1')
+      return await fehler(409, `${person.username} hat noch ${kommend === 1 ? 'einen Termin' : kommend + ' Termine'} ab heute.`, { termine: kommend });
+    for (const tabelle of ADMIN_VERWEISE)
+      await client.query(`UPDATE ${tabelle} SET admin_id=NULL WHERE admin_id=$1`, [id]);
+    await client.query('DELETE FROM users WHERE id=$1', [id]);
+    await client.query('COMMIT');
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    serverfehler(req, res, e);
+  } finally { client.release(); }
 });
 
 // Kontonamen (Alias) einer Schüler:in ändern. Ausdrücklich NUR das Namensfeld: sämtliche
@@ -221,7 +245,7 @@ router.post('/api/admin/student/:id/rename', requireAdmin, async (req, res) => {
     res.json({ ok: true, id: r.rows[0].id, username: r.rows[0].username });
   } catch(e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Benutzername bereits vergeben' });
-    res.status(500).json({ error: 'Serverfehler' });
+    serverfehler(req, res, e);
   }
 });
 
@@ -233,7 +257,7 @@ router.delete('/api/admin/student/:id', requireAdmin, async (req, res) => {
     );
     if (!r.rowCount) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;

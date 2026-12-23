@@ -45,7 +45,7 @@ const slot = z => Object.assign({
   pruefe('L1 der Server lehnt das Loeschen eines gebuchten Termins ab',
     teil.includes("'Termin ist bereits gebucht'") && teil.includes('409'), teil.slice(0, 400));
   pruefe('L1b und prueft vorher die Zustaendigkeit',
-    teil.includes('mayManageSlot(req, req.params.id)'), '');
+    teil.includes('mayManageSlot(req, req.params.id, client)'), '');
 }
 
 // --- 2) Unbebuchter Termin: Loeschen steht da ----------------------------

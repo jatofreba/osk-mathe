@@ -2,6 +2,7 @@
 const router = require('express').Router();
 
 const { pool } = require('../db');
+const { serverfehler } = require('../lib/hilfen');
 const { requireLogin, requireAdmin } = require('../auth');
 const { isoTagLokal } = require('../lib/planung');
 
@@ -92,7 +93,7 @@ router.get('/api/infos', requireLogin, async (req, res) => {
       ORDER BY i.angeheftet DESC, i.position, i.sichtbar_ab DESC NULLS LAST, i.id DESC
     `, [req.session.klasse, istAdmin, heute]);
     res.json({ heute, news: r.rows.filter(x => x.art === 'news'), karten: r.rows.filter(x => x.art === 'karte') });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.post('/api/admin/infos', requireAdmin, async (req, res) => {
@@ -109,7 +110,7 @@ router.post('/api/admin/infos', requireAdmin, async (req, res) => {
       [req.session.klasse, e.art, e.subjectId, e.titel, e.text, JSON.stringify(e.links), e.farbe,
        e.sichtbarAb, e.sichtbarBis, e.angeheftet, position, req.session.userId]);
     res.json({ ok: true, id: r.rows[0].id });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Aendern: nur, was mitgeschickt wird - der Rest bleibt, wie er ist.
@@ -134,7 +135,7 @@ router.put('/api/admin/infos/:id', requireAdmin, async (req, res) => {
       [e.subjectId, e.titel, e.text, JSON.stringify(e.links), e.farbe, e.sichtbarAb, e.sichtbarBis,
        e.angeheftet, position, vorher.id]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 router.delete('/api/admin/infos/:id', requireAdmin, async (req, res) => {
@@ -143,7 +144,7 @@ router.delete('/api/admin/infos/:id', requireAdmin, async (req, res) => {
       [req.params.id, req.session.klasse]);
     if (!r.rows.length) return res.status(404).json({ error: 'Nicht gefunden' });
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 // Karte in ihrer Spalte eins nach oben/unten. Die ganze Spalte wird in EINER Anweisung neu
@@ -167,7 +168,7 @@ router.post('/api/admin/infos/:id/verschieben', requireAdmin, async (req, res) =
        FROM (SELECT unnest($1::int[]) AS id, generate_subscripts($1::int[], 1) AS pos) v
        WHERE i.id = v.id`, [spalte]);
     res.json({ ok: true });
-  } catch(e) { res.status(500).json({ error: 'Serverfehler' }); }
+  } catch (e) { serverfehler(req, res, e); }
 });
 
 module.exports = router;
