@@ -1,252 +1,223 @@
-// Lerntheken-Übersicht der Lernbegleitung: Tabelle je Schüler:in, Korrektur, Kurs, Freigabe,
-// Ansicht als Schüler:in, CSV-Export.
+// Lerntheken-Übersicht der Lernbegleitung: eine Zeile je Schüler:in mit Filtern, Korrektur mit einem
+// Tipp, Baustein-Übersicht, "Ansicht von …", CSV-Export. Alles zu einer Person und das Freischalten
+// stehen in lerntheken-person.js.
 
-// ══ Admin: load students ══════════════════════════════════════════════════════
+// ══ Laden ═════════════════════════════════════════════════════════════════════
 let adminRefreshTimer = null;
+let _ueLauf = 0;   // nur die jüngste Antwort gilt - sonst überschreibt ein alter Stand eine frische Korrektur
 async function loadStudents() {
+  const lauf = ++_ueLauf;
   try {
-    // Load lerntheke metadata once
     if (!ltMeta.length) {
       const mr = await fetch('/api/lerntheken-meta');
       if (mr.ok) ltMeta = await mr.json();
     }
-
-    loadLzkPanel();
-
     const r = await fetch('/api/admin/students');
     if (!r.ok) { console.error('loadStudents failed:', r.status); return; }
-    allStudents = await r.json();
+    const schueler = await r.json();
+    if (lauf !== _ueLauf) return;
     // Ansehen schreibt nie. Hier lief frueher autoMigrateLzk() - bei jedem Laden (alle 30 s)
     // legte es fuer "verwaiste" LZK eine Lerntheken-LZK an und kopierte so auch freie LZK
     // (Fehler bis 7ba7a50). Die Altdaten, fuer die es gedacht war, gibt es nicht mehr.
-
-    const sr = await fetch('/api/admin/stats');
-    if (sr.ok) {
-      const stats = await sr.json();
-      document.getElementById('admin-title').textContent = `Tandem ${stats.klasse} – Fortschritt`;
-      const lt = ltMeta[0];
-      const statCards = lt ? Object.entries(lt.groups).map(([g, grp]) => {
-        const n = allStudents.filter(s => {
-          if (s.aktiv === false) return false;
-          const ap = buildAp(s, lt);
-          const gd = parseGroupsForLt(lt, ap[lt.key], ap[lt.abgabeKey], s.korrektur);
-          return gd[g] && gd[g].complete;
-        }).length;
-        const label = g === 'Pflicht' ? `${g} ✓` : `${g} LZK bereit`;
-        return `<div class="stat-card"><div class="stat-val">${n}</div><div class="stat-lbl">${label}</div></div>`;
-      }).join('') : '';
-      document.getElementById('stats-row').innerHTML = `
-        <div class="stat-card"><div class="stat-val">${stats.total}</div><div class="stat-lbl">Schüler:innen</div></div>
-        <div class="stat-card"><div class="stat-val">${stats.active}</div><div class="stat-lbl">Aktiv (7 Tage)</div></div>
-        ${statCards}
-      `;
-    }
-    filterTable();
+    allStudents = schueler;
+    ueNeuZeichnen();
   } catch(e) { console.error('loadStudents error:', e); }
 }
+// Liste und, falls offen, das Fenster der Person - nach jeder Änderung.
+function ueNeuZeichnen() {
+  filterTable();
+  ltPersonZeichnen();
+}
 
-// Zeichnet die Tabelle; gesucht = der Suchbegriff, nach dem `students` schon gefiltert ist (filterTable).
-function renderTable(students, gesucht = '') {
-  // Passive Schüler:innen (Klassen-Übersicht → "⏸ Passiv") tauchen in der Lerntheken-Übersicht
-  // nicht mehr auf - Verwaltung/Reaktivierung bleibt weiterhin über die Klassen-Übersicht möglich.
-  students = students.filter(s => s.aktiv !== false);
-  const tbody = document.getElementById('stbl');
-  const lt = ltMeta[0];
-  const thead = tbody.closest('table').querySelector('thead tr');
+// ══ Stand einer Person ════════════════════════════════════════════════════════
+const LZK_TYPEN = ['Basis', 'Aufbau'];
+const ueTitel = lt => lt.title.replace(/^Baustein\s+/, '');
+// Ein Wert als Argument in einem onclick="…".
+const ueArg = v => escHtml(JSON.stringify(v));
+// Woran sie zuletzt gearbeitet hat (null = noch nirgends).
+function ltAktuell(s) {
+  const lai = s.last_active_info;
+  return (lai && lai.key && ltMeta.find(l => lai.key.startsWith(l.key.split('_v')[0]))) || null;
+}
+// Alles zu einer Person in einer Lerntheke.
+//  zaehlt(g): Aufbau entfällt im G-Kurs
+//  pruefen: Gruppen, deren Abgabe auf eine Korrektur wartet;  geplant: LZK mit Termin, noch ohne Ergebnis
+function ltStand(s, lt) {
+  const kurs = kursInLt(s, lt), { groups, pct, steps } = studentLtStats(s, lt);
+  const lzk = {};
+  LZK_TYPEN.filter(typ => lt.groups[typ]).forEach(typ => {
+    const e = lzkEintrag(s.lzk, lt.key, typ);
+    if (e && (!e.verwaist || lt === ltAktuell(s))) lzk[typ] = e;   // Altfälle nur einmal zeigen
+  });
+  const zaehlt = g => !(g === 'Aufbau' && kurs === 'G');
+  return { lt, kurs, groups, pct, steps, lzk, zaehlt,
+    pruefen: Object.keys(lt.groups).filter(g => g !== 'Pflicht' && zaehlt(g) && groups[g].abgabe && groups[g].korStatus === 'ausstehend'),
+    geplant: Object.keys(lzk).filter(t => lzk[t].status === 'ausstehend' && lzk[t].datum && lzk[t].anfrage !== 'abgelehnt' && !lzk[t].verwaist) };
+}
+// Ganze Tage seit der letzten Arbeit in einer Lerntheke (Infinity = noch nie).
+function ueTage(s) {
+  const u = s.last_active_info && s.last_active_info.updated_at;
+  if (!u) return Infinity;
+  const tag = d => { const t = new Date(d); t.setHours(12, 0, 0, 0); return t; };
+  return Math.max(0, Math.round((tag(new Date()) - tag(u)) / 864e5));
+}
+function ueWann(s) {
+  const n = ueTage(s);
+  return n === Infinity ? 'noch nie' : n === 0 ? 'heute' : n === 1 ? 'gestern' : `vor ${n} Tagen`;
+}
 
-  if (!students.length) {
-    if (thead) thead.innerHTML = '<th>Name</th><th>–</th>';
-    tbody.innerHTML = `<tr><td colspan="2" style="color:var(--ink2);text-align:center;padding:24px;">${gesucht ? `Niemand gefunden für „${escHtml(gesucht)}“.` : 'Noch keine Schüler:innen angelegt.'}</td></tr>`;
-    return;
+// ══ Liste mit Filtern ═════════════════════════════════════════════════════════
+// "Zu prüfen" und "LZK geplant" schauen in ALLE Lerntheken einer Person: wer in einer abgibt und die
+// nächste anfängt, fiel sonst heraus. Dort kann eine Person deshalb mehrere Zeilen haben.
+const UE_LANGE_TAGE = 7;
+const UE_FILTER = {
+  alle:    { passt: () => true, leer: 'Noch keine Schüler:innen angelegt.' },
+  pruefen: { passt: x => x.stand.pruefen.length > 0, jeLt: true, leer: '✓ Nichts zu prüfen.' },
+  lzk:     { passt: x => x.stand.geplant.length > 0, jeLt: true, leer: 'Keine LZK geplant.' },
+  lange:   { passt: x => ueTage(x.s) > UE_LANGE_TAGE, leer: `Alle haben in den letzten ${UE_LANGE_TAGE} Tagen gearbeitet.` },
+};
+let ueFilter = { art: 'alle', lt: '' };
+// Gerade Geprüftes bleibt unter "Zu prüfen" stehen, bis man den Filter wechselt: verschwände die Zeile
+// sofort, träfe ein zweites Tippen das ✓ der nächsten Person.
+const ueGeprueft = new Set();   // 'userId|lerntheke'
+
+function ueZeilen(art, mitGeprueften) {
+  const f = UE_FILTER[art];
+  return allStudents.filter(s => s.aktiv !== false)   // Passive stehen nur in der Tandem-Übersicht
+    .flatMap(s => (f.jeLt ? ltMeta : [ltAktuell(s)]).map(lt => ({ s, lt, stand: lt && ltStand(s, lt) })))
+    .filter(x => !ueFilter.lt || (x.lt && x.lt.key === ueFilter.lt))
+    .filter(x => f.passt(x) || (mitGeprueften && art === 'pruefen' && ueGeprueft.has(x.s.id + '|' + x.lt.key)));
+}
+function ueFilterSetzen(neu) {
+  Object.assign(ueFilter, neu);
+  ueGeprueft.clear();
+  filterTable();
+}
+// Zeichnet die Liste mit Suche und Filter, die gerade eingestellt sind. Alles, was neu zeichnet, geht hier
+// durch - die Übersicht lädt alle 30 s neu, und dabei sprang sie bis 2026-12-23 auf alle zurück.
+function filterTable() {
+  const feld = document.getElementById('search-inp');
+  const gesucht = String((feld && feld.value) || '').trim().toLowerCase();
+  const passt = s => String(s.username || '').toLowerCase().includes(gesucht);
+  const matrix = adminViewMode === 'matrix';
+  document.getElementById('admin-title').textContent = `Tandem ${me.klasse} – Fortschritt`;
+  document.getElementById('ue-filter').hidden = matrix;
+  document.getElementById('ue-zurueck').hidden = !matrix;
+  if (matrix) { matrixZeichnen(allStudents.filter(s => s.aktiv !== false && passt(s)), gesucht); return; }
+  ueFilterZeichnen();
+  listeZeichnen(ueZeilen(ueFilter.art, true).filter(x => passt(x.s)), gesucht);
+}
+function ueFilterZeichnen() {
+  Object.keys(UE_FILTER).forEach(art => {
+    document.getElementById('ue-n-' + art).textContent = ueZeilen(art).length;
+    const k = document.getElementById('ue-f-' + art), an = art === ueFilter.art;
+    k.classList.toggle('an', an);
+    k.setAttribute('aria-pressed', String(an));
+  });
+  const wahl = document.getElementById('ue-lt');
+  if (wahl.options.length !== ltMeta.length + 1) {   // nur einmal: ein Neuzeichnen schlösse die offene Auswahl
+    wahl.innerHTML = '<option value="">Alle Lerntheken</option>'
+      + ltMeta.map(l => `<option value="${escHtml(l.key)}">${escHtml(ueTitel(l))}</option>`).join('');
+    wahl.value = ueFilter.lt;
   }
+}
+function tabelleZeichnen(art, kopf, zeilen, leer) {
+  document.getElementById('ue-tabelle').className = art;
+  document.getElementById('ue-kopf').innerHTML = kopf;
+  document.getElementById('stbl').innerHTML = zeilen || `<tr><td class="ue-leer" colspan="20">${escHtml(leer)}</td></tr>`;
+}
+function listeZeichnen(zeilen, gesucht) {
+  const gruppen = [...new Set(ltMeta.flatMap(l => Object.keys(l.groups)))];
+  const emoji = g => (ltMeta.find(l => l.groups[g]).groups[g].emoji || '');
+  const lt = ltMeta.find(l => l.key === ueFilter.lt);
+  tabelleZeichnen('ue-liste',
+    `<th>Name</th><th class="ue-s-lt">${UE_FILTER[ueFilter.art].jeLt ? 'Lerntheke' : 'Arbeitet an'}</th>`
+      + gruppen.map(g => `<th class="ue-s-${g === 'Pflicht' ? 'pflicht' : 'gruppe'}">${emoji(g)} ${escHtml(g)}</th>`).join('')
+      + '<th class="ue-s-lzk">LZK</th><th class="ue-s-wann">Zuletzt aktiv</th><th class="ue-s-auge"></th>',
+    zeilen.map(x => ueZeileHtml(x, gruppen)).join(''),
+    gesucht ? `Niemand gefunden für „${gesucht}“.`
+      : lt && ueFilter.art === 'alle' ? `Gerade arbeitet niemand an „${ueTitel(lt)}“.` : UE_FILTER[ueFilter.art].leer);
+}
+function ueZeileHtml({ s, lt, stand }, gruppen) {
+  const kurs = lt ? stand.kurs : (s.kurs || 'E');
+  // Was in anderen Lerntheken wartet, steht klein darunter.
+  const auch = UE_FILTER[ueFilter.art].jeLt ? [] : ltMeta.filter(l => l !== lt).map(l => ltStand(s, l))
+    .filter(x => x.pruefen.length || x.geplant.length).map(x => `${x.pruefen.length ? '📋' : '📝'} ${escHtml(ueTitel(x.lt))}`);
+  const lzk = !lt ? '' : Object.entries(stand.lzk).map(([typ, e]) => `<div>${typ} ${lzkKurzHtml(e)}</div>`).join('');
+  return `<tr>
+    <td><button type="button" class="ue-name" onclick="ltPersonOeffnen(${s.id})"><span>${escHtml(s.username)}</span>${kurs === 'G' ? '<b title="G-Kurs">G</b>' : ''}</button></td>
+    <td>${lt ? escHtml(ueTitel(lt)) : UE_NICHTS}${auch.length ? `<div class="ue-auch">auch ${auch.join(', ')}</div>` : ''}</td>
+    ${gruppen.map(g => `<td>${lt ? ueGruppeHtml(s, stand, g) : UE_NICHTS}</td>`).join('')}
+    <td class="ue-lzk">${lzk || UE_NICHTS}</td>
+    <td class="${ueTage(s) > UE_LANGE_TAGE ? 'ue-lange' : 'ue-leise'}">${ueWann(s)}</td>
+    <td>${lt ? `<button type="button" class="btn-icon ue-auge" title="So sieht ${escHtml(s.username)} die Lerntheke" aria-label="Ansicht von ${escHtml(s.username)}" onclick="viewStudent(${s.id}, ${ueArg(s.username)}, ${ueArg(lt.key)})">👁</button>` : ''}</td>
+  </tr>`;
+}
+const UE_NICHTS = '<span class="ue-leise">–</span>';
+// Eine Gruppe in der Liste: wie weit, und was mit der Abgabe ist.
+function ueGruppeHtml(s, stand, g) {
+  const st = stand.groups[g];
+  if (!st || !stand.zaehlt(g)) return UE_NICHTS;
+  if (st.complete) return '<span class="ue-ok" title="fertig und bestanden">✓</span>';
+  if (stand.pruefen.includes(g)) return korrekturKnoepfe(s, stand.lt, g, '📋');
+  if (st.korStatus === 'nicht_bestanden') return '<span class="ue-nein">✗ überarbeiten</span>';
+  if (st.korOk) return `<span class="ue-ok">✓</span> ${st.done}/${st.req}`;
+  if (st.stationsOk) return '<span title="Stationen fertig, noch nicht abgegeben">fertig</span>';
+  if (!st.done) return `<span class="ue-leise">0/${st.req}</span>`;
+  return `<span class="ue-weit"><span>${st.done}/${st.req}</span><span class="ue-balken"><i style="width:${Math.min(100, Math.round(st.done / st.req * 100))}%"></i></span></span>`;
+}
 
-  // ── MATRIX MODE ────────────────────────────────────────────────────────────
-  if (adminViewMode === 'matrix') {
-    if (thead) {
-      thead.innerHTML = '<th>Name</th>' +
-        ltMeta.map(l => `<th>${l.title}</th>`).join('') +
-        '<th>Zuletzt aktiv</th><th></th>';
-    }
-    tbody.innerHTML = students.map(s => {
-      const ltCells = ltMeta.map(lti => {
-        const { groups, pct } = studentLtStats(s, lti);
-        const color = pct===100?'#16a34a':pct>0?'#d97706':'#94a3b8';
-        const bg    = pct===100?'#f0fdf4':pct>0?'#fffbeb':'#f8fafc';
-        const groupOrder = Object.keys(lti.groups);
-        const gBadges = groupOrder.map(g => {
-          const st = groups[g]||{};
-          const c = st.stationsOk?'#16a34a':st.done>0?'#d97706':'#94a3b8';
-          const bb= st.stationsOk?'#f0fdf4':st.done>0?'#fffbeb':'#f8fafc';
-          return `<span class="lt-pct-g" style="background:${bb};color:${c};">${g[0]}:${st.stationsOk?'✓':(st.done||0)+'/'+st.req}</span>`;
-        }).join('');
+// ══ Korrektur ═════════════════════════════════════════════════════════════════
+const KORREKTUR_TEXT = { bestanden: '✓ bestanden', nicht_bestanden: '✗ überarbeiten', ausstehend: 'wieder offen' };
+function korrekturKnoepfe(s, lt, g, davor) {
+  const k = (status, zeichen, wort) => `<button type="button" class="${status === 'bestanden' ? 'ja' : 'nein'}" aria-label="${escHtml(`${s.username}, ${g}: ${wort}`)}" title="${wort}"
+    onclick="setKorrektur(${s.id}, ${ueArg(g)}, '${status}', ${ueArg(lt.key)})">${zeichen}</button>`;
+  return `<span class="ue-pruefen"><span class="ue-davor">${davor}</span>${k('bestanden', '✓', 'bestanden')}${k('nicht_bestanden', '✗', 'überarbeiten')}</span>`;
+}
+const _korLaeuft = new Set();
+async function setKorrektur(userId, gruppe, status, ltKey, zurueck) {
+  const person = () => allStudents.find(x => x.id === userId), lt = ltMeta.find(l => l.key === ltKey), s = person();
+  if (!s || !lt) return;
+  const vorher = ltStand(s, lt).groups[gruppe].korStatus, marke = [userId, ltKey, gruppe].join('|');
+  if (vorher === status || _korLaeuft.has(marke)) return;
+  _korLaeuft.add(marke);
+  const ok = await sendeOderMelde('/api/admin/korrektur', { userId, gruppe, status, lerntheke: ltKey },
+    'Die Korrektur ließ sich nicht speichern.');
+  _korLaeuft.delete(marke);
+  if (!ok) return;
+  const p = person();   // inzwischen kann neu geladen worden sein
+  if (p) p.korrektur = (p.korrektur || []).filter(k => !(k.gruppe === gruppe && k.lerntheke === ltKey))
+    .concat({ gruppe, status, notiz: '', lerntheke: ltKey });
+  ueGeprueft.add(userId + '|' + ltKey);
+  ueNeuZeichnen();
+  if (!zurueck) hinweisMitKnopf(`${s.username} · ${gruppe}: ${KORREKTUR_TEXT[status]}`, '↩ Rückgängig',
+    () => setKorrektur(userId, gruppe, vorher, ltKey, true));
+  loadStudents();
+}
+
+// ══ Baustein-Übersicht: alle Lerntheken nebeneinander ═════════════════════════
+function matrixZeichnen(students, gesucht) {
+  const farbe = (fertig, begonnen) => fertig ? 'background:#f0fdf4;color:#15803d;' : begonnen ? 'background:#fffbeb;color:#92400e;' : 'background:#f8fafc;color:#64748b;';
+  tabelleZeichnen('', '<th>Name</th>' + ltMeta.map(l => `<th class="ue-umbruch">${escHtml(ueTitel(l))}</th>`).join('') + '<th>Zuletzt aktiv</th>',
+    students.map(s => `<tr>
+      <td><button type="button" class="ue-name" onclick="ltPersonOeffnen(${s.id})"><span>${escHtml(s.username)}</span></button></td>
+      ${ltMeta.map(lt => {
+        const { groups, pct } = studentLtStats(s, lt);
         return `<td><div class="lt-pct-cell">
-          <span class="lt-pct-pill" style="background:${bg};color:${color};">${pct===100?'✓ ':''} ${pct}%</span>
-          <div class="lt-pct-groups">${gBadges}</div>
+          <span class="lt-pct-pill" style="${farbe(pct === 100, pct > 0)}">${pct === 100 ? '✓ ' : ''}${pct} %</span>
+          <div class="lt-pct-groups">${Object.keys(lt.groups).map(g => {
+            const st = groups[g];
+            return `<span class="lt-pct-g" style="${farbe(st.stationsOk, st.done > 0)}">${g.slice(0, 2)}:${st.stationsOk ? '✓' : st.done + '/' + st.req}</span>`;
+          }).join('')}</div>
         </div></td>`;
-      }).join('');
-      const lai = s.last_active_info;
-      const lastDate = lai&&lai.updated_at ? new Date(lai.updated_at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '–';
-      return `<tr data-name="${s.username}">
-        <td style="font-weight:600;cursor:pointer;" onclick="openStudentSummary(${s.id},'${s.username}')">${s.username} <span style="color:var(--blue);font-size:11px;">↗</span></td>
-        ${ltCells}
-        <td style="color:var(--ink2);">${lastDate}</td>
-        <td><div class="action-btns">
-          <button class="btn-icon" onclick="viewStudent(${s.id},'${s.username}')">👁</button>
-        </div></td>
-      </tr>`;
-    }).join('');
-    return;
-  }
-
-  // ── GROUPS MODE (default) ──────────────────────────────────────────────────
-  const multiLt = ltMeta.length > 1;
-  const colCount = lt ? Object.keys(lt.groups).length + 5 + (multiLt ? 1 : 0) : 9;
-
-  // Update table header dynamically
-  if (thead && lt) {
-    const groupHeaders = Object.entries(lt.groups)
-      .map(([g, info]) => `<th>${info.emoji} ${g}</th>`).join('');
-    const ltHeader = multiLt ? '<th>Mathe-Lerntheke</th>' : '';
-    thead.innerHTML = `<th>Name</th>${groupHeaders}<th>Abgaben</th><th>Korrektur</th><th>LZK</th>${ltHeader}<th>Zuletzt aktiv</th><th></th>`;
-  }
-
-  tbody.innerHTML = students.map(s => {
-    // Support both new format (all_progress) and old server format (prog/abgabe)
-    const ap = buildAp(s, lt);
-
-    // Determine the effective lerntheke for this student (needed for all columns)
-    // Priority: 1) DB-assigned active_lerntheke, 2) last-touched LT, 3) first in ltMeta
-    const lai = s.last_active_info;
-    const lastDate = lai && lai.updated_at
-      ? new Date(lai.updated_at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
-      : '–';
-    const lastLt = lai ? ltMeta.find(l => lai.key && lai.key.startsWith(l.key.split('_v')[0])) : null;
-    const activeLtKey = (lastLt || ltMeta[0] || {}).key || (lt||{}).key;
-    const kor = korForLt(s.korrektur, activeLtKey);
-
-    // Per-lerntheke group stats
-    const ltRows = ltMeta.map(lti => {
-      const g = parseGroupsForLt(lti, ap[lti.key], ap[lti.abgabeKey], kor);
-      return { lti, g };
-    });
-    const activeLtRow = ltRows.find(r => r.lti.key === activeLtKey);
-    const { lti: primaryLt, g } = activeLtRow || ltRows[0] || { lti: lt, g: {} };
-    const primaryGroupOrder = primaryLt ? Object.keys(primaryLt.groups) : [];
-    // Tabellenkopf ist über alle Lerntheken hinweg fix (aus ltMeta[0]) - jede Zeile muss
-    // genau so viele <td> liefern, sonst verschiebt sich der Inhalt für Lerntheken mit
-    // weniger Gruppen (z.B. Wahrscheinlichkeit und Zufall ohne Aufbau).
-    const headerGroupOrder = lt ? Object.keys(lt.groups) : primaryGroupOrder;
-
-    const groupCells = headerGroupOrder.map(grp => {
-      if (!primaryLt || !primaryLt.groups || !primaryLt.groups[grp]) {
-        return `<td><span style="color:var(--ink2);font-size:12px;">–</span></td>`;
-      }
-      const st = g[grp] || { done:0, req:1, total:1, complete:false, stationsOk:false };
-      const pct = st.total > 0 ? Math.min(100, Math.round(st.done / st.total * 100)) : 0;
-      const cls = st.complete ? 'gpill-ok' : st.stationsOk ? 'gpill-partial' : 'gpill-none';
-      const lbl = st.complete ? '✓' : `${st.done}/${st.req}`;
-      return `<td>
-        <span class="gpill ${cls}">${lbl}</span>
-        <div class="mini-bar" style="margin-top:4px;">
-          <div class="mini-fill" style="width:${pct}%;background:${st.complete?'#16a34a':st.stationsOk?'#d97706':'#3b82f6'};"></div>
-        </div>
-      </td>`;
-    }).join('');
-
-    const nonPflicht = primaryGroupOrder.filter(g => g !== 'Pflicht');
-    const abgaben = nonPflicht
-      .filter(gr => g[gr] && g[gr].abgabe)
-      .map(gr => `<span class="gpill gpill-ok">${gr}</span>`)
-      .join('') || '<span style="color:var(--ink2);font-size:12px;">–</span>';
-
-    const korCell = nonPflicht.map(gr => {
-      const k = kor[gr] || {};
-      const st = k.status || 'ausstehend';
-      const hasAbgabe = g[gr] && g[gr].abgabe;
-      const hasKor = k.status && k.status !== 'ausstehend';
-      if (!hasAbgabe && !hasKor) return '';
-      return `<div class="kor-cell" style="margin-bottom:2px;">
-        <span style="font-size:10px;color:var(--ink2);font-weight:600;">${gr}${hasAbgabe?' 📋':''}</span>
-        <div style="display:flex;gap:4px;">
-          <button class="kor-btn bestanden ${st==='bestanden'?'active':''}"
-            onclick="setKorrektur(${s.id},'${gr}','bestanden','${primaryLt ? primaryLt.key : ''}',event)">✓</button>
-          <button class="kor-btn nicht_bestanden ${st==='nicht_bestanden'?'active':''}"
-            onclick="setKorrektur(${s.id},'${gr}','nicht_bestanden','${primaryLt ? primaryLt.key : ''}',event)">✗</button>
-        </div>
-      </div>`;
-    }).join('');
-
-    const activeLt = lastLt || primaryLt;
-    const ltCell = multiLt
-      ? `<td>${lastLt ? `<span class="gpill pill-blue">${lastLt.title}</span>` : '–'}</td>`
-      : '';
-
-    const globalKurs = s.kurs || 'E';
-    const accessToggles = ltMeta.map(lti => {
-      const accessEntry = (s.access||[]).find(a => a.lerntheke === lti.key);
-      const gesperrt = accessEntry ? accessEntry.gesperrt : true;
-      const ltKurs = accessEntry?.kurs || globalKurs;
-      const overrideClass = accessEntry?.kurs ? (ltKurs==='G'?'kurs-g':'kurs-e') : 'kurs-e';
-      const overrideStyle = accessEntry?.kurs ? '' : 'opacity:.4;';
-      const kursBtnHtml = !gesperrt
-        ? `<button class="kurs-lt-btn ${overrideClass}" style="${overrideStyle}"
-            title="Kurs für diese Mathe-Lerntheke (überschreibt globalen Kurs)"
-            onclick="setKursLt(event,${s.id},'${lti.key}','${ltKurs==='G'?'E':'G'}',this,'${globalKurs}')">${ltKurs}</button>`
-        : '';
-      return `<span style="display:inline-flex;align-items:center;gap:2px;">
-        <button class="access-btn ${gesperrt?'locked':'open'}"
-          onclick="toggleAccess(${s.id},'${lti.key}',${!gesperrt},this)">
-          ${gesperrt?'🔒':'🔓'} ${lti.title.split(' ').slice(-1)[0]}
-        </button>${kursBtnHtml}</span>`;
-    }).join('');
-
-    return `<tr data-name="${s.username}">
-      <td style="font-weight:600;cursor:pointer;" onclick="openStudentSummary(${s.id},'${s.username}')">
-        ${s.username} <span style="color:var(--blue);font-size:11px;">↗</span>
-        <button class="kurs-btn ${globalKurs==='G'?'kurs-g':'kurs-e'}" style="margin-left:4px;"
-          title="Globaler Kurs – klicken zum Wechseln"
-          onclick="setKurs(event,${s.id},'${globalKurs==='G'?'E':'G'}',this)">${globalKurs}-Kurs</button>
-      </td>
-      ${groupCells}
-      <td>${abgaben}</td>
-      <td>${korCell||'<span style="color:var(--ink2);font-size:12px;">–</span>'}</td>
-      <td>${lzkCellHtml(s.lzk, s, activeLt)}</td>
-      ${ltCell}
-      <td style="color:var(--ink2);">${lastDate}</td>
-      <td>
-        <div class="action-btns">
-          <button class="btn-icon" onclick="viewStudent(${s.id},'${s.username}')">👁</button>
-        </div>
-        <div class="access-toggle">${accessToggles}</div>
-      </td>
-    </tr>`;
-  }).join('');
+      }).join('')}
+      <td class="ue-leise">${ueWann(s)}</td>
+    </tr>`).join(''),
+    gesucht ? `Niemand gefunden für „${gesucht}“.` : UE_FILTER.alle.leer);
 }
 
-function openStudentSummary(userId, username) {
-  const s = allStudents.find(st => st.id === userId);
-  if (!s) return;
-  document.getElementById('summary-name').textContent = `Arbeitsstand: ${username}`;
-  const content = ltMeta.map(lt => {
-    const { groups, pct } = studentLtStats(s, lt);
-    const color = pct===100?'#16a34a':pct>0?'#d97706':'#94a3b8';
-    const groupBadges = ltGruppenPills(lt, groups);
-    return `<div class="summary-lt">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <div class="summary-lt-title">${lt.title}</div>
-        <button class="btn-sm" onclick="closeModal('modal-summary');viewStudent(${userId},'${username}')">👁 Ansehen</button>
-      </div>
-      <div class="summary-groups">${groupBadges}</div>
-      <div class="summary-bar-wrap"><div class="summary-bar-fill" style="width:${pct}%;background:${color};"></div></div>
-      <div class="summary-pct">${pct}% der Anforderungen</div>
-    </div>`;
-  }).join('');
-  document.getElementById('summary-content').innerHTML = content || '<p style="color:var(--ink2);">Keine Mathe-Lerntheken gefunden.</p>';
-  openModal('modal-summary');
-}
-
-// Je Gruppe einer Lerntheke eine Pille (Stationen, 📋 Abgabe, ✓ Bestanden) - im Arbeitsstand-
-// Fenster und im Personen-Fenster.
+// Je Gruppe einer Lerntheke eine Pille (Stationen, 📋 Abgabe, ✓ Bestanden) - im Personen-Fenster
+// (personen-fenster.js).
 function ltGruppenPills(lt, groups) {
   return Object.keys(lt.groups).map(g => {
     const st = groups[g]||{};
@@ -262,25 +233,6 @@ function ltGruppenPills(lt, groups) {
     return `<span class="gpill" style="background:${bb};color:${c};">${txt}</span>`;
   }).join('');
 }
-
-// Die Tabelle mit der Suche, die gerade im Feld steht. Alles, was neu zeichnet, geht hier durch - die
-// Übersicht lädt alle 30 s neu, und dabei sprang sie bis 2026-12-23 auf alle zurück.
-function filterTable() {
-  const feld = document.getElementById('search-inp');
-  const q = String((feld && feld.value) || '').trim().toLowerCase();
-  renderTable(allStudents.filter(s => String(s.username || '').toLowerCase().includes(q)), q);
-}
-
-// ══ CSV Export ════════════════════════════════════════════════════════════════
-
-async function setKorrektur(userId, gruppe, status, lerntheke, event) {
-  event.stopPropagation();
-  await sendeOderMelde('/api/admin/korrektur', { userId, gruppe, status, lerntheke: lerntheke || '' },
-    'Die Korrektur ließ sich nicht speichern.');
-  loadStudents();
-}
-
-// ── Active Lerntheke (Student) ────────────────────────────────────────────────
 
 // ── Kurs-Buttons ──────────────────────────────────────────────────────────────
 async function setKurs(e, userId, newKurs, btn, subjectId) {
@@ -307,36 +259,6 @@ async function setAktiv(e, userId, newAktiv) {
   renderKlasseTable();
 }
 
-async function setKursLt(e, userId, ltKey, newKurs, btn, globalKurs) {
-  e.stopPropagation();
-  if (!(await sendeOderMelde('/api/admin/set-kurs', { userId, kurs: newKurs, lerntheke: ltKey }, 'Der Kurs ließ sich nicht ändern.'))) return;
-  const s = allStudents.find(st => st.id === userId);
-  if (s) {
-    const acc = (s.access||[]).find(a => a.lerntheke === ltKey);
-    if (acc) acc.kurs = newKurs; else (s.access = s.access||[]).push({ lerntheke: ltKey, gesperrt: false, kurs: newKurs });
-  }
-  const isOverride = newKurs !== globalKurs;
-  btn.textContent = newKurs;
-  btn.className = `kurs-lt-btn ${newKurs==='G'?'kurs-g':'kurs-e'}`;
-  btn.style.opacity = isOverride ? '1' : '.4';
-  btn.onclick = e2 => setKursLt(e2, userId, ltKey, newKurs==='G'?'E':'G', btn, globalKurs);
-}
-
-// ── Access Toggle ─────────────────────────────────────────────────────────────
-async function toggleAccess(userId, lerntheke, gesperrt, btn) {
-  if (!(await sendeOderMelde('/api/admin/access', { userId, lerntheke, gesperrt },
-    gesperrt ? 'Das Sperren hat nicht geklappt.' : 'Das Freischalten hat nicht geklappt.'))) return;
-  // Auch in den geladenen Daten - sonst zeigt die Suche bis zum nächsten Laden den alten Stand.
-  const s = allStudents.find(st => st.id === userId);
-  if (s) {
-    const acc = (s.access || []).find(a => a.lerntheke === lerntheke);
-    if (acc) acc.gesperrt = gesperrt; else (s.access = s.access || []).push({ lerntheke, gesperrt, kurs: null });
-  }
-  btn.className = `access-btn ${gesperrt?'locked':'open'}`;
-  btn.innerHTML = `${gesperrt?'🔒':'🔓'} ${btn.textContent.trim().split(' ').slice(-1)[0]}`;
-  btn.onclick = () => toggleAccess(userId, lerntheke, !gesperrt, btn);
-}
-
 // ── Ansicht einer Schüler:in ("Ansicht von …") ────────────────────────────────
 // Zeigt die zuletzt bearbeitete Lerntheke (oder die in der Auswahl gewählte) so, wie die Person sie sieht: ihr Stand, ihre Kursung, ihre
 // Korrektur und LZK. Nur zum Ansehen - das iframe speichert nichts (ansicht in RELOAD_PROGRESS), und
@@ -345,8 +267,7 @@ let viewingStudent = null;
 
 async function viewStudent(userId, username, ltKey) {
   const s = allStudents.find(st => st.id === userId);
-  const lai = s && s.last_active_info;   // zuletzt bearbeitet
-  const lt = ltMeta.find(l => l.key === ltKey) || (lai && ltMeta.find(l => lai.key && lai.key.startsWith(l.key.split('_v')[0]))) || ltMeta[0];
+  const lt = ltMeta.find(l => l.key === ltKey) || (s && ltAktuell(s)) || ltMeta[0];
   if (!s || !lt) return;
   let progress, korrektur;
   try {
@@ -369,7 +290,7 @@ async function viewStudent(userId, username, ltKey) {
     if (!frame.contentWindow || !viewingStudent || viewingStudent.userId !== userId) return;
     lernstandSchluessel().forEach(k => localStorage.removeItem(k));
     Object.entries(progress).forEach(([k, v]) => localStorage.setItem(k, v));
-    localStorage.setItem('_kurs', (s.access || []).find(a => a.lerntheke === lt.key)?.kurs || s.kurs || 'E');
+    localStorage.setItem('_kurs', kursInLt(s, lt));
     frame.contentWindow.postMessage({ type: 'RELOAD_PROGRESS', ansicht: { korrektur, lzk: s.lzk || [] } }, '*');
   };
   frame.src = lt.url + '?v=' + Date.now();

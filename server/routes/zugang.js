@@ -21,6 +21,30 @@ router.post('/api/admin/access', requireAdmin, async (req, res) => {
   } catch (e) { serverfehler(req, res, e); }
 });
 
+// Eine Lerntheke für mehrere auf einmal freischalten/sperren (Fenster "🔓 Freischalten"). Ein Befehl
+// für alle: gehört auch nur eine Person nicht ins Tandem, wird nichts geändert.
+router.post('/api/admin/access/mehrere', requireAdmin, async (req, res) => {
+  try {
+    const { lerntheke, freischalten = [], sperren = [] } = req.body;
+    const ids = liste => Array.isArray(liste) && liste.every(Number.isInteger);
+    if (typeof lerntheke !== 'string' || !lerntheke || !ids(freischalten) || !ids(sperren))
+      return res.status(400).json({ error: 'lerntheke, freischalten und sperren nötig' });
+    const alle = [...new Set([...freischalten, ...sperren])];
+    if (!alle.length || alle.length !== freischalten.length + sperren.length)
+      return res.status(400).json({ error: 'Jede Person genau einmal: freischalten oder sperren' });
+    const da = await pool.query(`SELECT id FROM users WHERE id = ANY($1::int[]) AND klasse=$2 AND role='student'`,
+      [alle, req.session.klasse]);
+    if (da.rows.length !== alle.length)
+      return res.status(404).json({ error: 'Nicht alle gefunden – bitte neu laden. Es wurde nichts geändert.' });
+    await pool.query(`
+      INSERT INTO lerntheke_access (user_id, lerntheke, gesperrt, updated_at)
+      SELECT id, $2, id = ANY($3::int[]), NOW() FROM unnest($1::int[]) AS id
+      ON CONFLICT (user_id, lerntheke) DO UPDATE SET gesperrt=EXCLUDED.gesperrt, updated_at=NOW()
+    `, [alle, lerntheke, sperren]);
+    res.json({ ok: true });
+  } catch (e) { serverfehler(req, res, e); }
+});
+
 // ── Active Lerntheke (Student) ─────────────────────────────────────────────────
 router.get('/api/active-lerntheke', requireLogin, async (req, res) => {
   try {

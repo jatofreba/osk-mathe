@@ -96,27 +96,11 @@
   flex:1;
 }
 
-.stats-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,220px));gap:12px;margin-bottom:24px;}
 .stat-card{
   background:var(--md-surface);
   border-radius:var(--md-r);
   padding:16px 20px;
   border:1px solid var(--md-outline-variant);
-}
-.stat-val{
-  font-size:36px;       /* Display Small */
-  font-weight:400;
-  letter-spacing:-.5px;
-  color:var(--md-on-surface);
-  line-height:1.1;
-}
-.stat-lbl{
-  font-size:12px;       /* Label Medium */
-  font-weight:500;
-  letter-spacing:.5px;
-  color:var(--md-on-surface-variant);
-  margin-top:4px;
-  text-transform:uppercase;
 }
 
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;}

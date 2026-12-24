@@ -30,9 +30,6 @@ td{
 tr:last-child td{border-bottom:none;}
 tr:hover td{background:var(--md-surface-container-low);}
 
-.mini-bar{height:4px;background:var(--md-outline-variant);border-radius:99px;width:100px;overflow:hidden;display:inline-block;}
-.mini-fill{height:100%;border-radius:99px;transition:width .3s;}
-
 /* Group pills */
 .gpill{
   display:inline-block;

@@ -394,14 +394,11 @@ function dialog(me, calData, calClassmates) {
   // 12) Lerntheken-Tabelle der Lernbegleitung: Wunschtermine
   // =======================================================================
   {
-    const zelle = new Function('ltMeta', 'escHtml', schneide('function lzkCellHtml(studentLzk, s, lt) {') + '\nreturn lzkCellHtml;')(
-      [], t => String(t == null ? '' : t));
-    const lt = { key: 'kreise', groups: { Basis: {}, Aufbau: {} } };
-    const s = { id: 3, username: 'merle' };
-    const h = zelle([{ id: 7, lerntheke: 'kreise', typ: 'Basis', datum: '2026-10-01', status: 'ausstehend', pokale: 0, anfrage: 'offen' }], s, lt);
+    const zelle = new Function(schneide('function lzkKurzHtml(e) {') + '\nreturn lzkKurzHtml;')();
+    const h = zelle({ id: 7, lerntheke: 'kreise', typ: 'Basis', datum: '2026-10-01', status: 'ausstehend', pokale: 0, anfrage: 'offen' });
     pruefe('T1 ein Wunschtermin steht in der Tabelle als "angefragt"', h.includes('angefragt'), h);
-    const h2 = zelle([{ id: 7, lerntheke: 'kreise', typ: 'Basis', datum: '2026-10-01', status: 'ausstehend', pokale: 0, anfrage: null }], s, lt);
-    pruefe('T1b ein bestaetigter Termin nicht', !h2.includes('angefragt'), h2);
+    const h2 = zelle({ id: 7, lerntheke: 'kreise', typ: 'Basis', datum: '2026-10-01', status: 'ausstehend', pokale: 0, anfrage: null });
+    pruefe('T1b ein bestaetigter Termin nicht, nur das Datum', !h2.includes('angefragt') && h2.includes('01.10.'), h2);
 
     const netz = [];
     const felder = { 'lzk-modal-datum': { value: '2026-10-02' }, 'lzk-modal-status': { value: 'ausstehend' } };

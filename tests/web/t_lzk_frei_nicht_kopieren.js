@@ -28,12 +28,14 @@ const andereLt = (extra = {}) => ({ id: 11, typ: 'Basis', lerntheke: 'lerntheke_
     (laden.match(/fetch\('\/api\/admin\/students'\)/g) || []).length === 1, '');
 
   // ── 2) Die Zelle der Lerntheken-Tabelle ────────────────────────────────────
-  const zelle = new Function('ltMeta', 'escHtml', schneide('function lzkCellHtml(studentLzk, s, lt) {') + '\nreturn lzkCellHtml;')(ltMeta, escHtml);
-  const s = { id: 7, username: 'ga.em' };
-  let z = zelle([frei()], s, KREISE);
-  pruefe('C1 eine freie LZK erscheint nicht in der Lerntheken-Zelle', !z.includes('30.09') && !z.includes('⚠') && z.includes('+ Eintragen'), z);
-  z = zelle([verwaist()], s, KREISE);
-  pruefe('C2 ein Altfall erscheint weiter, mit Warnzeichen', z.includes('⚠') && z.includes('02.05'), z);
+  // lzkEintrag() entscheidet fuer Liste, Personenfenster und Dialog, welche LZK gemeint ist.
+  const EINTRAG = schneide('function lzkEintrag(studentLzk, ltKey, typ) {');
+  const eintrag = new Function('ltMeta', EINTRAG + '\nreturn lzkEintrag;')(ltMeta);
+  pruefe('C1 eine freie LZK gehoert zu keiner Lerntheke', eintrag([frei()], KREISE.key, 'Basis') === null);
+  pruefe('C1b die einer anderen Lerntheke auch nicht hierher', eintrag([andereLt()], KREISE.key, 'Basis') === null);
+  const alt = eintrag([verwaist()], KREISE.key, 'Basis');
+  const kurz = new Function(schneide('function lzkKurzHtml(e) {') + '\nreturn lzkKurzHtml;')();
+  pruefe('C2 ein Altfall erscheint weiter, mit Warnzeichen', alt && alt.id === 9 && alt.verwaist === true && kurz(alt).includes('⚠'), alt);
 
   // ── 3) Der Bearbeiten-Dialog ───────────────────────────────────────────────
   const el = {};
@@ -45,7 +47,7 @@ const andereLt = (extra = {}) => ({ id: 11, typ: 'Basis', lerntheke: 'lerntheke_
   const oeffne = (studenten) => {
     for (const k of Object.keys(el)) delete el[k];
     const f = new Function('document', 'allStudents', 'ltMeta', 'openModal',
-      'let _lzkModal = {};\n' + schneide('function openLzkModal(userId, username, lerntheke, typ) {') + '\nreturn [openLzkModal, () => _lzkModal];')(
+      'let _lzkModal = {};\n' + EINTRAG + '\n' + schneide('function openLzkModal(userId, username, lerntheke, typ) {') + '\nreturn [openLzkModal, () => _lzkModal];')(
       document, studenten, ltMeta, id => { offen = id; });
     return f;
   };

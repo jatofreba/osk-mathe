@@ -183,6 +183,7 @@ function showView(v) {
     if (v === 'lerntheke') requestAnimationFrame(updateShellHeight);
   }
   if (v === 'admin') {
+    ueGeprueft.clear();
     loadStudents();
     clearInterval(adminRefreshTimer);
     adminRefreshTimer = setInterval(loadStudents, 30000);

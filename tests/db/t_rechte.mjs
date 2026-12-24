@@ -59,6 +59,28 @@ r = await frei(FREMD);
 pruefe('B5 Freigabe im fremden Tandem: 404, nichts gespeichert', r.code === 404 && !(await eins('SELECT 1 FROM lerntheke_access WHERE user_id=$1', [FREMD])), r);
 r = await frei(ADA);
 pruefe('B6 im eigenen gespeichert', r.code === 200 && (await eins('SELECT gesperrt FROM lerntheke_access WHERE user_id=$1', [ADA])).gesperrt === false, r);
+// Mehrere auf einmal (Fenster "Freischalten", 2026-12-24)
+const BEN = await neu('lf_ben'), CEM = await neu('lf_cem');
+await db.query(`INSERT INTO lerntheke_access (user_id, lerntheke, gesperrt, kurs) VALUES ($1,'lf',true,'G')`, [BEN]);
+const mehrere = (body, wer = S(LB)) => srv.rufe('post', '/api/admin/access/mehrere', { session: wer, body: { lerntheke: 'lf', ...body } });
+const lfStand = async () => (await db.query(`SELECT u.username || ':' || a.gesperrt || ':' || COALESCE(a.kurs,'-') AS z FROM lerntheke_access a JOIN users u ON u.id=a.user_id WHERE lerntheke='lf' ORDER BY 1`)).rows.map(x => x.z).join(' ');
+r = await mehrere({ freischalten: [BEN, FREMD, CEM] });
+pruefe('B7 mehrere: eine Person aus einem fremden Tandem dabei - gar nichts geändert', r.code === 404 && await lfStand() === 'lf_ben:true:G', [r, await lfStand()]);
+r = await mehrere({ freischalten: [BEN, LB2] });
+pruefe('B7b eine Lernbegleitung dabei: ebenso', r.code === 404 && await lfStand() === 'lf_ben:true:G', r);
+r = await mehrere({ freischalten: [BEN, CEM], sperren: [ADA] });
+pruefe('B8 mehrere freischalten und sperren in einem, der Kurs bleibt', r.code === 200 && await lfStand() === 'ada:true:- lf_ben:false:G lf_cem:false:-', [r, await lfStand()]);
+pruefe('B8b andere Lerntheken bleiben, wie sie sind', (await eins(`SELECT gesperrt FROM lerntheke_access WHERE user_id=$1 AND lerntheke='kreise-und-zylinder'`, [ADA])).gesperrt === false);
+for (const [was, body] of [['niemand', {}], ['dieselbe Person beides', { freischalten: [BEN], sperren: [BEN] }], ['Text statt Nummern', { sperren: ['1; DROP'] }], ['keine Lerntheke', { lerntheke: '', sperren: [BEN] }]]) {
+  r = await mehrere(body); pruefe('B9 ' + was + ': 400', r.code === 400, r);
+}
+{ // rufe() startet nur den letzten Schritt der Route - die Rechteprüfung davor hier selbst laufen lassen
+  const wache = srv.routen.find(x => x.pfad === '/api/admin/access/mehrere').handler[0];
+  const durch = async wer => { let weiter = false, code = 0; const res = { status(c) { code = c; return res; }, json() { return res; } };
+    await wache({ session: wer, method: 'POST', path: '/api/admin/access/mehrere', headers: {} }, res, () => { weiter = true; }); return [weiter, code]; };
+  const kind = await durch(S(ADA, 'student')), lb = await durch(S(LB));
+  pruefe('B10 nur für Lernbegleitungen', kind[0] === false && kind[1] === 403 && lb[0] === true, [kind, lb]);
+}
 r = await frei(LB2);
 pruefe('B7 nur Schueler:innen, keine Lernbegleitung', r.code === 404, r);
 

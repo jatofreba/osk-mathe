@@ -10,8 +10,6 @@ function effectiveKurs(ltKey) {
 
 function toggleAdminView() {
   adminViewMode = adminViewMode === 'groups' ? 'matrix' : 'groups';
-  const btn = document.getElementById('btn-view-toggle');
-  if (btn) btn.textContent = adminViewMode === 'groups' ? '📊 Baustein-Übersicht' : '📋 Gruppen-Detail';
   filterTable();
 }
 
@@ -44,20 +42,24 @@ function computeLtStats(lt, progVal, abgabeVal, kor, lzkRows, kurs) {
 }
 
 // Compute per-lerntheke stats for one student
+// Kurs einer Person in einer Lerntheke: dort eigens gesetzt, sonst ihr Mathe-Kurs.
+function kursInLt(s, lt) {
+  return (s.access||[]).find(a => a.lerntheke === lt.key)?.kurs || s.kurs || 'E';
+}
+
 function studentLtStats(s, lt) {
   const ap = buildAp(s, lt);
-  const kurs = (s.access||[]).find(a => a.lerntheke === lt.key)?.kurs || s.kurs || 'E';
-  return computeLtStats(lt, ap[lt.key], ap[lt.abgabeKey], s.korrektur, s.lzk || [], kurs);
+  return computeLtStats(lt, ap[lt.key], ap[lt.abgabeKey], s.korrektur, s.lzk || [], kursInLt(s, lt));
 }
 
 function korForLt(korrekturRaw, ltKey) {
   if (!korrekturRaw) return {};
   // korrekturRaw may be an array [{gruppe,status,notiz,lerntheke}] or a plain object {gruppe:{status,notiz}}
   if (Array.isArray(korrekturRaw)) {
+    // Alte Zeilen ohne Lerntheke gelten überall, wo es keine eigene gibt.
     const out = {};
-    korrekturRaw.forEach(row => {
-      if (row.lerntheke === ltKey || row.lerntheke === '') out[row.gruppe] = { status: row.status, notiz: row.notiz };
-    });
+    ['', ltKey].forEach(k => korrekturRaw.filter(row => row.lerntheke === k)
+      .forEach(row => { out[row.gruppe] = { status: row.status, notiz: row.notiz }; }));
     return out;
   }
   // Legacy plain object: filter by lerntheke field on each value if present

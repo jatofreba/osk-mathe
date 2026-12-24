@@ -1,59 +1,31 @@
 // LZK: Eintrag je Person (Lerntheken-Übersicht), LZK im Kalender, Reiter "LZK" der Lernbegleitung.
 
 // ── LZK (per-user) ───────────────────────────────────────────────────────────
-async function loadLzkPanel() { /* lzk shown inline in student table rows */ }
-
-// Build LZK cell HTML for admin table — only for the student's active lerntheke
-function lzkCellHtml(studentLzk, s, lt) {
-  if (!lt) return '–';
-  const typen = ['Basis','Aufbau'].filter(typ => lt.groups && lt.groups[typ]);
-  return typen.map(typ => {
-    const entry = (studentLzk||[]).find(l => l.lerntheke === lt.key && l.typ === typ);
-    // Fallback: only for truly orphaned records (lerntheke key matches no current lerntheke).
-    // A record belonging to a different, still-existing lerntheke must NOT be shown here -
-    // that would recreate the cross-lerntheke mixup (another lerntheke's LZK shown here and
-    // copied onto this one when edited).
-    // Freie LZK (ohne Lerntheke) gehoeren nie in diese Zelle.
-    const fallback = !entry ? (studentLzk||[]).find(l => l.typ === typ && l.lerntheke && !ltMeta.some(m => m.key === l.lerntheke)) : null;
-    if (!entry && !fallback) {
-      return `<div class="lzk-admin-row">
-        <span class="lzk-admin-typ">${typ}</span>
-        <button class="lzk-admin-btn" onclick="openLzkModal(${s.id},'${s.username}','${lt.key}','${typ}')">+ Eintragen</button>
-      </div>`;
-    }
-    const e = entry || fallback;
-    const d = e.datum ? new Date(e.datum).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}) : '–';
-    const pk = e.pokale || 0;
-    const pokalStr = e.status==='bestanden' ? [1,2,3].map(i=>`<span style="opacity:${i<=pk?1:.15}">🔥</span>`).join('') : '';
-    const stCls = e.status==='bestanden'?'lzk-st-ok':e.status==='nicht_bestanden'?'lzk-st-err':'lzk-st-pending';
-    const stTxt = e.status==='bestanden'?'✓':e.status==='nicht_bestanden'?'✗':'⏳';
-    const warning = fallback ? `<span title="Unter anderer Mathe-Lerntheke gespeichert – beim Bearbeiten wird korrigiert" style="color:#d97706;font-size:10px;">⚠</span>` : '';
-    // Ein Wunschtermin der Schueler:in ist noch nicht bestaetigt.
-    const anfrage = e.anfrage === 'offen'
-      ? `<span class="pill pill-yellow" style="font-size:10px;" title="Wunschtermin – beim Speichern mit Datum bestätigt">angefragt</span>`
-      : e.anfrage === 'abgelehnt' ? '<span class="pill" style="font-size:10px;">abgelehnt</span>' : '';
-    return `<div class="lzk-admin-row">
-      <span class="lzk-admin-typ">${typ}</span>
-      <span class="lzk-admin-date">${d}</span>
-      <span class="lzk-st ${stCls}">${stTxt}</span>
-      ${anfrage}${warning}
-      <span style="font-size:11px;">${pokalStr}</span>
-      <button class="lzk-admin-btn" onclick="openLzkModal(${s.id},'${s.username}','${lt.key}','${typ}')">✎</button>
-    </div>`;
-  }).join('');
+// Die LZK einer Person zu Lerntheke + Typ, oder null. Ein Eintrag mit unbekanntem Lerntheken-Schlüssel
+// (Altfall) zählt ersatzweise mit und trägt verwaist: true. Nie gemeint sind freie LZK (ohne
+// Lerntheke) und die einer anderen, noch vorhandenen Lerntheke - beim Bearbeiten würden sie kopiert.
+function lzkEintrag(studentLzk, ltKey, typ) {
+  const alle = (studentLzk || []).filter(l => l.typ === typ && l.lerntheke);
+  const eigene = alle.find(l => l.lerntheke === ltKey);
+  if (eigene) return eigene;
+  const alt = alle.find(l => !ltMeta.some(m => m.key === l.lerntheke));
+  return alt ? { ...alt, verwaist: true } : null;
+}
+// Kurz, was mit einer Lerntheken-LZK ist: Datum oder Ergebnis, Wunschtermin, Altfall.
+function lzkKurzHtml(e) {
+  const d = e.datum ? new Date(e.datum).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
+  const stand = e.status === 'bestanden' ? `<span class="ue-ok">✓</span>${e.pokale ? ' ' + '🔥'.repeat(e.pokale) : ''}`
+    : e.status === 'nicht_bestanden' ? '<span class="ue-nein">✗</span>' : (d || '⏳');
+  const anfrage = e.anfrage === 'offen' ? ' <span class="pill pill-yellow" style="font-size:10px;" title="Wunschtermin – beim Speichern mit Datum bestätigt">angefragt</span>'
+    : e.anfrage === 'abgelehnt' ? ' <span class="pill" style="font-size:10px;">abgelehnt</span>' : '';
+  return stand + anfrage + (e.verwaist ? ' <span title="Unter anderer Mathe-Lerntheke gespeichert – beim Bearbeiten wird korrigiert">⚠</span>' : '');
 }
 
 let _lzkModal = {};
 function openLzkModal(userId, username, lerntheke, typ) {
   _lzkModal = { userId, username, lerntheke, typ };
   const s = allStudents.find(s => s.id === userId);
-  // Rueckfall nur auf verwaiste Eintraege (unbekannter Lerntheken-Schluessel), wie in
-  // lzkCellHtml. Eine freie LZK oder die einer anderen Lerntheke vorzubelegen hiesse, sie
-  // beim Speichern als diese Lerntheken-LZK zu kopieren - oder ihre Anfrage anzunehmen.
-  const existing = s && s.lzk ? (
-    s.lzk.find(l => l.lerntheke===lerntheke && l.typ===typ) ||
-    s.lzk.find(l => l.typ===typ && l.lerntheke && !ltMeta.some(m => m.key === l.lerntheke)) || {}
-  ) : {};
+  const existing = (s && lzkEintrag(s.lzk, lerntheke, typ)) || {};
   _lzkModal.id = existing.id || null;
   _lzkModal.anfrage = existing.anfrage || null;
   document.getElementById('lzk-modal-title').textContent = `${typ}-LZK · ${username}`

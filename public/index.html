@@ -133,27 +133,29 @@
     <div class="admin-top">
       <div class="admin-title" id="admin-title">Tandem</div>
     </div>
-    <div class="stats-row" id="stats-row"></div>
-    <div class="toolbar">
-      <input class="search" id="search-inp" placeholder="🔍 Suche nach Name…" oninput="filterTable()">
-      <button class="btn-act btn-outline" id="btn-view-toggle" onclick="toggleAdminView()">📊 Baustein-Übersicht</button>
-<button class="btn-act btn-outline" onclick="exportCSV()">↓ CSV</button>
-      <button class="btn-act btn-outline" onclick="loadStudents()">↺ Laden</button>
+    <div class="ue-leiste">
+      <input class="search" id="search-inp" type="search" placeholder="🔍 Name…" aria-label="Nach Namen suchen" autocomplete="off" oninput="filterTable()">
+      <div class="ue-filter" id="ue-filter" role="group" aria-label="Liste filtern">
+        <button type="button" class="ue-chip" id="ue-f-alle" onclick="ueFilterSetzen({ art: 'alle' })">Alle <b id="ue-n-alle"></b></button>
+        <button type="button" class="ue-chip" id="ue-f-pruefen" onclick="ueFilterSetzen({ art: 'pruefen' })">📋 Zu prüfen <b id="ue-n-pruefen"></b></button>
+        <button type="button" class="ue-chip" id="ue-f-lzk" onclick="ueFilterSetzen({ art: 'lzk' })">📝 LZK geplant <b id="ue-n-lzk"></b></button>
+        <button type="button" class="ue-chip" id="ue-f-lange" onclick="ueFilterSetzen({ art: 'lange' })">Länger nicht aktiv <b id="ue-n-lange"></b></button>
+        <select class="ue-wahl" id="ue-lt" aria-label="Lerntheke" onchange="ueFilterSetzen({ lt: this.value })"></select>
+      </div>
+      <button type="button" class="btn-act btn-outline" id="ue-zurueck" hidden onclick="toggleAdminView()">📋 Zurück zur Liste</button>
+      <button type="button" class="btn-act btn-outline ue-rechts" onclick="openFreischalten()">🔓 Freischalten</button>
+      <details class="ue-mehr" id="ue-mehr">
+        <summary class="btn-act btn-outline" aria-label="Mehr">⋯</summary>
+        <div onclick="this.parentNode.open = false">
+          <button type="button" onclick="toggleAdminView()">📊 Baustein-Übersicht</button>
+          <button type="button" onclick="exportCSV()">↓ CSV</button>
+          <button type="button" onclick="loadStudents()">↺ Neu laden</button>
+        </div>
+      </details>
     </div>
     <div class="tbl-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>🔴 Pflicht</th>
-            <th>🔵 Basis</th>
-            <th>🟢 Aufbau</th>
-            <th>🟣 Abflug</th>
-            <th>Abgaben</th><th>Korrektur</th>
-            <th>Zuletzt aktiv</th>
-            <th></th>
-          </tr>
-        </thead>
+      <table id="ue-tabelle">
+        <thead><tr id="ue-kopf"></tr></thead>
         <tbody id="stbl"></tbody>
       </table>
     </div>
@@ -357,13 +359,32 @@
 
 </div>
 
-<!-- ══ MODAL: Schüler-Zusammenfassung ════════════════════════════════════════ -->
-<div class="overlay" id="modal-summary">
-  <div class="modal" style="max-width:620px;">
-    <div class="modal-title" id="summary-name">Arbeitsstand</div>
-    <div id="summary-content"></div>
+<!-- ══ MODAL: Lerntheken einer Person (lerntheken-person.js) ═════════════════ -->
+<div class="overlay" id="modal-lt-person">
+  <div class="modal ltp-fenster">
+    <div class="ltp-zeile">
+      <div class="modal-title" id="ltp-name"></div>
+      <div class="ltp-kopf" id="ltp-kopf"></div>
+      <button type="button" class="btn-icon" aria-label="Schließen" onclick="closeModal('modal-lt-person')">✕</button>
+    </div>
+    <div id="ltp-inhalt"></div>
+  </div>
+</div>
+
+<!-- ══ MODAL: Lerntheke für mehrere freischalten ═════════════════════════════ -->
+<div class="overlay" id="modal-freischalten">
+  <div class="modal ltp-fenster">
+    <div class="modal-title">🔓 Lerntheke freischalten</div>
+    <div class="ltp-zeile">
+      <select class="ue-wahl" id="frei-lt" aria-label="Lerntheke" onchange="freiLtWechsel(this)"></select>
+      <button type="button" class="btn-icon" onclick="freiAlle(true)">Alle auswählen</button>
+      <button type="button" class="btn-icon" onclick="freiAlle(false)">Keine</button>
+    </div>
+    <div class="frei-personen" id="frei-personen"></div>
+    <div class="ue-leise">Haken = freigeschaltet. Beim Sperren bleibt der Fortschritt erhalten.</div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('modal-summary')">Schließen</button>
+      <button class="btn-cancel" onclick="closeModal('modal-freischalten')">Abbrechen</button>
+      <button class="btn-act btn-green" id="frei-ok" onclick="einmal(this, freiSpeichern)">Speichern</button>
     </div>
   </div>
 </div>
@@ -1096,6 +1117,7 @@
 <script src="/js/lernstand.js?v=dev"></script>
 <script src="/js/lerntheken.js?v=dev"></script>
 <script src="/js/lerntheken-uebersicht.js?v=dev"></script>
+<script src="/js/lerntheken-person.js?v=dev"></script>
 <script src="/js/konten.js?v=dev"></script>
 <script src="/js/wunschliste.js?v=dev"></script>
 <script src="/js/infos.js?v=dev"></script>

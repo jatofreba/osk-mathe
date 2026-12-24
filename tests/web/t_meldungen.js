@@ -229,7 +229,7 @@ pruefe('F1 Frage und Erklaerung: Leerzeile, sonst erstes "?" mit Text danach, so
   const zeileVon = i => skript.slice(skript.lastIndexOf('\n', i) + 1, i).trim();
   const rf = [...skript.matchAll(/(await )?rueckfrage\(/g)]
     .filter(m => skript.slice(m.index - 9, m.index) !== 'function ' && !zeileVon(m.index).startsWith('//'));
-  pruefe('S2 jede Rueckfrage wird abgewartet (24 Stellen)', rf.length === 24 && rf.every(m => m[1]), rf.length);
+  pruefe('S2 jede Rueckfrage wird abgewartet (25 Stellen)', rf.length === 25 && rf.every(m => m[1]), rf.length);
   // Fehler (Server-Fehler, "Fehler …", "Bitte … angeben", Pruef-Fehler) muessen als 'fehler' kommen,
   // sonst landen sie unten statt im offenen Fenster.
   const fehlerZeilen = skript.split('\n').filter(z => /meldung\(/.test(z) && !z.trim().startsWith('//')

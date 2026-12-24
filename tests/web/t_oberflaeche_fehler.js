@@ -88,10 +88,10 @@ const ruhe = async () => { for (let i = 0; i < 5; i++) { for (let j = 0; j < 40;
   // ── C) Uebersicht: Suche bleibt, Fehlschlaege sind sichtbar ────────────────
   const leute = () => [{ id: 1, username: 'ada', kurs: 'E', aktiv: true, access: [] }, { id: 2, username: 'ben', kurs: 'E', aktiv: true, access: [] }];
   let kaputt = false;
-  s = baue(LB, (m, url) => url === '/api/admin/students' ? [200, leute()] : url === '/api/admin/stats' ? [500, {}]
+  s = baue(LB, (m, url) => url === '/api/admin/students' ? [200, leute()]
     : kaputt && m !== 'GET' ? [500, { error: 'Serverfehler' }] : undefined);
-  s.lauf("ltMeta = [{ key: 'lt_v1', abgabeKey: 'x', title: 'LT', url: '/lt.html', groups: { Pflicht: { required: 1, total: 1, emoji: '' } }, stations: [] }]; loadLzkPanel = () => {};");
-  const tbl = s.seite.element('stbl'); tbl.closest = () => ({ querySelector: () => ({ innerHTML: '' }) });
+  s.lauf("ltMeta = [{ key: 'lt_v1', abgabeKey: 'x', title: 'LT', url: '/lt.html', groups: { Pflicht: { required: 1, total: 1, emoji: '' } }, stations: [] }];"); s.seite.element('ue-lt').options = [];
+  const tbl = s.seite.element('stbl');
   s.seite.element('search-inp').value = 'be';
   await s.lauf('loadStudents()'); await ruhe();
   pruefe('C1 die Suche gilt auch nach dem Neuladen (alle 30 s)', tbl.innerHTML.includes('ben') && !tbl.innerHTML.includes('ada'), tbl.innerHTML);
@@ -100,19 +100,19 @@ const ruhe = async () => { for (let i = 0; i < 5; i++) { for (let j = 0; j < 40;
   s.seite.element('search-inp').value = 'xyz'; s.lauf('filterTable()');
   pruefe('C3 niemand gefunden: das steht da', tbl.innerHTML.includes('Niemand gefunden'), tbl.innerHTML);
   kaputt = true;
-  const btn = { className: 'access-btn locked', innerHTML: '🔒 LT', textContent: '🔒 LT' };
+  const btn = { className: '', textContent: '' }, frei = () => s.lauf("ltFrei(allStudents.find(x => x.id === 1), 'lt_v1')");
   s.seite.kontext.__btn = btn;
-  await s.lauf("toggleAccess(1, 'lt_v1', false, __btn)"); await ruhe();
-  pruefe('C4 Freischalten fehlgeschlagen: Meldung, das Schloss bleibt zu', s.meldungen.length === 1 && btn.className.includes('locked'), [s.meldungen, btn]);
-  for (const [was, code] of [['Korrektur', "setKorrektur(1, 'Basis', 'bestanden', 'lt_v1', { stopPropagation() {} })"], ['Kurs', "setKurs({ stopPropagation() {} }, 1, 'G', __btn, 1)"],
+  await s.lauf("toggleAccess(1, 'lt_v1', false)"); await ruhe();
+  pruefe('C4 Freischalten fehlgeschlagen: Meldung, es bleibt gesperrt', s.meldungen.length === 1 && frei() === false, [s.meldungen, frei()]);
+  for (const [was, code] of [['Korrektur', "setKorrektur(1, 'Pflicht', 'bestanden', 'lt_v1')"], ['Kurs', "setKurs({ stopPropagation() {} }, 1, 'G', __btn, 1)"],
     ['aktiv/passiv', 'setAktiv({ stopPropagation() {} }, 1, false)'], ['Löschen', "deleteStudent(1, 'ada')"]]) {
     s.meldungen.length = 0; await s.lauf(code); await ruhe();
     pruefe('C5 ' + was + ' fehlgeschlagen: Meldung statt Stille', s.meldungen.length === 1, s.meldungen);
   }
   kaputt = false; s.meldungen.length = 0;
-  await s.lauf("toggleAccess(1, 'lt_v1', false, __btn)"); await ruhe();
-  pruefe('C6 Freischalten geklappt: offen, auch in den geladenen Daten', btn.className.includes('open') && !s.meldungen.length
-    && s.lauf("allStudents.find(x => x.id === 1).access.some(a => a.lerntheke === 'lt_v1' && a.gesperrt === false)"), [btn, s.meldungen]);
+  s.lauf('loadStudents = async () => {};');   // die Attrappe merkt sich nichts
+  await s.lauf("toggleAccess(1, 'lt_v1', false)"); await ruhe();
+  pruefe('C6 Freischalten geklappt: offen, auch in den geladenen Daten', frei() === true && !s.meldungen.length, [frei(), s.meldungen]);
 
   // ── D) Konten ──────────────────────────────────────────────────────────────
   const kollegen = [{ id: 8, username: 'chef', superAdmin: true }, { id: 9, username: 'eva', superAdmin: false }];

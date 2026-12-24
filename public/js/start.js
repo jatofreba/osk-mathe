@@ -76,6 +76,12 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') awSchnellZu(
 
 window.addEventListener('scroll', () => awSchnellZu(), true);
 
+// ── Menü "⋯" der Lerntheken-Übersicht ────────────────────────────────────────────────────
+document.addEventListener('pointerdown', e => {
+  const m = document.getElementById('ue-mehr');
+  if (m && m.open && !m.contains(e.target)) m.open = false;
+});
+
 // ── Fenster (kern.js) ────────────────────────────────────────────────────────────────────
 // Escape schliesst den obersten offenen Dialog.
 document.addEventListener('keydown', e => {
