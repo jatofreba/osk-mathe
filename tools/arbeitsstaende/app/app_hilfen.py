@@ -90,6 +90,11 @@ LISTE_ANTEIL = 0.4
 BEMERKUNG_MINDESTBREITE = 160
 
 
+# So viele Zeilen hat das Feld mit der ganzen Bemerkung unter der Baustein-Tabelle
+# (Laengeres scrollt darin, die Tabelle springt beim Markieren nicht).
+BEMERKUNG_ZEILEN = 3
+
+
 # Zusaetzlich zur Textbreite je Spalte (Abstand links/rechts in der Zelle).
 SPALTEN_RAND = 12
 

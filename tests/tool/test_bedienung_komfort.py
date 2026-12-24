@@ -398,6 +398,52 @@ if bildschirm:
         mitte = fenster.winfo_rootx() + fenster.winfo_width() // 2
         pruefe(f"E8 '{name}' geht ueber dem Hauptfenster auf", abs(mitte - app_mitte) <= 30, (mitte, app_mitte))
         fenster.destroy()
+
+    # -- F) Die ganze Bemerkung unter der Tabelle (Wahl des Users vom 24.12.)
+    def bemerkung_text():
+        return app.bemerkung_feld.get("1.0", "end").strip()
+    ida.bausteine[0].bemerkung = "Zeile eins\nZeile zwei"
+    ida.bausteine[0].lzk_bem_1 = "Korrektur\nnoch offen"
+    ida.bausteine[2].bausteinarbeit = "Heft im FB"
+    app.aktueller_schueler = None
+    app.liste.selection_set(ida.voller_name)
+    app.update()
+    pruefe("F1 nichts markiert: ein leiser Hinweis", bemerkung_text().startswith("Einen Baustein markieren"),
+           bemerkung_text())
+    app.tabelle.selection_set("0")
+    app.update()
+    pruefe("F2 markiert: Name, die ganze Bemerkung (mehrzeilig) und die LZK-Bemerkung",
+           bemerkung_text() == "Kreise: Zeile eins\nZeile zwei\nLZK 1: Korrektur / noch offen", bemerkung_text())
+    app.tabelle.selection_set("1")
+    app.update()
+    pruefe("F2b ein anderer Baustein: seine Bemerkung (auch eine lange, ungekuerzt)",
+           bemerkung_text() == f"Terme: {lang}", bemerkung_text())
+    app.tabelle.selection_set("2")
+    app.update()
+    pruefe("F2c ohne Bemerkung: das steht da, dazu die Bausteinarbeit einer App-Zeile",
+           bemerkung_text() == "Parabeln: Bausteinarbeit: Heft im FB", bemerkung_text())
+    ida.bausteine[2].bausteinarbeit = ""
+    app._detail_anzeigen()
+    app.update()
+    pruefe("F2d neu aufgebaute Tabelle (nichts markiert): wieder der Hinweis",
+           bemerkung_text().startswith("Einen Baustein markieren"))
+    pruefe("F3 das Feld laesst sich nicht beschreiben", str(app.bemerkung_feld.cget("state")) == "disabled")
+
+    # Hoehe: am Mac ist das Fenster ~750 hoch. Auch knapper bleibt alles unten sichtbar -
+    # kleiner wird zuerst die Tabelle.
+    def ganz_im_fenster(w):
+        unten = app.winfo_rooty() + app.winfo_height()
+        return w.winfo_ismapped() and w.winfo_height() > 1 and w.winfo_rooty() + w.winfo_height() <= unten + 1
+    for hoehe in (750, 680):
+        app.geometry(f"1440x{hoehe}+0+30")
+        app.update()
+        app.update_idletasks()
+        weg = [n for n, w in (("Statuszeile", app.status_leiste), ("Bemerkung", app.bemerkung_feld),
+                              ("+ Baustein", app.btn_baustein_neu), ("Bewerten", app.btn_talk_bewerten))
+               if not ganz_im_fenster(w)]
+        pruefe(f"F4 bei {hoehe} px Hoehe: Statuszeile, Bemerkung und Knoepfe ganz zu sehen", not weg, weg)
+    pruefe("F4b die Baustein-Tabelle zeigt dabei noch Zeilen", app.tabelle.winfo_height() > 60,
+           app.tabelle.winfo_height())
     app.ungespeichert = False
     app.destroy()
 else:

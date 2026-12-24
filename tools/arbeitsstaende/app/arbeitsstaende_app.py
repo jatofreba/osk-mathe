@@ -52,6 +52,7 @@ from app_hilfen import (
     AKTUELL_SCHRIFT,
     AUTOSAVE_INTERVALL_MS,
     BEMERKUNG_MINDESTBREITE,
+    BEMERKUNG_ZEILEN,
     SPALTEN_RAND,
     BerichtFenster,
     FENSTER_RAND_OBEN,
@@ -374,7 +375,11 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
 
         spalten = ("status", "lzk1", "note1", "lzk2", "note2", "lzk3", "note3", "lzk4", "note4",
                    "halbjahr", "bemerkung")
-        self.tabelle = ttk.Treeview(baustein_rahmen, columns=spalten, show="tree headings", height=9)
+        # Mindesthoehe in Zeilen - die Tabelle waechst mit dem Fenster. Seit 2026-12-24 8 statt 9:
+        # Bemerkungsfeld und Laufleisten kamen dazu, und am Mac (Fenster ~750 hoch) passte
+        # schon vorher kaum alles hinein. Reicht die Hoehe nicht, wird die Tabelle kleiner -
+        # Laufleiste, Bemerkung und Knoepfe darunter sind vor ihr gepackt (_unter_tabelle).
+        self.tabelle = ttk.Treeview(baustein_rahmen, columns=spalten, show="tree headings", height=8)
         self.tabelle.heading("#0", text="Baustein",
                              command=lambda: self._bausteine_sortieren("#0"))
         self._bausteine_sortierung = None      # None = Reihenfolge wie in der Datei
@@ -397,7 +402,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.tabelle.column("#0", width=170, stretch=False)
         self.tabelle.configure(displaycolumns=self._baustein_spalten(LZK_ANZAHL_STANDARD))
         self.tabelle.pack(fill="both", expand=True)
-        self._seitwaerts_schieben(self.tabelle, baustein_rahmen)
+        unter_bausteinen = self._seitwaerts_schieben(self.tabelle, baustein_rahmen)
         self.tabelle.bind("<Double-1>", lambda e: self.baustein_bearbeiten())
         # Tasten (Nutzerwunsch 2026-12-24): Enter bearbeitet, Entf entfernt (mit Rueckfrage).
         # Am Mac heisst die Loeschtaste BackSpace.
@@ -419,8 +424,21 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         # wird zusaetzlich hervorgehoben -- er ist beim Gespraech der Einstieg.
         self.tabelle.tag_configure("aktuell", font=AKTUELL_SCHRIFT)
 
+        # Die ganze Bemerkung des markierten Bausteins (Nutzerwunsch 2026-12-24): in der
+        # Tabelle steht sie nur einzeilig und am Mac oft erst nach Seitwaertsschieben.
+        # Feste Hoehe, damit die Tabelle beim Markieren nicht springt; Laengeres scrollt.
+        hintergrund = ttk.Style(self).lookup("TLabelframe", "background") or self.cget("background")
+        self.bemerkung_feld = tk.Text(baustein_rahmen, height=BEMERKUNG_ZEILEN, wrap="word", relief="flat",
+                                      borderwidth=0, highlightthickness=0, font="TkDefaultFont",
+                                      background=hintergrund, foreground="#333", cursor="arrow",
+                                      takefocus=0)
+        self.bemerkung_feld.tag_configure("name", font=AKTUELL_SCHRIFT)
+        self.bemerkung_feld.tag_configure("leise", foreground="#777")
+        unter_bausteinen = self._unter_tabelle(self.bemerkung_feld, unter_bausteinen, pady=(4, 0))
+        self.bemerkung_feld.config(state="disabled")
+
         baustein_btns = ttk.Frame(baustein_rahmen)
-        baustein_btns.pack(fill="x", pady=(6, 0))
+        self._unter_tabelle(baustein_btns, unter_bausteinen, pady=(6, 0))
         self.btn_baustein_neu = ttk.Button(baustein_btns, text="+ Baustein",
                                            command=self.baustein_hinzufuegen)
         self.btn_baustein_neu.pack(side="left")
@@ -437,7 +455,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         talk_rahmen = ttk.LabelFrame(rechts, text="Mathe-Talks", padding=8)
         talk_rahmen.pack(fill="both", expand=True, pady=(8, 0))
         self.talk_tabelle = ttk.Treeview(talk_rahmen, columns=("datum", "rolle", "mit", "bewertung", "bemerkung"),
-                                         show="tree headings", height=7)
+                                         show="tree headings", height=4)
         self.talk_tabelle.heading("#0", text="Halbjahr / Thema")
         for key, text, width in (("datum", "Datum", 110), ("rolle", "Rolle", 110),
                                  ("mit", "mit / bei", 130), ("bewertung", "Bewertung", 190),
@@ -448,21 +466,23 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
                                      minwidth=BEMERKUNG_MINDESTBREITE if key == "bemerkung" else 20)
         self.talk_tabelle.column("#0", width=210, stretch=False)
         self.talk_tabelle.pack(fill="both", expand=True)
-        self._seitwaerts_schieben(self.talk_tabelle, talk_rahmen)
+        unter_talks = self._seitwaerts_schieben(self.talk_tabelle, talk_rahmen)
         self.talk_tabelle.tag_configure("halbjahr", font=("", 10, "bold"))
         self.talk_tabelle.tag_configure("wartet", background="#FFEB9C")
         self.talk_tabelle.tag_configure("fehlt", foreground="#999")
         self.talk_tabelle.bind("<Double-1>", lambda e: self.talk_bewerten())
         self.talk_tabelle.bind("<<TreeviewSelect>>", self._knoepfe_aktualisieren)
         talk_btns = ttk.Frame(talk_rahmen)
-        talk_btns.pack(fill="x", pady=(6, 0))
+        self._unter_tabelle(talk_btns, unter_talks, pady=(6, 0))
         self.btn_talk_bewerten = ttk.Button(talk_btns, text="Bewerten…", command=self.talk_bewerten)
         self.btn_talk_bewerten.pack(side="left")
         ttk.Label(talk_btns, text="Gelb = hier geändert, noch nicht hochgeladen · grau = online nicht mehr da",
                   foreground="#666").pack(side="left", padx=10)
 
         self.status_leiste = ttk.Label(self, text="Keine Datei geladen.", anchor="w", padding=4)
-        self.status_leiste.pack(fill="x", side="bottom")
+        # Vor die Teilung gepackt: reicht die Hoehe nicht, wird die Teilung kleiner, nicht die
+        # Statuszeile weggedrueckt (sie zeigt Speichern/Fehler).
+        self.status_leiste.pack(fill="x", side="bottom", before=paned)
 
         self._knoepfe_aktualisieren()
 
@@ -500,8 +520,16 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         festen Spalten plus die Mindestbreite der Bemerkung nicht ins Fenster passen."""
         leiste = ttk.Scrollbar(rahmen, orient="horizontal", command=tabelle.xview)
         tabelle.configure(xscrollcommand=leiste.set)
-        leiste.pack(fill="x")
-        return leiste
+        return App._unter_tabelle(leiste, tabelle)
+
+    @staticmethod
+    def _unter_tabelle(widget, darueber, **pack):
+        """`widget` direkt unter `darueber` (Tabelle oder was schon darunter steht) packen -
+        unten angedockt und VOR der Tabelle in der Pack-Reihenfolge: reicht die Hoehe nicht,
+        gibt Tk zuerst der Tabelle weniger, Laufleiste/Bemerkung/Knoepfe bleiben sichtbar
+        (vorher fielen am Mac zuerst die Knoepfe weg). Gibt `widget` zurueck - fuer das Naechste."""
+        widget.pack(fill="x", side="bottom", before=darueber, **pack)
+        return widget
 
     # ------------------------------------------------------------------
     # Datei-Aktionen
@@ -927,6 +955,36 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             b.config(state=baustein)
         # Bewerten nur auf einer Talk-Zeile, nicht auf der Halbjahres-Summe.
         self.btn_talk_bewerten.config(state="normal" if self._markierter_talk() else "disabled")
+        # Haengt wie die Knoepfe an der Markierung der Baustein-Tabelle.
+        self._bemerkung_zeigen()
+
+    def _bemerkung_zeigen(self):
+        """Unter der Baustein-Tabelle: die ganze Bemerkung des (ersten) markierten Bausteins,
+        dazu die Bemerkungen zu seinen LZK und - bei Zeilen aus der App - die Bausteinarbeit."""
+        feld = self.__dict__.get("bemerkung_feld")
+        if feld is None:
+            return
+        markiert = self._markierte_bausteine()
+        feld.config(state="normal")
+        feld.delete("1.0", "end")
+        if not markiert:
+            if self.aktueller_schueler is not None and self.aktueller_schueler.bausteine:
+                feld.insert("end", "Einen Baustein markieren – hier steht dann seine ganze Bemerkung.", "leise")
+        else:
+            b = markiert[0]
+            zeilen = [z.rstrip() for z in (b.bemerkung or "").strip().splitlines()]
+            if (b.bausteinarbeit or "").strip():
+                zeilen.append(f"Bausteinarbeit: {_einzeilig(b.bausteinarbeit)}")
+            for nr in LZK_NUMMERN:
+                bem = _einzeilig(getattr(b, f"lzk_bem_{nr}", ""))
+                if bem:
+                    zeilen.append(f"LZK {nr}: {bem}")
+            feld.insert("end", f"{b.name}: ", "name")
+            if zeilen:
+                feld.insert("end", "\n".join(zeilen))
+            else:
+                feld.insert("end", "keine Bemerkung", "leise")
+        feld.config(state="disabled")
 
     def _auswahl_geaendert(self, event=None):
         # Immer zuerst: die Knopf-Zustaende haengen an der Markierung, nicht daran,

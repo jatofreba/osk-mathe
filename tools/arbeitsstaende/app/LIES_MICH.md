@@ -92,7 +92,11 @@ Danach reicht ein Doppelklick auf diese Datei.
   unter Windows); nur die **Bemerkung** wächst mit dem Fenster. Passt nicht alles
   hinein (am Mac mit drei LZK-Spalten), lässt sich die Tabelle über die Laufleiste
   darunter **seitwärts schieben** – vorher war die Bemerkung dann gar nicht zu
-  erreichen. Ebenso die Talk-Tabelle. **Enter** öffnet den markierten Baustein,
+  erreichen. Ebenso die Talk-Tabelle. **Unter der Tabelle** steht außerdem die
+  **ganze Bemerkung** des markierten Bausteins, mehrzeilig und ungekürzt, dazu die
+  Bemerkungen zu seinen LZK („LZK 1: …“) – ohne Schieben. Reicht die Fensterhöhe
+  nicht, wird zuerst die Tabelle kürzer; Knöpfe, Bemerkung und Statuszeile bleiben
+  zu sehen. **Enter** öffnet den markierten Baustein,
   **Entf** (am Mac die Löschtaste) entfernt die markierten – mit Rückfrage.
 - **Abbrechen fragt nach** (seit 2026-12-24): Im Baustein- und im Talk-Formular
   fragen *Abbrechen*, Esc und das Schließen-Kreuz „Änderungen verwerfen?“, sobald
