@@ -11,6 +11,7 @@ const {
   talkFeldMit, assignStudentsToSlot
 } = require('../lib/talks');
 const { hasScheduleConflict, konfliktText, dropEmptySession } = require('../lib/konflikte');
+const { vortragUebergeben } = require('../lib/buchungen');
 const {
   NACHBUCHEN_TERMIN_FELDER, nachbuchenPersonen, nachbuchenAnlegen, offeneNachbuchen
 } = require('../lib/nachbuchen');
@@ -449,24 +450,13 @@ router.post('/api/admin/talking-sessions/:id/entschuldigt', requireAdmin, async 
     if ((s.typ || 'talk') !== 'talk') return await fehler(400, 'Nur bei Talks.');
     if (s.presentedStatus === 'erledigt' && !(req.body && req.body.mitBewertung === true))
       return await fehler(409, 'Der Vortrag ist schon bewertet - erst die Bewertung zurücksetzen.');
-    // Wer mit vortraegt: zugesagt oder schon bewertet (wie TALK_MITVORTRAG_JSON, ohne Absagen).
-    const nach = await client.query(
-      `SELECT id, listener_id AS uid, attended_status AS status, pokale, quality_emoji AS emoji
-       FROM talking_invitations
-       WHERE session_id=$1 AND rolle='vortrag' AND status <> 'abgelehnt'
-         AND (status='angenommen' OR attended_status <> 'ausstehend')
-       ORDER BY id LIMIT 1 FOR UPDATE`, [s.id]);
-    if (!nach.rows.length) return await fehler(409, 'Sonst trägt niemand vor - der Talk fällt aus.', { keinVortrag: true });
-    const n = nach.rows[0];
-    await client.query('DELETE FROM talking_invitations WHERE id=$1', [n.id]);
-    await client.query(
-      `UPDATE talking_sessions SET presenter_id=$1, presented_status=$2, pokale=$3, quality_emoji=$4, updated_at=NOW()
-       WHERE id=$5`, [n.uid, n.status, n.pokale || 0, n.emoji, s.id]);
+    const neuId = await vortragUebergeben(client, s.id);
+    if (!neuId) return await fehler(409, 'Sonst trägt niemand vor - der Talk fällt aus.', { keinVortrag: true });
     // Mit "Bitte neu buchen" (2026-11-25): die bisher buchende Person sucht sich einen anderen Talk.
     if (req.body && req.body.nachbuchen === true && s.presenterId)
       await nachbuchenAnlegen(client, s, [{ uid: s.presenterId, rolle: 'vortrag' }], 'entschuldigt', req.session.userId);
     await client.query('COMMIT');
-    res.json({ ok: true, neuId: n.uid });
+    res.json({ ok: true, neuId });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     serverfehler(req, res, e);

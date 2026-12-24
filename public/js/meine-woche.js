@@ -91,8 +91,9 @@ function mwRenderBar() {
   const a = mwAktion(s);
   // Am gebuchten Talk steht, wer ihn haelt (Wunsch einer Kollegin, 2026-11-18): so weiss man,
   // wen man fragen kann, ob man noch zuhoeren darf. Wer noch nicht zugesagt hat, traegt ⏳.
-  const vortrag = s.typ === 'talk' && s.booked
-    ? `<div class="mw-bar-thema">🎤 ${talkVortragendeText(s.mineAsPresenter ? 'Du' : escHtml(s.presenterUsername || ''), s.coPresenters)}</div>` : '';
+  const wer = s.typ === 'talk' && s.booked
+    ? talkVortragendeText(s.mineAsPresenter ? 'Du' : escHtml(s.presenterUsername || ''), s.coPresenters) : '';
+  const vortrag = wer ? `<div class="mw-bar-thema">🎤 ${wer}</div>` : '';
   bar.style.display = 'flex';
   bar.innerHTML = `<div>
       <div class="mw-bar-kopf">${escHtml(kopf)}</div>

@@ -232,8 +232,13 @@ function renderKlasseTable() {
 }
 
 async function deleteStudent(id, name) {
-  if (!(await rueckfrage(`${name} wirklich löschen? Alle Fortschrittsdaten gehen verloren.`, { ja: 'Löschen', gefahr: true }))) return;
-  if (!(await sendeOderMelde(`/api/admin/student/${id}`, undefined, `${name} ließ sich nicht löschen.`, 'DELETE'))) return;
+  if (!(await rueckfrage(`${name} wirklich löschen? Lernstand, LZK, Talks und Flammen von ${name} gehen verloren. Wer bei einem Talk zugehört oder mit vorgetragen hat, behält die eigenen Flammen.`, { ja: 'Löschen', gefahr: true }))) return;
+  const antwort = await sendeOderMelde(`/api/admin/student/${id}`, undefined, `${name} ließ sich nicht löschen.`, 'DELETE');
+  if (!antwort) return;
+  // Kommende Talks, die sonst niemand hält, fallen aus - die Eingeladenen erfahren es nur so.
+  const { ausgefallen = [] } = await antwort.json().catch(() => ({}));
+  if (ausgefallen.length) meldung('Diese Talks fallen jetzt aus – bitte sag den Eingeladenen Bescheid:\n'
+    + ausgefallen.map(t => `${fmtTalkingDatum(t.datum)} ${t.uhrzeit || ''} „${t.thema || 'Talk'}“: ${t.leute.join(', ')}`).join('\n'));
   allStudents = allStudents.filter(s => s.id !== id);
   if (document.getElementById('stbl')) filterTable();
   if (document.getElementById('klasse-tbl')) renderKlasseTable();

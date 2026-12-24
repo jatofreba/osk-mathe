@@ -267,15 +267,16 @@ async function einmal(knopf, aufgabe) {
   } finally { knopf.disabled = false; }
 }
 
-// Schickt eine Änderung an den Server. true = gespeichert; sonst steht der Grund als Meldung da und
-// die Anzeige bleibt, wie sie war (bis 2026-12-23 sah ein Fehlschlag an mehreren Stellen wie Erfolg aus).
+// Schickt eine Änderung an den Server. Gespeichert: die Antwort (wahr - wer etwas daraus zeigt, liest
+// sie). Sonst false: der Grund steht als Meldung da und die Anzeige bleibt, wie sie war (bis
+// 2026-12-23 sah ein Fehlschlag an mehreren Stellen wie Erfolg aus).
 async function sendeOderMelde(url, body, fehler = 'Das hat nicht geklappt.', methode = 'POST') {
   let r;
   try {
     r = await fetch(url, body === undefined ? { method: methode }
       : { method: methode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch { meldung(fehler + ' Bitte prüfe die Verbindung.', 'fehler'); return false; }
-  if (r.ok) return true;
+  if (r.ok) return r;
   const d = await r.json().catch(() => ({}));
   meldung(d.error || fehler, 'fehler');
   return false;

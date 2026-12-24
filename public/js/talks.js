@@ -124,7 +124,7 @@ function buildTalkingPickerSummaryHtml(data, subject) {
       : i.status === 'eingeladen' ? 'nicht beantwortet' : '⏳ wird noch bewertet';
     return `<div class="tsum-cell ${grey ? 'grey' : 'white'}">
       <div class="tsum-field-label">Von:</div>
-      <div class="tsum-field-value">${[i.presenter_username, ...(i.coPresenterNames || [])].map(escHtml).join(' & ')}</div>
+      <div class="tsum-field-value">${[i.presenter_username, ...(i.coPresenterNames || [])].filter(Boolean).map(escHtml).join(' & ') || 'gelöschtes Konto'}</div>
       <div class="tsum-field-label">Topic:</div>
       <div class="tsum-field-value">${escHtml(i.thema)}</div>
       <div class="tsum-field-label">Quality:</div>

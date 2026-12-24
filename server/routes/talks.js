@@ -96,7 +96,9 @@ router.get('/api/talking-sessions/mine', requireLogin, async (req, res) => {
         FROM talking_invitations ti
         JOIN talking_sessions ts ON ts.id = ti.session_id
         JOIN talking_slots sl ON sl.id = ts.slot_id
-        JOIN users pu ON pu.id = ts.presenter_id
+        -- LEFT: ein vergangener Talk bleibt den Zuhoerenden, auch wenn das Konto der buchenden
+        -- Person geloescht ist (presenter_id NULL, 2026-12-24).
+        LEFT JOIN users pu ON pu.id = ts.presenter_id
         WHERE ti.listener_id = $1 AND sl.typ = 'talk' AND sl.subject_id = $2 AND ti.rolle <> 'vortrag' AND sl.ausfall IS NULL
         ORDER BY sl.datum DESC, sl.uhrzeit
       `, [uid, subject.id]),
@@ -945,7 +947,8 @@ router.post('/api/admin/talking-slots/:id/reschedule', requireAdmin, async (req,
     // weiter der alte Titel. Selbst gebuchte Themen von Schüler:innen bleiben unangetastet.
     if (thema !== undefined && (thema || '').trim() && !gruppenarbeit) {
       await pool.query(
-        `UPDATE talking_sessions SET thema=$1, updated_at=NOW() WHERE slot_id=$2 AND presenter_id IS NULL`,
+        `UPDATE talking_sessions ts SET thema=$1, updated_at=NOW() FROM talking_slots sl
+         WHERE ts.slot_id=$2 AND ts.presenter_id IS NULL AND sl.id = ts.slot_id AND sl.typ='input'`,
         [(thema || '').trim(), req.params.id]
       );
     }

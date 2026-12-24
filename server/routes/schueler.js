@@ -5,6 +5,7 @@ const router = require('express').Router();
 const { pool, verbindung } = require('../db');
 const { requireAdmin, requireSuperAdmin, isSuperAdmin } = require('../auth');
 const { safeJSON, serverfehler } = require('../lib/hilfen');
+const { buchungenLoesen } = require('../lib/buchungen');
 
 // ── Admin: students ───────────────────────────────────────────────────────────
 router.get('/api/admin/students', requireAdmin, async (req, res) => {
@@ -249,15 +250,24 @@ router.post('/api/admin/student/:id/rename', requireAdmin, async (req, res) => {
   }
 });
 
+// Konto loeschen: alles Eigene nimmt die Datenbank mit. Was an ihren Talks und Fachbueros den
+// anderen gehoert - Zusagen, Teilnahmen, Flammen -, bleibt (buchungenLoesen, 2026-12-24).
 router.delete('/api/admin/student/:id', requireAdmin, async (req, res) => {
+  const client = await verbindung(req, res);
+  if (!client) return;
   try {
-    const r = await pool.query(
-      'DELETE FROM users WHERE id=$1 AND klasse=$2 AND role=$3',
-      [req.params.id, req.session.klasse, 'student']
-    );
-    if (!r.rowCount) return res.status(404).json({ error: 'Nicht gefunden' });
-    res.json({ ok: true });
-  } catch (e) { serverfehler(req, res, e); }
+    await client.query('BEGIN');
+    const person = await client.query('SELECT id FROM users WHERE id=$1 AND klasse=$2 AND role=$3 FOR UPDATE',
+      [req.params.id, req.session.klasse, 'student']);
+    if (!person.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Nicht gefunden' }); }
+    const ausgefallen = await buchungenLoesen(client, person.rows[0].id);
+    await client.query('DELETE FROM users WHERE id=$1', [person.rows[0].id]);
+    await client.query('COMMIT');
+    res.json({ ok: true, ausgefallen });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    serverfehler(req, res, e);
+  } finally { client.release(); }
 });
 
 module.exports = router;
