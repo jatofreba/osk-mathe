@@ -59,7 +59,7 @@ gemeldet — sonst bekämen zwei Personen stillschweigend denselben Zugang.
 ## Menü „Lerntheken-App"
 
 **Einstellungen…** — Adresse der App und Admin-Benutzername. Das Passwort wird
-nicht gespeichert, sondern bei jeder Aktion abgefragt.
+nicht gespeichert, sondern einmal pro Programmstart abgefragt.
 
 **Ergebnisse abrufen…** — meldet sich an, holt die Auswertung und schreibt sie
 als Blatt **„App-Daten"** in die geöffnete Mappe: eine Zeile je Person und
@@ -185,8 +185,10 @@ Commits nicht daran scheitern.
 Genau eine Sache geht zurück an die Lerntheken-App: **LZK-Termine**. Sie
 werden automatisch geschickt, sobald du hier ein Datum änderst, oder auf einen
 Rutsch über *Lerntheken-App → LZK-Termine zum Server schicken…* (mit
-Bestätigungsliste). Status und Kleeblätter einer LZK bleiben dabei unverändert,
-gelöscht wird nichts. Der Rest des Werkzeugs liest ausschließlich.
+Bestätigungsliste). Status und Kleeblätter einer Lerntheken-LZK werden dabei
+gar nicht mitgeschickt, bleiben online also, wie sie sind. Weitere Schreibwege
+(freie LZK, Kursungen, Umbenennen, Talk-Bewertungen, Löschen beim
+Synchronisieren) stehen in `app/LIES_MICH.md`; jeder fragt vorher nach.
 
 Über *Lerntheken-App → Offline arbeiten* lässt sich jede Verbindung
 unterbinden; die Liste bleibt vollständig bedienbar.

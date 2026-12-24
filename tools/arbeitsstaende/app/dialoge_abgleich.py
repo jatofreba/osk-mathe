@@ -644,8 +644,8 @@ class KursungAbgleichDialog(tk.Toplevel):
                 self.liste.insert("end", f"   {name}")
 
         ttk.Label(self,
-                  text="Die gewählte Richtung überschreibt die andere Seite – auch dort,\n"
-                       "wo bisher nichts eingetragen war.",
+                  text="Die gewählte Richtung überschreibt die andere Seite. Ein leeres Feld\n"
+                       "löscht dabei nie eine eingetragene Kursung.",
                   foreground="#b3261e", justify="left", wraplength=520).pack(padx=12, anchor="w")
 
         btns = ttk.Frame(self)

@@ -17,10 +17,9 @@ mehrere Tandems entsprechend mehrere Konten in der Konfiguration angeben.
 Umgekehrt laesst sich aus der Excel-Liste die Kontenliste fuer den Bulk-Import
 erzeugen (--bulk-liste). Angelegt werden die Konten in der Weboberflaeche.
 
-Geschrieben wird auf dem Server nur an EINER Stelle: `lzk_setzen()` traegt einen
-vereinbarten LZK-Termin ein. Das passiert ausschliesslich, wenn es in der
-Oberflaeche ausdruecklich angestossen und die Liste der Aenderungen bestaetigt
-wurde -- nie beim Abrufen, nie automatisch. Alles andere ist reines Lesen.
+Geschrieben wird auf dem Server nur, was in der Oberflaeche geaendert wurde: LZK
+(Termine, Ergebnisse, Loeschen mit Haken), Talk-Bewertungen, Kursungen und
+Kontonamen - siehe app_lzk_senden und app_online. Abrufen ist reines Lesen.
 
 Aufruf:
     python3 osk_sync.py                      # nutzt osk_sync_config.json
@@ -93,6 +92,35 @@ def accountname(vorname: str, nachname: str, laenge: int = 2) -> str:
 
 # ══ Zugriff auf die App ═══════════════════════════════════════════════════════
 
+class VerbindungsFehler(ValueError):
+    """Der Server war nicht (richtig) erreichbar - mit einem Text, den man versteht.
+
+    Bewusst ein ValueError: die Oberflaeche faengt die Fehler der Schreibwege so ab
+    und nennt dann diesen Text statt "HTTP Error 503" oder "Expecting value"."""
+
+
+class AnmeldungAbgelaufen(VerbindungsFehler):
+    """Der Server kennt die Sitzung nicht mehr (HTTP 401). Die Oberflaeche verwirft dann
+    die Anmeldung; beim naechsten Versuch wird das Passwort neu abgefragt."""
+
+
+def verbindungs_text(e) -> Optional[str]:
+    """Lesbarer Text fuer einen Verbindungsfehler - None, wenn es keiner ist."""
+    if isinstance(e, error.HTTPError):
+        if e.code in (502, 503, 504):
+            return (f"Der Server ist gerade nicht erreichbar (HTTP {e.code}). Von außerhalb des "
+                    "Schulnetzes ist OSKlar gesperrt – im Schul-WLAN bzw. über das VPN noch "
+                    "einmal versuchen.")
+        return None
+    if isinstance(e, error.URLError):
+        return (f"Keine Verbindung zum Server ({e.reason}). Ist das Gerät online? Von außerhalb "
+                "des Schulnetzes ist OSKlar gesperrt – im Schul-WLAN bzw. über das VPN noch "
+                "einmal versuchen.")
+    if isinstance(e, (TimeoutError, OSError)):
+        return f"Der Server antwortet nicht ({e}). Bitte gleich noch einmal versuchen."
+    return None
+
+
 class AppClient:
     """Minimaler HTTP-Client mit Session-Cookie (die App nutzt Session-Auth)."""
 
@@ -101,32 +129,66 @@ class AppClient:
         self.opener = request.build_opener(
             request.HTTPCookieProcessor(CookieJar())
         )
+        # True, sobald der Server die Sitzung nicht mehr kennt (401 nach dem Login).
+        self.abgelaufen = False
+        self._beim_anmelden = False
+
+    def _oeffnen(self, req, timeout: int) -> bytes:
+        """Eine Anfrage schicken. Verbindungsfehler kommen als VerbindungsFehler mit
+        lesbarem Text, eine abgelaufene Sitzung als AnmeldungAbgelaufen; jeder andere
+        HTTP-Fehler bleibt ein HTTPError (die Aufrufer lesen daraus den Grund)."""
+        try:
+            with self.opener.open(req, timeout=timeout) as antwort:
+                return antwort.read()
+        except error.HTTPError as e:
+            if e.code == 401 and not self._beim_anmelden:
+                self.abgelaufen = True
+                raise AnmeldungAbgelaufen(
+                    "Die Anmeldung bei OSKlar ist abgelaufen. Bitte den Schritt noch einmal "
+                    "starten – das Passwort wird dann neu abgefragt.") from e
+            text = verbindungs_text(e)
+            if text:
+                raise VerbindungsFehler(text) from e
+            raise
+        except (error.URLError, OSError) as e:
+            raise VerbindungsFehler(verbindungs_text(e) or str(e)) from e
+
+    @staticmethod
+    def _json(roh: bytes, leer=None):
+        text = roh.decode("utf-8")
+        if not text.strip() and leer is not None:
+            return leer
+        try:
+            return json.loads(text)
+        except ValueError:
+            # Statt JSON kam eine Seite (z.B. "Wartungsarbeiten" von außerhalb des Schulnetzes).
+            raise VerbindungsFehler(
+                "Der Server hat keine Daten geliefert, sondern eine Webseite – womöglich ist "
+                "OSKlar von hier aus gesperrt (außerhalb des Schulnetzes). Im Schul-WLAN bzw. "
+                "über das VPN noch einmal versuchen.")
 
     def _post(self, pfad: str, daten: dict) -> dict:
         body = json.dumps(daten).encode("utf-8")
         req = request.Request(self.base + pfad, data=body, method="POST",
                               headers={"Content-Type": "application/json"})
-        with self.opener.open(req, timeout=30) as antwort:
-            return json.loads(antwort.read().decode("utf-8"))
+        return self._json(self._oeffnen(req, 30))
 
     def _patch(self, pfad: str, daten: dict) -> dict:
         body = json.dumps(daten).encode("utf-8")
         req = request.Request(self.base + pfad, data=body, method="PATCH",
                               headers={"Content-Type": "application/json"})
-        with self.opener.open(req, timeout=30) as antwort:
-            return json.loads(antwort.read().decode("utf-8"))
+        return self._json(self._oeffnen(req, 30))
 
     def _delete(self, pfad: str) -> dict:
         req = request.Request(self.base + pfad, method="DELETE")
-        with self.opener.open(req, timeout=30) as antwort:
-            return json.loads(antwort.read().decode("utf-8") or "{}")
+        return self._json(self._oeffnen(req, 30), leer={})
 
     def _get(self, pfad: str) -> dict:
         req = request.Request(self.base + pfad, method="GET")
-        with self.opener.open(req, timeout=60) as antwort:
-            return json.loads(antwort.read().decode("utf-8"))
+        return self._json(self._oeffnen(req, 60))
 
     def login(self, benutzer: str, passwort: str) -> dict:
+        self._beim_anmelden = True
         try:
             me = self._post("/api/login", {"username": benutzer, "password": passwort})
         except error.HTTPError as e:
@@ -134,6 +196,9 @@ class AppClient:
                 raise SystemExit(f"Login fehlgeschlagen für '{benutzer}': "
                                  f"Benutzername oder Passwort falsch.")
             raise
+        finally:
+            self._beim_anmelden = False
+        self.abgelaufen = False
         if me.get("role") != "admin":
             raise SystemExit(f"'{benutzer}' ist kein Admin-Konto -- "
                              f"die Auswertung braucht Admin-Rechte.")
@@ -154,27 +219,25 @@ class AppClient:
         return self._get("/api/admin/students")
 
     def lzk_setzen(self, user_id, lerntheke: str, typ: str, datum,
-                   status: str, pokale: int) -> dict:
-        """Traegt einen LZK-Termin ein (der einzige Schreibzugriff dieses Werkzeugs).
+                   status: Optional[str] = None, pokale: Optional[int] = None) -> dict:
+        """Traegt einen LZK-Termin einer Lerntheke ein (Upsert je Person, Lerntheke und Typ).
 
-        `status` und `pokale` MUESSEN mitgegeben werden: die Schnittstelle
-        schreibt beide Felder bei jedem Aufruf mit. Wer nur ein Datum schickt,
-        setzt damit eine bestandene LZK samt Flammen zurueck -- deshalb
-        werden hier immer die Werte durchgereicht, die schon auf dem Server
-        stehen.
+        Der Server aendert seit 2026-09-24 NUR die mitgeschickten Felder. Fuer einen Termin
+        also nur das Datum schicken (status/pokale weglassen): bis 2026-12-24 gingen hier
+        immer die gemerkten Werte mit - war der gemerkte Stand aelter als eine Bewertung
+        online, setzte das automatische Senden sie zurueck. Status und Flammen nur
+        mitgeben, wenn sie ausdruecklich geaendert werden sollen (LZK-Ergebnisse abgleichen).
         """
         if not user_id or not lerntheke or not typ:
             raise ValueError("user_id, lerntheke und typ sind Pflicht.")
         if isinstance(datum, (date, datetime)):
             datum = datum.strftime("%Y-%m-%d")
-        return self._post("/api/admin/lzk", {
-            "userId": user_id,
-            "lerntheke": lerntheke,
-            "typ": typ,
-            "datum": datum,
-            "status": status or "ausstehend",
-            "pokale": int(pokale or 0),
-        })
+        daten = {"userId": user_id, "lerntheke": lerntheke, "typ": typ, "datum": datum}
+        if status is not None:
+            daten["status"] = status or "ausstehend"
+        if pokale is not None:
+            daten["pokale"] = int(pokale or 0)
+        return self._post("/api/admin/lzk", daten)
 
     def lzk_aendern(self, lzk_id, datum=None, status=None, pokale=None) -> dict:
         """Aendert eine LZK ueber ihre ID - NUR die uebergebenen Felder.
@@ -341,11 +404,12 @@ class AppClient:
 
         LZK-Eintraege und Stations-Ereignisse referenzieren die Lerntheke ueber
         diesen Key; fuer lesbare Bausteinnamen braucht es die Zuordnung zum Titel.
+
+        Ein Fehler geht weiter (seit 2026-12-24): vorher kam dann {} zurueck und galt fuer
+        die ganze Sitzung - Lerntheken-LZK passten zu keinem Baustein mehr, und das
+        Synchronisieren fragte sie mit ihrem Schluessel statt dem Titel ab.
         """
-        try:
-            meta = self._get("/api/lerntheken-meta")
-        except Exception:
-            return {}
+        meta = self._get("/api/lerntheken-meta")
         titel = {}
         for lt in meta or []:
             if lt.get("key"):

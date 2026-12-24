@@ -576,10 +576,11 @@ def lt_lzk_aenderungen(student, konto: dict, titel_je_key: dict):
     Termine von Hand gepflegter Zeilen gehen als freie Mathe-LZK hinaus, siehe
     lt_freie_lzk_senden().
 
-    Rueckgabe: (aenderungen, uebersprungen). Jede Aenderung enthaelt alles,
-    was der Server zum Speichern braucht -- inklusive `status` und `pokale`
-    aus dem bestehenden Eintrag: die Schnittstelle schreibt beide Felder immer
-    mit, ein Termin allein wuerde eine bestandene LZK also zuruecksetzen.
+    Rueckgabe: (aenderungen, uebersprungen). Jede Aenderung nennt dazu `status` und
+    `pokale` des Eintrags, wie er zuletzt gesehen wurde - nur zur Anzeige und fuer den
+    gemerkten Serverstand. Gesendet wird seit 2026-12-24 NUR das Datum (der Server
+    aendert nur Mitgeschicktes; der gemerkte Stand kann aelter sein als eine Bewertung
+    online), siehe LzkSendenMixin._lzk_uebertragen.
     """
     key_je_titel = {(t or "").strip().lower(): k for k, t in (titel_je_key or {}).items()}
     server = {}

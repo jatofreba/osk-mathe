@@ -1,8 +1,62 @@
 """Grundlagen der Datenschicht: Konstanten, Datum und Halbjahr, kleine Helfer, die alle anderen Module brauchen."""
 
+import os
+import tempfile
+import time
 import unicodedata
 from datetime import date, datetime
 from typing import Optional
+
+
+# Wie oft das Ersetzen der Datei versucht wird, wenn sie gerade gesperrt ist (OneDrive
+# gleicht unter Windows ab), und wie lange dazwischen gewartet wird.
+ERSETZEN_VERSUCHE = 5
+ERSETZEN_PAUSE_S = 0.2
+
+
+def text_sicher_schreiben(pfad: str, text: str):
+    """Eine Textdatei so schreiben, dass sie nie leer oder halb dasteht.
+
+    Bis 2026-12-24 oeffnete das Speichern die Arbeitsdatei direkt zum Schreiben - das
+    leert sie sofort. Ging danach etwas schief (Fehler beim Umwandeln, Absturz, Strom weg),
+    blieb eine leere oder halbe Datei zurueck, und OneDrive glich sie ab. Jetzt: der fertige
+    Text kommt erst in eine Datei daneben und ersetzt die alte dann in einem Zug.
+    Laesst sich die alte gerade nicht ersetzen (unter Windows haelt OneDrive sie manchmal
+    kurz fest), wird nach ein paar Versuchen direkt geschrieben - der Text steht da ja schon
+    fertig, an einem Umwandlungsfehler kann es dann nicht mehr scheitern."""
+    pfad = os.path.abspath(pfad)
+    ordner = os.path.dirname(pfad)
+    fd, tmp = tempfile.mkstemp(prefix=".~" + os.path.basename(pfad) + ".", suffix=".tmp", dir=ordner)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        # mkstemp legt die Datei nur fuer den Besitzer lesbar an - die Rechte der alten behalten.
+        try:
+            if os.path.exists(pfad):
+                os.chmod(tmp, os.stat(pfad).st_mode & 0o7777)
+            else:
+                maske = os.umask(0)
+                os.umask(maske)
+                os.chmod(tmp, 0o666 & ~maske)
+        except OSError:
+            pass
+        for versuch in range(ERSETZEN_VERSUCHE):
+            try:
+                os.replace(tmp, pfad)
+                return
+            except PermissionError:
+                if versuch + 1 < ERSETZEN_VERSUCHE:
+                    time.sleep(ERSETZEN_PAUSE_S)
+        with open(pfad, "w", encoding="utf-8") as f:
+            f.write(text)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 STATUS_OPTIONEN = ["Ausstehend", "In Bearbeitung", "Abgeschlossen", "Nicht bestanden", "Sonstiges"]

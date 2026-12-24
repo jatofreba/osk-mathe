@@ -57,6 +57,7 @@ class BausteineMixin:
         self.aktueller_schueler.bausteine.append(dlg.result)
         self._markiere_ungespeichert()
         self._detail_anzeigen()
+        self._baustein_markieren(len(self.aktueller_schueler.bausteine) - 1)
         self._liste_aktualisieren()
         self._lzk_auto_anstossen()
 
@@ -76,30 +77,51 @@ class BausteineMixin:
         self.aktueller_schueler.bausteine[idx] = dlg.result
         self._markiere_ungespeichert()
         self._detail_anzeigen()
+        self._baustein_markieren(idx)
         self._liste_aktualisieren()
         self._lzk_auto_anstossen()
 
+    def _baustein_markieren(self, idx: int):
+        """Nach dem Bearbeiten/Hinzufuegen bleibt der Baustein markiert (vorher war die
+        Markierung nach dem Neuzeichnen weg, und man musste ihn wieder suchen)."""
+        iid = str(idx)
+        try:
+            if self.tabelle.exists(iid):
+                self.tabelle.selection_set(iid)
+                self.tabelle.focus(iid)
+                self.tabelle.see(iid)
+        except Exception:
+            pass
+
     def baustein_entfernen(self):
-        if not self.aktueller_schueler:
+        """Die markierten Bausteine entfernen - alle markierten (bis 2026-12-24 nur der erste,
+        die uebrigen blieben ohne ein Wort stehen), nach EINER Rueckfrage, die sie nennt."""
+        s = self.aktueller_schueler
+        if not s:
             return
-        auswahl = self.tabelle.selection()
-        if not auswahl:
+        weg = self._markierte_bausteine()
+        if not weg:
             return
-        idx = int(auswahl[0])
-        b = self.aktueller_schueler.bausteine[idx]
-        frage = f"Baustein „{b.name}“ entfernen?"
-        n = lzk_verknuepft_anzahl(b)
+        if len(weg) == 1:
+            frage = f"Baustein „{weg[0].name}“ entfernen?"
+        else:
+            frage = f"{len(weg)} Bausteine entfernen?\n\n" + "\n".join(f"• {b.name}" for b in weg)
+        n = sum(lzk_verknuepft_anzahl(b) for b in weg)
         if n:
             # Seit 2026-12-09: beim Synchronisieren laesst sich die LZK online mitloeschen.
-            frage += ("\n\n" + ("Seine LZK ist" if n == 1 else f"{n} seiner LZK sind")
+            wessen = "Seine" if len(weg) == 1 else "Ihre"
+            frage += ("\n\n" + (f"{wessen} LZK ist" if n == 1 else f"{n} {wessen.lower()} LZK sind")
                       + " mit OSKlar verknüpft. Beim nächsten „⟳ Synchronisieren“ kannst du "
                       "sie dort mitlöschen (mit Haken).")
         if not messagebox.askyesno("Wirklich entfernen?", frage):
             return
-        lzk_geloescht_merken(self.aktueller_schueler, b)
-        del self.aktueller_schueler.bausteine[idx]
+        for b in weg:
+            lzk_geloescht_merken(s, b)
+        s.bausteine[:] = [b for b in s.bausteine if not any(b is x for x in weg)]
         self._markiere_ungespeichert()
         self._detail_anzeigen()
+        # Der entfernte Baustein kann die naechste Frist gewesen sein.
+        self._liste_aktualisieren()
 
     def _markierte_bausteine(self) -> list:
         s = self.aktueller_schueler

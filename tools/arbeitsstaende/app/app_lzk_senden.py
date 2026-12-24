@@ -46,8 +46,10 @@ class LzkSendenMixin:
         gesendet, fehler = 0, []
         for a in aenderungen:
             try:
-                client.lzk_setzen(a["user_id"], a["lerntheke"], a["typ"],
-                                  a["neu"], a["status"], a["pokale"])
+                # NUR das Datum (seit 2026-12-24): mit status/pokale aus dem gemerkten Stand
+                # setzte das automatische Senden eine inzwischen online eingetragene
+                # Bewertung zurueck. Der Server laesst nicht Mitgeschicktes stehen.
+                client.lzk_setzen(a["user_id"], a["lerntheke"], a["typ"], a["neu"])
             except Exception as e:
                 fehler.append(f"{a['person']} · {a['titel']} ({a['typ']}): {e}")
                 continue
@@ -355,7 +357,11 @@ class LzkSendenMixin:
         if ohne_konto:
             text += (f"\n\nOhne passendes Konto ({len(ohne_konto)}):\n"
                      + "\n".join(ohne_konto[:8]))
-        (messagebox.showwarning if fehler else messagebox.showinfo)(
-            "LZK-Termine senden", text)
+        # Erfolg ins Berichtsfenster wie ueberall (vorher eine Meldung, die man wegklicken
+        # musste und die lange Listen nicht fasste), Fehler zusaetzlich als Meldung.
+        if fehler:
+            self._bericht_mit_fehlern("LZK-Termine senden", text, fehler)
+        else:
+            self._bericht("LZK-Termine senden", text)
         self.status_leiste.config(
             text=f"LZK-Termine gesendet: {gesendet} von {len(schreiben)}")

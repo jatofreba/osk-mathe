@@ -784,8 +784,8 @@ class VorlageDialog(tk.Toplevel):
 class LerntheckenEinstellungenDialog(tk.Toplevel):
     """Adresse und Admin-Benutzername der Lerntheken-App.
 
-    Bewusst ohne Passwortfeld: das Passwort wird bei jeder Aktion abgefragt und
-    nirgends gespeichert.
+    Bewusst ohne Passwortfeld: das Passwort wird einmal pro Programmstart abgefragt
+    und nirgends gespeichert.
     """
 
     def __init__(self, parent, cfg: dict):
@@ -806,8 +806,8 @@ class LerntheckenEinstellungenDialog(tk.Toplevel):
         e.grid(row=1, column=1, padx=8, pady=6)
 
         ttk.Label(self, foreground="#666", justify="left",
-                  text=("Das Passwort wird nicht gespeichert, sondern bei jeder\n"
-                        "Aktion abgefragt.\n\n"
+                  text=("Das Passwort wird nicht gespeichert, sondern einmal pro\n"
+                        "Programmstart abgefragt.\n\n"
                         "Das Konto muss Admin-Rechte haben. Es sieht immer genau\n"
                         "sein eigenes Tandem -- neue Konten entstehen dort.")
                   ).grid(row=2, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 6))

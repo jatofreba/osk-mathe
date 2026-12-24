@@ -265,7 +265,7 @@ class AbgleichMixin:
             text += "\n\nÜbersprungen:\n" + "\n".join(leer)
         if fehler:
             text += "\n\nNicht geklappt:\n" + "\n".join(fehler)
-            messagebox.showwarning(titel_fenster, text)
+            self._bericht_mit_fehlern(titel_fenster, text, fehler)
         else:
             self._bericht(titel_fenster, text)
 
@@ -368,7 +368,7 @@ class AbgleichMixin:
             text += "\n\nÜbersprungen:\n" + "\n".join(leer)
         if fehler:
             text += "\n\nNicht geklappt:\n" + "\n".join(fehler)
-            messagebox.showwarning(titel_fenster, text)
+            self._bericht_mit_fehlern(titel_fenster, text, fehler)
         else:
             self._bericht(titel_fenster, text)
 
@@ -411,17 +411,26 @@ class AbgleichMixin:
             return
 
         if dlg.result == "server_zu_liste":
-            for s, _konto, _hier, dort in unterschiede:
+            # Ein online leeres Feld loescht hier nichts (wie umgekehrt): bis 2026-12-24 war
+            # danach jede hier gepflegte Kursung weg, zu der online noch nichts stand.
+            uebernommen, leer = [], []
+            for s, _konto, hier, dort in unterschiede:
+                if dort not in ("E", "G"):
+                    leer.append(f"{s.voller_name}: online nichts eingetragen (hier bleibt {hier or '–'})")
+                    continue
                 s.kursung = dort
-            self._markiere_ungespeichert()
-            self._liste_aktualisieren()
-            if self.aktueller_schueler:
-                self.f_kursung.set(self.aktueller_schueler.kursung or "")
-            self._bericht("Kursungen abgleichen",
-                          f"{len(unterschiede)} Kursung(en) aus der Lerntheken-App übernommen.\n\n"
-                          + "\n".join(f"{s.voller_name}: {hier or '–'} → {dort or '–'}"
-                                      for s, _k, hier, dort in unterschiede)
-                          + "\n\nNoch speichern nicht vergessen.")
+                uebernommen.append(f"{s.voller_name}: {hier or '–'} → {dort}")
+            if uebernommen:
+                self._markiere_ungespeichert()
+                self._liste_aktualisieren()
+                if self.aktueller_schueler:
+                    self.f_kursung.set(self.aktueller_schueler.kursung or "")
+            text = f"{len(uebernommen)} Kursung(en) aus der Lerntheken-App übernommen."
+            if uebernommen:
+                text += "\n\n" + "\n".join(uebernommen) + "\n\nNoch speichern nicht vergessen."
+            if leer:
+                text += "\n\nÜbersprungen:\n" + "\n".join(leer)
+            self._bericht("Kursungen abgleichen", text)
             return
 
         # Richtung Server: nur E/G sind dort gueltig. Ein leeres Feld hier wuerde
@@ -446,8 +455,7 @@ class AbgleichMixin:
             text += "\n\nÜbersprungen:\n" + "\n".join(leer)
         if fehler:
             text += "\n\nNicht geklappt:\n" + "\n".join(fehler)
-        if fehler:
-            messagebox.showwarning("Kursungen abgleichen", text)
+            self._bericht_mit_fehlern("Kursungen abgleichen", text, fehler)
         else:
             self._bericht("Kursungen abgleichen", text)
 
@@ -532,9 +540,9 @@ class AbgleichMixin:
             text += "\n\nLokale Aliasse mitgezogen: " + ", ".join(mitgezogen)
         if fehler:
             text += "\n\nNicht geklappt:\n" + "\n".join(fehler)
-        # Fehler bleiben modal: da muss man hinschauen. Der geglueckte Fall wandert
-        # ins Berichtsfenster, damit die Liste der Umbenennungen nachlesbar bleibt.
+        # Fehler bleiben modal: da muss man hinschauen. Der ganze Bericht steht im
+        # Berichtsfenster, damit die Liste der Umbenennungen nachlesbar bleibt.
         if fehler:
-            messagebox.showwarning("Aliasse umbenennen", text)
+            self._bericht_mit_fehlern("Aliasse umbenennen", text, fehler)
         else:
             self._bericht("Aliasse umbenennen", text)

@@ -378,7 +378,9 @@ pruefe("E4 beide Plaetze sind jetzt verknuepft",
 pruefe("E4b und die Datei gilt als ungespeichert", merk["ungespeichert"] == 1, merk)
 pruefe("E5 der gemerkte Serverstand kennt die neuen LZK", [(e["id"], e["thema"], e["status"], e["pokale"]) for e in konten[0]["lzk"]]
        == [(501, "Kreise", "ausstehend", 0), (502, "Glück & Zufall", "bestanden", 3)], konten[0]["lzk"])
-pruefe("E6 die Meldung nennt die neu angelegten", "2 als freie Mathe-LZK neu angelegt" in MELDUNG.get("text", ""), MELDUNG)
+# Seit 2026-12-24 im Berichtsfenster statt in einer Meldung.
+pruefe("E6 der Bericht nennt die neu angelegten", "2 als freie Mathe-LZK neu angelegt" in (merk["bericht"] or ""),
+       merk["bericht"])
 
 # Zweiter Durchgang: nichts doppelt
 client.aufrufe.clear()

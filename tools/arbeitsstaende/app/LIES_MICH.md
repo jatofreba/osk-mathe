@@ -86,7 +86,8 @@ Danach reicht ein Doppelklick auf diese Datei.
   Darunter die Bausteinliste dieser Person. **+ Baustein** legt eine neue Zeile an
   (Standard-Bausteine UND frei benannte individuelle Zeilen -- beides geht
   genau wie bisher in Excel). Doppelklick auf eine Zeile öffnet sie zum
-  Bearbeiten.
+  Bearbeiten; danach bleibt sie markiert. **− Baustein** entfernt alle
+  markierten Zeilen auf einmal (eine Rückfrage mit der Liste).
 - **Sonstige Deadline + Anlass** (im Kopfbereich rechts): eine Frist, die
   nichts mit einer LZK zu tun hat -- Referat abgeben, etwas mitbringen,
   etwas drucken. Der Anlass steht in der Liste links direkt neben dem
@@ -317,8 +318,11 @@ Termine, die du hier einträgst oder änderst, gehen an OSKlar -- damit die
 Schüler:innen denselben Termin sehen wie du und die Lernbegleitungen im
 Kalender, wer wann eine LZK schreibt.
 
-- **Zeilen aus der App** (Lerntheken-Zeilen): das Datum geht an die
-  Lerntheken-LZK. Status und Flammen bleiben, wie sie sind.
+- **Zeilen aus der App** (Lerntheken-Zeilen): **nur das Datum** geht an die
+  Lerntheken-LZK. Status und Flammen werden gar nicht mitgeschickt -- eine
+  Bewertung, die jemand online eingetragen hat, bleibt also stehen, auch wenn
+  die Liste hier noch den älteren Stand kennt (seit 2026-12-24; vorher konnte
+  das Senden sie auf den alten Stand zurücksetzen).
 - **Eigene Bausteine** (z.B. "Kreise", "Terme 1"): der Termin wird in OSKlar
   als **freie Mathe-LZK** angelegt -- Titel = Name des Bausteins, LZK 1 =
   Basis, LZK 2 = Aufbau, LZK 3/4 ohne Typ (sie bleiben über die Verknüpfung,
@@ -360,7 +364,9 @@ Kalender, wer wann eine LZK schreibt.
 Außer diesem Senden schreiben nur die Menüpunkte, die das ausdrücklich tun
 (*Kursungen abgleichen…*, *LZK-Ergebnisse abgleichen…*, *Freie Mathe-LZK
 zuordnen…* -- jeweils in der Richtung, die du wählst -- und *Aliasse auf dem
-Server umbenennen…*). Alles andere -- Abrufen der Ergebnisse, Aliasse,
+Server umbenennen…*). Beim Kursungs-Abgleich löscht ein leeres Feld nie eine
+eingetragene Kursung: steht online nichts, bleibt E/G hier stehen (und
+umgekehrt). Alles andere -- Abrufen der Ergebnisse, Aliasse,
 Halbjahresübersicht -- liest nur.
 
 ## Notenspiegel für LZK (Punkte → Prozent → Note)
@@ -460,7 +466,16 @@ Die Talks stehen nur in der Arbeitsdatei (.json), nicht im Excel-Export.
   *Synchronisieren* alles Liegengebliebene auf einmal nach.
 - Ist der Server nicht erreichbar, sagt die Anwendung das **einmal** und
   arbeitet dann still weiter -- es geht nichts verloren, und du wirst nicht
-  bei jeder Eingabe erneut gefragt.
+  bei jeder Eingabe erneut gefragt. Die Meldung sagt dabei, woran es liegt:
+  keine Verbindung, Server antwortet nicht, oder (HTTP 503) „von außerhalb
+  des Schulnetzes gesperrt“ -- dann im Schul-WLAN bzw. über das VPN noch
+  einmal versuchen.
+- **Abgelaufene Anmeldung** (die Sitzung hält 7 Tage, ein Server-Neustart
+  beendet sie auch): Die Anwendung sagt das deutlich, statt „HTTP 401“, und
+  fragt beim nächsten Schritt das Passwort neu ab.
+- Was nicht geklappt hat, steht immer im Berichtsfenster; gibt es Fehler,
+  erscheint zusätzlich eine Meldung mit den ersten davon -- so geht kein
+  Fehler im langen Bericht unter.
 
 ## Automatische Sicherung
 
@@ -478,6 +493,17 @@ Die Talks stehen nur in der Arbeitsdatei (.json), nicht im Excel-Export.
   es einmal nicht klappt, steht dort eine Warnung.
 - **Datei → Speichern** und **Speichern unter…** funktionieren wie gewohnt
   daneben, für's Speichern zwischendurch von Hand.
+- **Sicher gespeichert** (seit 2026-12-24): Die Anwendung schreibt erst eine
+  Zwischendatei (`.~Name….tmp`) im selben Ordner und ersetzt die Arbeitsdatei
+  erst, wenn alles geschrieben ist. Bricht unterwegs etwas ab (Absturz, voller
+  Datenträger, Fehler beim Umwandeln), bleibt die alte Datei vollständig --
+  vorher konnte sie dann leer oder halb dastehen. Hält OneDrive die Datei
+  gerade fest, versucht die Anwendung es ein paar Mal und schreibt dann direkt.
+  Ebenso die Einstellungsdatei.
+- **Öffnen** ersetzt die offene Liste erst, wenn die neue Datei vollständig
+  gelesen ist. Klappt das nicht (kaputte oder fremde Datei), bleibt die offene
+  Liste unverändert -- und eine JSON-Datei, die keine Arbeitsdatei ist, wird
+  abgelehnt, statt als leere Liste zu öffnen.
 
 ## Was beim Import aus deiner bisherigen Excel-Datei übernommen wird
 

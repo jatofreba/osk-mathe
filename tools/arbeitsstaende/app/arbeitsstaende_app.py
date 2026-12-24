@@ -226,6 +226,13 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.bind_all("<Control-r>", lambda e: self._sync_per_taste())
 
         self.protocol("WM_DELETE_WINDOW", self._beenden)
+        if sys.platform == "darwin":
+            # Cmd+Q bzw. "Beenden" im App-Menue des Mac rief bisher Tk's exit auf - ohne die
+            # Frage nach ungespeicherten Aenderungen (bis zu 5 Minuten Arbeit waren weg).
+            try:
+                self.createcommand("::tk::mac::Quit", self._beenden)
+            except Exception:
+                pass
 
     def _layout_aufbauen(self):
         paned = ttk.PanedWindow(self, orient="horizontal")
@@ -482,12 +489,11 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         if not pfad or not os.path.exists(pfad):
             return
         try:
-            warnungen = self.az.laden(pfad)
+            warnungen = self._datei_einlesen(pfad)
         except Exception as e:
             self.status_leiste.config(
                 text=f"⚠ Zuletzt benutzte Datei {os.path.basename(pfad)} "
                      f"konnte nicht geladen werden: {e}")
-            self.az.dateipfad = None
             return
         self._liste_aktualisieren()
         self._detail_leeren()
@@ -551,15 +557,29 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         if pfad:
             self._datei_laden(pfad)
 
+    def _datei_einlesen(self, pfad: str) -> list:
+        """Liest eine Datei in einen FRISCHEN Bestand und tauscht erst dann aus.
+
+        Vorher las laden() direkt in den offenen Bestand: scheiterte es mittendrin (falsche
+        oder kaputte Datei), war die offene Liste schon halb ersetzt, der Pfad zeigte aber
+        noch auf die alte Arbeitsdatei - die naechste Sicherung haette sie mit dem halben
+        Stand ueberschrieben. Jetzt bleibt bei einem Fehler alles, wie es war."""
+        neu = Arbeitsstaende()
+        warnungen = neu.laden(pfad)
+        self.az = neu
+        self.aktueller_schueler = None
+        self._status_verlauf = {}
+        return warnungen
+
     def _datei_laden(self, pfad: str):
-        # Herkunft merken: wird die Frage nach der Arbeitsdatei abgebrochen,
-        # schlaegt "Speichern" spaeter denselben Ordner vor.
-        self._letzte_quelle = pfad
         try:
-            warnungen = self.az.laden(pfad)
+            warnungen = self._datei_einlesen(pfad)
         except Exception as e:
             messagebox.showerror("Fehler beim Öffnen", str(e))
             return
+        # Herkunft merken: wird die Frage nach der Arbeitsdatei abgebrochen,
+        # schlaegt "Speichern" spaeter denselben Ordner vor.
+        self._letzte_quelle = pfad
         if warnungen:
             messagebox.showwarning("Hinweise beim Öffnen", "\n".join(warnungen))
 
@@ -687,8 +707,12 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
 
     def _beenden(self):
         if self._frage_ungespeichert():
-            if getattr(self, "_autosave_job", None):
-                self.after_cancel(self._autosave_job)
+            for job in ("_autosave_job", "_liste_timer", "_lzk_auto_job"):
+                if getattr(self, job, None):
+                    try:
+                        self.after_cancel(getattr(self, job))
+                    except Exception:
+                        pass
             self.destroy()
 
     def _melde(self, text: str):
@@ -706,6 +730,21 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         erste = next((z for z in text.splitlines() if z.strip()), "")
         if erste:
             self._melde(f"{titel}: {erste.strip()}")
+
+    # So viele Fehler nennt die Meldung selbst; alle stehen im Berichtsfenster.
+    FEHLER_IN_MELDUNG = 8
+
+    def _bericht_mit_fehlern(self, titel: str, text: str, fehler: list):
+        """Ist etwas schiefgegangen: der ganze Bericht ins Berichtsfenster (scrollbar,
+        kopierbar), die Fehler dazu in einer Meldung - da muss man hinschauen.
+
+        Bis 2026-12-24 stand alles in EINER Meldung: bei langen Listen ragte sie ueber den
+        Bildschirm hinaus (der Knopf war nicht zu erreichen) und liess sich nicht kopieren."""
+        self._bericht(titel, text)
+        n = self.FEHLER_IN_MELDUNG
+        kurz = "\n".join(fehler[:n]) + (f"\n… und {len(fehler) - n} weitere" if len(fehler) > n else "")
+        messagebox.showwarning(titel, f"Nicht geklappt ({len(fehler)}):\n\n{kurz}\n\n"
+                                      "Der ganze Bericht steht im Berichtsfenster.")
 
     def _aktualisiere_titel(self):
         pfad = self.az.dateipfad or "Unbenannt"
@@ -884,10 +923,12 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         if not self.aktueller_schueler:
             messagebox.showinfo("Keine Auswahl", "Bitte zuerst eine Person in der Liste auswählen.")
             return
-        name = self.aktueller_schueler.voller_name
+        weg = self.aktueller_schueler
+        name = weg.voller_name
         if not messagebox.askyesno("Wirklich entfernen?", f"„{name}“ endgültig aus der Liste entfernen?"):
             return
-        self.az.students = [s for s in self.az.students if s.voller_name != name]
+        # Genau diese Person - nicht alle gleichen Namens (die gingen sonst ungefragt mit).
+        self.az.students = [s for s in self.az.students if s is not weg]
         self.aktueller_schueler = None
         self._markiere_ungespeichert()
         self._liste_aktualisieren()

@@ -15,6 +15,7 @@ from daten_basis import (
     LZK_ANZAHL_STANDARD,
     STATUS_FARBEN,
     STATUS_OPTIONEN,
+    text_sicher_schreiben,
 )
 from daten_noten import (
     lzk_note_in_bemerkung,
@@ -96,6 +97,11 @@ class Arbeitsstaende:
         warnungen: List[str] = []
         if not isinstance(daten, dict):
             raise ValueError("Datei enthaelt kein Arbeitsstaende-Objekt.")
+        if daten.get("format") != JSON_FORMAT and not isinstance(daten.get("personen"), list):
+            # Eine andere JSON-Datei (z.B. osk_einstellungen.json) - frueher "leer geladen",
+            # und das naechste Speichern haette sie mit einer leeren Liste ueberschrieben.
+            raise ValueError("Das ist keine Arbeitsstände-Datei (weder das Format noch eine "
+                             "Personenliste darin) – geöffnet wurde nichts.")
         if daten.get("format") not in (None, JSON_FORMAT):
             warnungen.append(f"Unbekanntes Format '{daten.get('format')}' -- es wird "
                              f"trotzdem versucht, die Daten zu lesen.")
@@ -138,9 +144,10 @@ class Arbeitsstaende:
         return warnungen
 
     def speichern_json(self, pfad: str):
-        with open(pfad, "w", encoding="utf-8") as f:
-            json.dump(self.als_dict(), f, ensure_ascii=False, indent=2)
-            f.write("\n")   # abschliessender Zeilenumbruch, git-freundlich
+        # Erst den ganzen Text bauen, dann sicher ersetzen (text_sicher_schreiben): scheitert
+        # das Umwandeln, bleibt die Datei, wie sie war - vorher stand sie dann leer da.
+        text = json.dumps(self.als_dict(), ensure_ascii=False, indent=2) + "\n"   # git-freundlich
+        text_sicher_schreiben(pfad, text)
         self.dateipfad = pfad
 
     # ------------------------------------------------------------------

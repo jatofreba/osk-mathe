@@ -24,6 +24,7 @@ from arbeitsstaende_data import (
     lzk_falsches_halbjahr,
     lzk_umziehen,
     LZK_ZIEL_NIE,
+    text_sicher_schreiben,
 )
 # Zugriff auf die Lerntheken-App: Anmeldung und Auswertung sind reines Lesen;
 # geschrieben werden LZK (Termine, Ergebnisse), Kursung und Kontonamen -- und
@@ -55,8 +56,8 @@ class OnlineMixin:
     def _lt_einstellungen_laden(self) -> dict:
         """Server-Adresse und Admin-Benutzername liegen neben der Anwendung.
 
-        Das PASSWORT wird bewusst nicht gespeichert -- es wird bei jeder Aktion
-        neu abgefragt. Sonst laege ein Admin-Zugang im Klartext auf der Platte.
+        Das PASSWORT wird bewusst nicht gespeichert -- es wird einmal pro
+        Programmstart abgefragt (und neu, wenn die Anmeldung abgelaufen ist). Sonst laege ein Admin-Zugang im Klartext auf der Platte.
         Wo genau, sagt einstellungen_pfad() (gebaute App: nicht im Paket).
         """
         pfad = einstellungen_pfad()
@@ -74,8 +75,8 @@ class OnlineMixin:
         bestand = self._lt_einstellungen_laden()
         bestand.update(werte)
         os.makedirs(os.path.dirname(pfad), exist_ok=True)
-        with open(pfad, "w", encoding="utf-8") as f:
-            json.dump(bestand, f, indent=2, ensure_ascii=False)
+        # Sicher ersetzen: eine halb geschriebene Datei verloere Serveradresse und Arbeitsdatei.
+        text_sicher_schreiben(pfad, json.dumps(bestand, indent=2, ensure_ascii=False))
 
     def app_einstellungen(self):
         cfg = self._lt_einstellungen_laden()
@@ -110,6 +111,12 @@ class OnlineMixin:
         nur beim ersten Mal abgefragt und nirgends gespeichert. `still=True`
         laesst automatische Ablaeufe schweigen, statt Fenster aufzumachen.
         """
+        if self._lt_client is not None and getattr(self._lt_client, "abgelaufen", False):
+            # Der Server kennt die Sitzung nicht mehr (z.B. nach Tagen offen): neu anmelden,
+            # statt bis zum Neustart jeden Schritt mit "401" scheitern zu lassen.
+            self._lt_client = None
+            self._lt_konten = None
+            self._lt_login_abgelehnt = False
         if self._lt_client is not None:
             return self._lt_client, self._lt_klasse
         if self._ist_offline():
@@ -275,11 +282,6 @@ class OnlineMixin:
             frei_abweichend += sum(1 for x in p_frei if not x["gleich"] and x["seite"] != "hier")
             frei_offen += len(o_frei)
         self._detail_anzeigen()
-        # Neue FB-Besuche aendern den Farbindikator in der Liste (🟢/🟡/🔴) und
-        # das "Letzter Besuch"-Feld, uebernommene LZK-Termine die Frist - ohne
-        # Neuaufbau bliebe der alte Stand stehen.
-        if besuche or frei_uebernommen:
-            self._liste_aktualisieren()
 
         self._markiere_ungespeichert()
 
@@ -310,6 +312,10 @@ class OnlineMixin:
             text += talk_text + "\n"
         except Exception as e:
             text += f"Mathe-Talks konnten nicht abgerufen werden: {e}\n"
+        # Neue FB-Besuche aendern den Farbindikator (🟢/🟡/🔴), Termine der Lerntheken-Zeilen,
+        # uebernommene LZK und der naechste eigene Talk die Frist - deshalb immer neu (vorher
+        # nur bei Besuchen bzw. freien LZK; ein neuer Talk-Termin blieb in der Liste unsichtbar).
+        self._liste_aktualisieren()
         text += "\nNoch speichern nicht vergessen."
 
         def _liste(titel, eintraege, grenze=10):
@@ -574,7 +580,7 @@ class OnlineMixin:
             text += f"\n\n{offen_text}"
         if fehler:
             text += f"\n\nNicht geklappt ({len(fehler)}):\n" + "\n".join(fehler)
-            messagebox.showwarning(titel_fenster, text)
+            self._bericht_mit_fehlern(titel_fenster, text, fehler)
         elif erledigt:
             self._bericht(titel_fenster, text)
         else:

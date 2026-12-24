@@ -213,6 +213,6 @@ class TalksMixin:
             text += "\n\nNicht geklappt:\n" + "\n".join(fehler)
         text += nachtrag
         if fehler:
-            messagebox.showwarning("Mathe-Talk-Bewertungen hochladen", text)
+            self._bericht_mit_fehlern("Mathe-Talk-Bewertungen hochladen", text, fehler)
         else:
             self._bericht("Mathe-Talk-Bewertungen hochladen", text + "\n\nNoch speichern nicht vergessen.")

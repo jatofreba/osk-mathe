@@ -139,7 +139,7 @@ pruefe("C3 ein leeres Feld hier loescht online NICHTS",
 pruefe("C4 ein Fehler bricht die uebrigen nicht ab",
        "fehler.append" in ablauf and "continue" in ablauf)
 pruefe("C5 Fehler bleiben modal, der Rest geht in den Bericht",
-       "messagebox.showwarning" in ablauf and "self._bericht(" in ablauf)
+       "self._bericht_mit_fehlern(" in ablauf and "self._bericht(" in ablauf)
 pruefe("C6 der Menuepunkt ist verdrahtet",
        'label="Kursungen abgleichen…"' in quelle and "command=self.kursungen_abgleichen" in quelle)
 

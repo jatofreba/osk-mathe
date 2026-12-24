@@ -77,8 +77,12 @@ for titel in ("Ergebnisse abrufen", "LZK-Termine senden", "Aliasse ergänzen",
 pruefe("S4 die gespeicherten Einstellungen melden sich nur noch unten",
        'self._melde("Einstellungen der Lerntheken-App gespeichert.")' in quelle
        and 'showinfo("Einstellungen"' not in quelle, "")
+# Seit 2026-12-24: der ganze Bericht ins Berichtsfenster, die Fehler dazu als Meldung
+# (_bericht_mit_fehlern) - eine lange Meldung ragte ueber den Bildschirm hinaus.
+_mit_fehlern = quelle.split("def _bericht_mit_fehlern")[1].split("\n    def ")[0]
 pruefe("S5 Fehler bleiben modal - da muss man hinschauen",
-       'messagebox.showwarning("Aliasse umbenennen", text)' in quelle)
+       'self._bericht_mit_fehlern("Aliasse umbenennen", text, fehler)' in quelle
+       and "messagebox.showwarning" in _mit_fehlern and "self._bericht(titel, text)" in _mit_fehlern)
 pruefe("S6 uebrig sind nur noch Schutz-Meldungen, keine Erfolgsmeldungen",
        all(t in ("Keine Auswahl", "Nichts zu exportieren", "Aliasse",
                  "Alias umbenennen", "Ergebnisse abrufen", "LZK-Termine senden")
