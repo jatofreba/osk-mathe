@@ -20,7 +20,9 @@ from arbeitsstaende_data import (
 )
 
 from app_hilfen import (
+    fenster_ins_bild,
     fmt_datum,
+    schliessen_nach_rueckfrage,
     talk_bewertung_text,
 )
 from dialoge_baustein import (
@@ -101,9 +103,22 @@ class TalkDialog(tk.Toplevel):
         btns = ttk.Frame(self)
         btns.grid(row=zeile, column=0, columnspan=2, pady=10)
         ttk.Button(btns, text="Übernehmen", command=self._uebernehmen).pack(side="left", padx=4)
-        ttk.Button(btns, text="Abbrechen", command=self.destroy).pack(side="left", padx=4)
+        ttk.Button(btns, text="Abbrechen", command=self._abbrechen).pack(side="left", padx=4)
         self.bind("<Return>", lambda e: self._uebernehmen())
-        self.bind("<Escape>", lambda e: self.destroy())
+        # Abbrechen, Esc und das Schliessen-Kreuz fragen nach, wenn etwas geaendert ist.
+        self.bind("<Escape>", lambda e: self._abbrechen())
+        self.protocol("WM_DELETE_WINDOW", self._abbrechen)
+        fenster_ins_bild(self, parent)
+        self._stand_beim_oeffnen = self._formular_stand()
+
+    def _formular_stand(self) -> tuple:
+        """Alles, was im Formular steht - zum Vergleich beim Abbrechen."""
+        return (self.v_thema.get().strip(), self.v_status.get(), self.v_flammen.get(),
+                self.v_emoji.get(), self.t_bem.get("1.0", "end").rstrip("\n"))
+
+    def _abbrechen(self):
+        schliessen_nach_rueckfrage(
+            self, self._formular_stand() != self.__dict__.get("_stand_beim_oeffnen", self._formular_stand()))
 
     def _flammen_gewaehlt(self, _e=None):
         # Eine Flamme heisst: hat stattgefunden - der Status springt mit (wie in der App).
@@ -187,6 +202,7 @@ class TalkHochladenDialog(tk.Toplevel):
         ttk.Button(btns, text="Hochladen", command=self._ok).pack(side="left", padx=4)
         ttk.Button(btns, text="Abbrechen", command=self.destroy).pack(side="left", padx=4)
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _ok(self):
         self.result = True
@@ -238,6 +254,7 @@ class HjZusammenfassungDialog(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self._schliessen)
         self.bind("<Escape>", lambda e: self._schliessen())
         self._fuellen()
+        fenster_ins_bild(self, parent)
         self.e_note.focus_set()
 
     def _note_uebernehmen(self):

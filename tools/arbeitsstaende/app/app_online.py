@@ -441,7 +441,7 @@ class OnlineMixin:
             if u.get("loeschen") == "hier":
                 verlust = u.get("verlust") or []
                 posten.append({"gruppe": "weg", "art": "lzk_weg", "u": u, "person": u["person"],
-                               "an": not verlust,
+                               "an": not verlust, "verlust": bool(verlust),
                                "text": f"{u['titel']} (LZK {u['nummer']}) am {fmt_datum(u['datum'])}: online gelöscht"
                                        + (f" – hier steht noch: {', '.join(verlust)} (geht mit verloren)"
                                           if verlust else "")})
@@ -449,7 +449,7 @@ class OnlineMixin:
                 erg = u.get("online_erg") or ""
                 wo = "Baustein hier entfernt" if u.get("geloescht") is not None else "hier gelöscht"
                 posten.append({"gruppe": "raus", "art": "lzk_loeschen", "u": u, "person": u["person"],
-                               "an": not erg,
+                               "an": not erg, "verlust": bool(erg),
                                "text": f"{u['titel']} (LZK {u['nummer']}) am {fmt_datum(u['datum'])}: {wo} → online löschen"
                                        + (f" – online bewertet ({LZK_ERGEBNIS_TEXT.get(erg, erg)}), geht verloren"
                                           if erg else "")})
@@ -462,7 +462,7 @@ class OnlineMixin:
                     continue
                 verlust = talk_verlust(t)
                 posten.append({"gruppe": "weg", "art": "talk_weg", "st": st, "t": t, "person": st.voller_name,
-                               "an": not verlust,
+                               "an": not verlust, "verlust": bool(verlust),
                                "text": f"{fmt_datum(t.datum)} {talk_titel(t)} ({TALK_ROLLEN_TEXT.get(t.rolle, t.rolle)}): "
                                        f"online nicht mehr da"
                                        + (f" – hier steht noch: {', '.join(verlust)} (geht mit verloren)"

@@ -42,6 +42,7 @@ from app_hilfen import (
     FENSTER_RAND_UNTEN,
     fmt_datum,
     parse_datum,
+    schliessen_nach_rueckfrage,
 )
 
 
@@ -122,7 +123,7 @@ class BausteinDialog(tk.Toplevel):
         btns = ttk.Frame(leiste)
         btns.pack()
         ttk.Button(btns, text="Übernehmen", command=self._uebernehmen).pack(side="left", padx=4)
-        ttk.Button(btns, text="Abbrechen", command=self.destroy).pack(side="left", padx=4)
+        ttk.Button(btns, text="Abbrechen", command=self._abbrechen).pack(side="left", padx=4)
         self._leiste = leiste
         koerper = ttk.Frame(self)
         koerper.pack(side="top", fill="both", expand=True)
@@ -243,8 +244,20 @@ class BausteinDialog(tk.Toplevel):
             self.vars[f"lzk_ergebnis_{nr}"].trace_add("write", self._abschluss_pruefen)
 
         self.bind("<Return>", lambda e: self._uebernehmen())
-        self.bind("<Escape>", lambda e: self.destroy())
+        # Abbrechen, Esc und das Schliessen-Kreuz fragen nach, wenn etwas geaendert ist.
+        self.bind("<Escape>", lambda e: self._abbrechen())
+        self.protocol("WM_DELETE_WINDOW", self._abbrechen)
         self._groesse_anpassen(parent)
+        self._stand_beim_oeffnen = self._formular_stand()
+
+    def _formular_stand(self) -> tuple:
+        """Alles, was im Formular steht - zum Vergleich beim Abbrechen."""
+        return tuple((feld, var.get("1.0", "end").strip() if isinstance(var, tk.Text) else var.get().strip())
+                     for feld, var in sorted(self.vars.items()))
+
+    def _abbrechen(self):
+        schliessen_nach_rueckfrage(
+            self, self._formular_stand() != self.__dict__.get("_stand_beim_oeffnen", self._formular_stand()))
 
     def _groesse_anpassen(self, parent):
         """So hoch wie das Formular - hoechstens so hoch, wie der Bildschirm unter
@@ -429,7 +442,11 @@ class BausteinDialog(tk.Toplevel):
             # Die LZK-Plaetze des Formulars (Test-Attrappen kennen nicht immer alle).
             plaetze = [nr for nr in LZK_NUMMERN if f"lzk_datum_{nr}" in werte]
             for nr in plaetze:
-                werte[f"lzk_datum_{nr}"] = parse_datum(werte[f"lzk_datum_{nr}"])
+                try:
+                    werte[f"lzk_datum_{nr}"] = parse_datum(werte[f"lzk_datum_{nr}"])
+                except ValueError as e:
+                    # Welches der bis zu vier Datumsfelder? (Vorher stand nur das Datum da.)
+                    raise ValueError(f"LZK-Datum {nr}: {e}")
             # Punkte: Zahlen (auch 18,5), einheitlich geschrieben. Mehr als das Maximum
             # ist meist ein Tippfehler (185 statt 18,5) - Zusatzpunkte gibt es aber.
             for nr in plaetze:
@@ -467,7 +484,7 @@ class BausteinDialog(tk.Toplevel):
                 try:
                     werte[feld] = parse_datum(werte[feld])
                 except ValueError:
-                    raise ValueError(f"{wort}: Datum bitte als TT.MM.JJJJ.")
+                    raise ValueError(f"{wort}: Datum bitte als TT.MM.JJJJ (ohne Jahr auch TT.MM.).")
             if werte["beginn"] and werte["ende"] and werte["ende"] < werte["beginn"]:
                 raise ValueError("Das Ende der Bearbeitung liegt vor ihrem Beginn.")
             for nr, link in zip(LZK_NUMMERN, self._verknuepfung):
@@ -640,6 +657,7 @@ class SchuelerDialog(tk.Toplevel):
         e1.focus_set()
         self.bind("<Return>", lambda e: self._anlegen())
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _anlegen(self):
         vn = self.vorname.get().strip()
@@ -820,6 +838,7 @@ class LerntheckenEinstellungenDialog(tk.Toplevel):
         e.focus_set()
         self.bind("<Return>", lambda ev: self._ok())
         self.bind("<Escape>", lambda ev: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _ok(self):
         url = self.url.get().strip()

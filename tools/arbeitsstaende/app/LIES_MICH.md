@@ -68,7 +68,8 @@ Danach reicht ein Doppelklick auf diese Datei.
   selbst auf „In Bearbeitung“ (und bekommt, falls er noch keins hat, das
   Halbjahr der LZK).
   Die Zeilenfarbe gilt unabhängig von der Sortierung. Suchfeld filtert zusätzlich
-  nach Namen. **+ Hinzufügen** / **− Entfernen** für die ganze Person.
+  nach Namen **oder Lerntheken-Alias** (seit 2026-12-24, z. B. „p35“).
+  **+ Hinzufügen** / **− Entfernen** für die ganze Person.
 - Die Spalte **FB zuletzt** hat einen eigenen Farbcode (unabhängig von der
   Zeilenfarbe für Deadlines): 🟢 vor bis zu 7 Tagen da gewesen, 🟡 8-14
   Tage her, 🔴 länger her oder noch nie. Die zwei Schwellenwerte stehen als
@@ -80,6 +81,25 @@ Danach reicht ein Doppelklick auf diese Datei.
   heutige Datum ein.
 - **FB-Besuch nachtragen…**: genauso, fragt aber nach einem Datum (z.B. für
   einen vergessenen Eintrag von letzter Woche).
+- **Datum ohne Jahr** (seit 2026-12-24): In allen Datumsfeldern (LZK-Termine,
+  Beginn/Ende, Sonstige Deadline, FB nachtragen) reicht „12.3.“ – die Anwendung
+  nimmt das **nächstliegende** Datum: im Dezember ist das der März danach, im März
+  ist „20.12.“ der Dezember davor. Neben der Sonstigen Deadline steht dann gleich,
+  was daraus wurde („= 12.03.2027“). Ein falsches Datum im Baustein-Formular nennt
+  das Feld („LZK-Datum 2: …“).
+- **Baustein-Tabelle** (seit 2026-12-24): Die Spalten sind so schmal, wie Datum,
+  Status und Halbjahr es brauchen (nach der Schrift gemessen – am Mac breiter als
+  unter Windows); nur die **Bemerkung** wächst mit dem Fenster. Passt nicht alles
+  hinein (am Mac mit drei LZK-Spalten), lässt sich die Tabelle über die Laufleiste
+  darunter **seitwärts schieben** – vorher war die Bemerkung dann gar nicht zu
+  erreichen. Ebenso die Talk-Tabelle. **Enter** öffnet den markierten Baustein,
+  **Entf** (am Mac die Löschtaste) entfernt die markierten – mit Rückfrage.
+- **Abbrechen fragt nach** (seit 2026-12-24): Im Baustein- und im Talk-Formular
+  fragen *Abbrechen*, Esc und das Schließen-Kreuz „Änderungen verwerfen?“, sobald
+  etwas geändert ist (Vorgabe „Nein“: das Formular bleibt offen). Ohne Änderung
+  schließt es sofort.
+- **Alle Fenster** gehen über dem Hauptfenster auf, nicht mehr irgendwo am
+  Bildschirmrand.
 - Rechts: Kopfdaten (Kursung, Jahrgangsstufe, HJ-Note). "Letzter Besuch FB"
   wird hier nur angezeigt -- eingetragen wird ausschließlich über die beiden
   Buttons links, damit es nicht zwei widersprüchliche Datenquellen gibt.
@@ -181,7 +201,11 @@ Namen ändern sich.
   Mathe-Talks), fragt dann **jede neue LZK aus OSKlar einzeln** (siehe unten)
   und zeigt danach **ein** Fenster mit dem Rest, der deine Bestätigung braucht:
   ⬇ LZK im falschen Halbjahr, ⬆ hier geänderte LZK-Termine und Talk-Bewertungen.
-  Jede Zeile lässt sich per Klick an- oder abwählen. Was sich nicht von selbst
+  Jede Zeile lässt sich per Klick an- oder abwählen, ein Klick auf eine
+  **Überschrift** wählt alle darin an bzw. ab (seit 2026-12-24; ☑ = alle
+  angehakt, sonst ☐ mit Anzahl). Ginge beim Anhaken etwas verloren (eine Löschung,
+  bei der hier noch ein Ergebnis oder eine Bemerkung steht), fragt die Anwendung
+  vorher eigens – „Nein“ hakt nur die übrigen an. Was sich nicht von selbst
   klären lässt (beide Seiten verschieden geändert, kein passender Baustein),
   steht darunter zum Lesen. Die Einzelschritte liegen unter *Lerntheken-App →
   Einzelne Schritte*.

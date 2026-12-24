@@ -1,10 +1,11 @@
 """Hilfen der Oberfläche: Titel, Datumsanzeige, Einstellungsdatei, Fensterlage, Berichtfenster."""
 
 import os
+import re
 import sys
 import tkinter as tk
-from tkinter import ttk
-from datetime import datetime
+from tkinter import ttk, messagebox
+from datetime import date, datetime
 from arbeitsstaende_data import LZK_ERGEBNIS_SYMBOL, TALK_STATUS_TEXT
 
 
@@ -84,6 +85,19 @@ FENSTER_RAND_UNTEN = 90
 LISTE_ANTEIL = 0.4
 
 
+# So schmal wird die Spalte "Bemerkung" der Baustein- und Talk-Tabelle hoechstens; alle
+# anderen Spalten haben feste Breiten, reicht der Platz nicht, schiebt man seitwaerts.
+BEMERKUNG_MINDESTBREITE = 160
+
+
+# Zusaetzlich zur Textbreite je Spalte (Abstand links/rechts in der Zelle).
+SPALTEN_RAND = 12
+
+
+# Schrift der Zeile des aktuellen Bausteins (fett) - die Spaltenbreiten richten sich auch nach ihr.
+AKTUELL_SCHRIFT = ("", 10, "bold")
+
+
 EINSTELLUNGEN_DATEI = "osk_einstellungen.json"
 
 
@@ -121,12 +135,19 @@ def einstellungen_pfad() -> str:
     return os.path.join(basis, "OSK-Arbeitsstaende", EINSTELLUNGEN_DATEI)
 
 
-def fenster_ins_bild(fenster, eltern=None):
+def fenster_ins_bild(fenster, eltern=None, groesse=None):
     """Einen Dialog ueber dem Hauptfenster zentrieren - aber nie ueber den
     Bildschirmrand hinaus (das Baustein-Formular ragte auf dem Mac beim Oeffnen
-    unten aus dem Bild, "Übernehmen"/"Abbrechen" waren nicht zu erreichen)."""
+    unten aus dem Bild, "Übernehmen"/"Abbrechen" waren nicht zu erreichen).
+
+    Seit 2026-12-24 rufen das ALLE Dialoge am Ende ihres __init__ auf (vorher gingen
+    die meisten irgendwo am Bildschirmrand auf). `groesse` (Breite, Hoehe) fuer Fenster
+    mit fester Groesse - die setzt die Lage dann mit."""
     fenster.update_idletasks()
-    w, h = fenster.winfo_reqwidth(), fenster.winfo_reqheight()
+    if groesse:
+        w, h = groesse
+    else:
+        w, h = fenster.winfo_reqwidth(), fenster.winfo_reqheight()
     sw, sh = fenster.winfo_screenwidth(), fenster.winfo_screenheight()
     if eltern is not None and eltern.winfo_ismapped():
         x = eltern.winfo_rootx() + (eltern.winfo_width() - w) // 2
@@ -135,20 +156,59 @@ def fenster_ins_bild(fenster, eltern=None):
         x, y = (sw - w) // 2, (sh - h) // 3
     x = max(0, min(x, sw - w))
     y = max(FENSTER_RAND_OBEN, min(y, sh - FENSTER_RAND_UNTEN - h))
-    fenster.geometry(f"+{x}+{y}")
+    fenster.geometry(f"{w}x{h}+{x}+{y}" if groesse else f"+{x}+{y}")
     return x, y
 
 
-def parse_datum(text):
+def schliessen_nach_rueckfrage(fenster, geaendert: bool) -> bool:
+    """Abbrechen/Esc/Fenster schliessen in einem Formular: Ist etwas geaendert, erst
+    fragen (Nutzerwunsch 2026-12-24) - ein Druck auf Esc verwarf sonst still alles
+    Getippte. "Nein" ist die Vorgabe: dann bleibt das Formular offen. True = geschlossen."""
+    if geaendert and not messagebox.askyesno(
+            "Änderungen verwerfen?",
+            "Hier wurde etwas geändert, aber noch nicht übernommen.\n\nVerwerfen und schließen?",
+            parent=fenster, icon="warning", default="no"):
+        return False
+    fenster.destroy()
+    return True
+
+
+# "12.3." oder "12.3" - ohne Jahr (seit 2026-12-24).
+_OHNE_JAHR = re.compile(r"^(\d{1,2})\.(\d{1,2})\.?$")
+
+
+def _naechstliegend(tag: int, monat: int, heute: date, text: str) -> date:
+    """Tag und Monat ohne Jahr: das naechstliegende Datum (letztes, dieses oder naechstes
+    Jahr) - im Dezember ist "12.3." also der Maerz danach, im Maerz "20.12." der Dezember
+    davor. Bei Gleichstand das kommende."""
+    moeglich = []
+    for jahr in (heute.year - 1, heute.year, heute.year + 1):
+        try:
+            moeglich.append(date(jahr, monat, tag))
+        except ValueError:
+            continue
+    if not moeglich:
+        raise ValueError(f"Datum '{text}' gibt es nicht (erwartet TT.MM.JJJJ)")
+    return min(moeglich, key=lambda d: (abs((d - heute).days), d < heute))
+
+
+def parse_datum(text, heute=None):
+    """Datum aus einem Eingabefeld: TT.MM.JJJJ, TT.MM.JJ, JJJJ-MM-TT - und seit
+    2026-12-24 auch ohne Jahr (TT.MM.), dann das naechstliegende. Leer = None.
+    Nur fuer Eingaben in der Oberflaeche; die Arbeitsdatei liest ihre Daten selbst."""
     text = (text or "").strip()
     if not text:
         return None
+    ohne_jahr = _OHNE_JAHR.match(text)
+    if ohne_jahr:
+        return _naechstliegend(int(ohne_jahr.group(1)), int(ohne_jahr.group(2)),
+                               heute or date.today(), text)
     for fmt in ("%d.%m.%Y", "%d.%m.%y", "%Y-%m-%d"):
         try:
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
-    raise ValueError(f"Datum '{text}' nicht erkannt (erwartet TT.MM.JJJJ)")
+    raise ValueError(f"Datum '{text}' nicht erkannt (erwartet TT.MM.JJJJ, ohne Jahr auch TT.MM.)")
 
 
 class BerichtFenster(tk.Toplevel):
@@ -164,7 +224,6 @@ class BerichtFenster(tk.Toplevel):
     def __init__(self, parent, titel: str, text: str):
         super().__init__(parent)
         self.title(titel)
-        self.geometry("620x460")
         self.transient(parent)
 
         rahmen = ttk.Frame(self, padding=10)
@@ -183,6 +242,8 @@ class BerichtFenster(tk.Toplevel):
         ttk.Button(btns, text="Text kopieren", command=self._kopieren).pack(side="left")
         ttk.Button(btns, text="Schließen", command=self.destroy).pack(side="right")
         self.bind("<Escape>", lambda e: self.destroy())
+        # Ueber dem Hauptfenster statt irgendwo am Rand (vorher fest 620x460 ohne Lage).
+        fenster_ins_bild(self, parent, groesse=(620, 460))
         self.feld.focus_set()
 
     def _kopieren(self):

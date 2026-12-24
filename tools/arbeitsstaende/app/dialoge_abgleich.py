@@ -93,6 +93,7 @@ class LzkSendenDialog(tk.Toplevel):
         ttk.Button(btns, text="Termine senden", command=self._senden).pack(side="left", padx=4)
         ttk.Button(btns, text="Abbrechen", command=self.destroy).pack(side="left", padx=4)
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _senden(self):
         self.result = True
@@ -102,9 +103,11 @@ class LzkSendenDialog(tk.Toplevel):
 class SyncDialog(tk.Toplevel):
     """Vorschau beim Synchronisieren: was hereinkommt, was hinausgeht, was offen ist.
 
-    `posten` sind dicts {"gruppe", "person", "text", "an"}; `hinweise` sind nur zum
-    Lesen. `result` ist danach die Menge der gewaehlten Indizes (oder None bei Abbruch).
+    `posten` sind dicts {"gruppe", "person", "text", "an", "verlust"}; `hinweise` sind nur
+    zum Lesen. `result` ist danach die Menge der gewaehlten Indizes (oder None bei Abbruch).
     Geloescht wird nur Angehaktes (seit 2026-12-09: "🗑 Online gelöscht" und "online löschen").
+    Ein Klick auf eine Gruppen-Ueberschrift hakt alle darin an bzw. ab (seit 2026-12-24) -
+    Posten mit "verlust" (dabei ginge etwas verloren) nur nach eigener Rueckfrage.
     LZK aus OSKlar ohne Baustein fragt vorher LzkZuordnenDialog einzeln ab.
     """
 
@@ -148,11 +151,13 @@ class SyncDialog(tk.Toplevel):
         self.baum.config(yscrollcommand=sb.set)
         self.baum.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
+        self._gruppen = {}
         for gruppe, titel in self.GRUPPEN:
             zeilen = [(i, p) for i, p in enumerate(posten) if p["gruppe"] == gruppe]
             if not zeilen:
                 continue
-            self.baum.insert("", "end", iid=gruppe, text=f"{titel} ({len(zeilen)})", open=True)
+            self._gruppen[gruppe] = (titel, [i for i, _ in zeilen])
+            self.baum.insert("", "end", iid=gruppe, text=self._gruppen_text(gruppe), open=True)
             for i, p in zeilen:
                 self.baum.insert(gruppe, "end", iid=str(i), text=self._marke(i) + p["person"],
                                  values=(p.get("text", ""),))
@@ -164,8 +169,9 @@ class SyncDialog(tk.Toplevel):
         self.baum.bind("<Button-1>", self._klick)
         self.baum.bind("<space>", lambda e: self._umschalten(self.baum.focus()))
 
-        ttk.Label(self, text="Ein Klick auf ☑/☐ wählt an oder ab. Gelöscht wird nur, was angehakt ist – "
-                             "vorausgewählt nur, wenn dabei nichts verloren geht.",
+        ttk.Label(self, text="Ein Klick auf ☑/☐ wählt an oder ab, ein Klick auf eine Überschrift alle darin. "
+                             "Gelöscht wird nur, was angehakt ist – vorausgewählt nur, wenn dabei nichts "
+                             "verloren geht.",
                   foreground="#555", wraplength=860, justify="left").pack(anchor="w", padx=10)
         btns = ttk.Frame(self)
         btns.pack(pady=10)
@@ -176,21 +182,61 @@ class SyncDialog(tk.Toplevel):
         if not posten:
             self.btn_ok.config(state="disabled")
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _marke(self, i) -> str:
         return "☑ " if i in self.an else "☐ "
 
+    def _gruppen_text(self, gruppe) -> str:
+        """Ueberschrift: ☑ wenn alles darin angehakt ist, sonst ☐ - teilweise mit Anzahl."""
+        titel, idx = self._gruppen[gruppe]
+        an = sum(1 for i in idx if i in self.an)
+        anzahl = f"{an} von {len(idx)}" if 0 < an < len(idx) else str(len(idx))
+        return f"{'☑ ' if an == len(idx) else '☐ '}{titel} ({anzahl})"
+
     def _umschalten(self, iid):
+        if iid in self.__dict__.get("_gruppen", {}):
+            self._gruppe_umschalten(iid)
+            return
         if not iid or not str(iid).isdigit():
             return
         i = int(iid)
         self.an.symmetric_difference_update({i})
         self.baum.item(str(i), text=self._marke(i) + self.posten[i]["person"])
+        if self.posten[i]["gruppe"] in self.__dict__.get("_gruppen", {}):
+            self.baum.item(self.posten[i]["gruppe"], text=self._gruppen_text(self.posten[i]["gruppe"]))
+
+    def _gruppe_umschalten(self, gruppe):
+        """Alle einer Gruppe an- bzw. abhaken. Waere bei einem Posten etwas verloren
+        (Ergebnis, Bemerkung …), kommt er nur nach Rueckfrage dazu - "Nein" hakt die
+        uebrigen an. Abhaken geht immer ohne Frage."""
+        _, idx = self._gruppen[gruppe]
+        if all(i in self.an for i in idx):
+            self.an.difference_update(idx)
+        else:
+            neu = [i for i in idx if i not in self.an]
+            mit_verlust = [i for i in neu if self.posten[i].get("verlust")]
+            if mit_verlust and not messagebox.askyesno(
+                    "Auch mit Verlust anhaken?",
+                    f"Bei {len(mit_verlust)} davon geht dabei etwas verloren (steht jeweils in der "
+                    "Zeile, z. B. ein Ergebnis oder eine Bemerkung).\n\nAuch diese anhaken?\n"
+                    "„Nein“ hakt nur die übrigen an.", parent=self, icon="warning", default="no"):
+                neu = [i for i in neu if i not in mit_verlust]
+            self.an.update(neu)
+        for i in idx:
+            self.baum.item(str(i), text=self._marke(i) + self.posten[i]["person"])
+        self.baum.item(gruppe, text=self._gruppen_text(gruppe))
 
     def _klick(self, event):
-        # Nur ein Klick in die erste Spalte (☑/☐ + Person) schaltet um.
-        if self.baum.identify_column(event.x) == "#0":
-            self._umschalten(self.baum.identify_row(event.y))
+        # Nur ein Klick in die erste Spalte (☑/☐ + Person bzw. Ueberschrift) schaltet um -
+        # das Dreieck einer Ueberschrift klappt weiter nur auf und zu.
+        if self.baum.identify_column(event.x) != "#0":
+            return None
+        zeile = self.baum.identify_row(event.y)
+        if zeile in self._gruppen and "indicator" in str(self.baum.identify_element(event.x, event.y)):
+            return None
+        self._umschalten(zeile)
+        return "break" if zeile in self._gruppen else None
 
     def _ok(self):
         self.result = set(self.an)
@@ -432,6 +478,7 @@ class LzkZieleDialog(tk.Toplevel):
         ttk.Button(btns, text="Markierte vergessen", command=self._vergessen).pack(side="left")
         ttk.Button(btns, text="Schließen", command=self.destroy).pack(side="right")
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _fuellen(self):
         self.liste.delete(0, "end")
@@ -526,6 +573,7 @@ class FreieLzkDialog(tk.Toplevel):
             self.btn_holen.config(state="disabled")
             self.btn_senden.config(state="disabled")
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _waehlen(self, richtung):
         self.result = richtung
@@ -592,6 +640,7 @@ class LzkErgebnisAbgleichDialog(tk.Toplevel):
             self.btn_holen.config(state="disabled")
             self.btn_senden.config(state="disabled")
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _waehlen(self, richtung):
         self.result = richtung
@@ -662,6 +711,7 @@ class KursungAbgleichDialog(tk.Toplevel):
             self.btn_senden.config(state="disabled")
 
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     def _waehlen(self, richtung):
         self.result = richtung
@@ -733,6 +783,7 @@ class AliasUmbenennenDialog(tk.Toplevel):
         self._auswahl_neu_aufbauen()
         self.bind("<Return>", lambda e: self._vormerken())
         self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
 
     # -- Hilfen ---------------------------------------------------------
     def _anzeige(self, konto) -> str:

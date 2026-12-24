@@ -473,7 +473,8 @@ if bildschirm:
     fenster.update()
     wurzeln = [dlg.baum.item(k, "text") for k in dlg.baum.get_children()]
     pruefe("I1 eigene Gruppe 'Online gelöscht' zwischen herein und raus",
-           wurzeln == ["🗑 Online gelöscht – hier auch löschen (2)", "⬆ Geht zum Server (1)"], wurzeln)
+           # Seit 2026-12-24 mit ☑/☐ davor (ein Klick hakt alle darin an/ab), teilweise mit Anzahl.
+           wurzeln == ["☐ 🗑 Online gelöscht – hier auch löschen (1 von 2)", "☑ ⬆ Geht zum Server (1)"], wurzeln)
     pruefe("I2 Vorauswahl sichtbar", dlg.baum.item("0", "text").startswith("☑")
            and dlg.baum.item("1", "text").startswith("☐"))
     dlg._ok()

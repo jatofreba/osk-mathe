@@ -23,6 +23,7 @@ import os
 import sys
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
+from tkinter import font as tkfont
 from datetime import date, datetime
 from typing import List
 from arbeitsstaende_data import (
@@ -48,7 +49,10 @@ from app_hilfen import (
     _mit_bemerkung,
     _note_mit_ergebnis,
     APP_TITEL,
+    AKTUELL_SCHRIFT,
     AUTOSAVE_INTERVALL_MS,
+    BEMERKUNG_MINDESTBREITE,
+    SPALTEN_RAND,
     BerichtFenster,
     FENSTER_RAND_OBEN,
     FENSTER_RAND_UNTEN,
@@ -248,7 +252,8 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
 
         suchzeile = ttk.Frame(links)
         suchzeile.pack(fill="x", pady=(0, 6))
-        ttk.Label(suchzeile, text="Suche:").pack(side="left")
+        # Auch nach dem Lerntheken-Alias (seit 2026-12-24) - so steht er in OSKlar.
+        ttk.Label(suchzeile, text="Suche (Name oder Alias):").pack(side="left")
         self.suche_var = tk.StringVar()
         self.suche_var.trace_add("write", lambda *a: self._liste_aktualisieren())
         ttk.Entry(suchzeile, textvariable=self.suche_var).pack(side="left", fill="x", expand=True, padx=6)
@@ -374,22 +379,32 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
                              command=lambda: self._bausteine_sortieren("#0"))
         self._bausteine_sortierung = None      # None = Reihenfolge wie in der Datei
         self._bausteine_umgekehrt = False
-        for key, text, width in [
-            ("status", "Status", 110),
-            ("lzk1", "LZK 1", 90), ("note1", "Note", 105),
-            ("lzk2", "LZK 2", 90), ("note2", "Note", 80),
+        # Feste, schmale Breiten nach der Schrift; nur die Bemerkung waechst mit dem Fenster
+        # (Nutzerwunsch 2026-12-24: am Mac war sie rechts abgeschnitten, LZK 4 gar nicht zu
+        # sehen). Reicht der Platz nicht, laesst sich die Tabelle seitwaerts schieben.
+        breiten = self._baustein_spaltenbreiten()
+        for key, text in [
+            ("status", "Status"),
+            ("lzk1", "LZK 1"), ("note1", "Note"), ("lzk2", "LZK 2"), ("note2", "Note"),
             # LZK 3 und 4 nur, wenn ein Baustein der Person so viele hat (_detail_anzeigen).
-            ("lzk3", "LZK 3", 90), ("note3", "Note", 105),
-            ("lzk4", "LZK 4", 90), ("note4", "Note", 105),
-            ("halbjahr", "HJ", 65), ("bemerkung", "Bemerkung", 320),
+            ("lzk3", "LZK 3"), ("note3", "Note"), ("lzk4", "LZK 4"), ("note4", "Note"),
+            ("halbjahr", "HJ"), ("bemerkung", "Bemerkung"),
         ]:
             self.tabelle.heading(key, text=text,
                                  command=lambda sp=key: self._bausteine_sortieren(sp))
-            self.tabelle.column(key, width=width)
-        self.tabelle.column("#0", width=170)
+            self.tabelle.column(key, width=breiten[key], stretch=key == "bemerkung",
+                                minwidth=BEMERKUNG_MINDESTBREITE if key == "bemerkung" else 20)
+        self.tabelle.column("#0", width=170, stretch=False)
         self.tabelle.configure(displaycolumns=self._baustein_spalten(LZK_ANZAHL_STANDARD))
         self.tabelle.pack(fill="both", expand=True)
+        self._seitwaerts_schieben(self.tabelle, baustein_rahmen)
         self.tabelle.bind("<Double-1>", lambda e: self.baustein_bearbeiten())
+        # Tasten (Nutzerwunsch 2026-12-24): Enter bearbeitet, Entf entfernt (mit Rueckfrage).
+        # Am Mac heisst die Loeschtaste BackSpace.
+        for taste in ("<Return>", "<KP_Enter>"):
+            self.tabelle.bind(taste, lambda e: self.baustein_bearbeiten())
+        for taste in ("<Delete>", "<BackSpace>"):
+            self.tabelle.bind(taste, lambda e: self.baustein_entfernen())
         # Rechtsklick: Status wechseln (Nutzerwunsch 2026-11-09) - auf dem Mac die zweite
         # Maustaste oder Ctrl-Klick.
         for taste in (("<Button-2>", "<Control-Button-1>") if sys.platform == "darwin" else ("<Button-3>",)):
@@ -402,7 +417,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             self.tabelle.tag_configure(status, background=f"#{farbe}")
         # Der gerade bearbeitete Baustein (naechster LZK-Termin bzw. offene Frist)
         # wird zusaetzlich hervorgehoben -- er ist beim Gespraech der Einstieg.
-        self.tabelle.tag_configure("aktuell", font=("", 10, "bold"))
+        self.tabelle.tag_configure("aktuell", font=AKTUELL_SCHRIFT)
 
         baustein_btns = ttk.Frame(baustein_rahmen)
         baustein_btns.pack(fill="x", pady=(6, 0))
@@ -428,9 +443,12 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
                                  ("mit", "mit / bei", 130), ("bewertung", "Bewertung", 190),
                                  ("bemerkung", "Bemerkung", 200)):
             self.talk_tabelle.heading(key, text=text)
-            self.talk_tabelle.column(key, width=width)
-        self.talk_tabelle.column("#0", width=210)
+            # Wie bei den Bausteinen: nur die Bemerkung waechst, sonst seitwaerts schieben.
+            self.talk_tabelle.column(key, width=width, stretch=key == "bemerkung",
+                                     minwidth=BEMERKUNG_MINDESTBREITE if key == "bemerkung" else 20)
+        self.talk_tabelle.column("#0", width=210, stretch=False)
         self.talk_tabelle.pack(fill="both", expand=True)
+        self._seitwaerts_schieben(self.talk_tabelle, talk_rahmen)
         self.talk_tabelle.tag_configure("halbjahr", font=("", 10, "bold"))
         self.talk_tabelle.tag_configure("wartet", background="#FFEB9C")
         self.talk_tabelle.tag_configure("fehlt", foreground="#999")
@@ -459,6 +477,31 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self._lzk_auto_job = None
         # Weiterarbeiten, wo zuletzt aufgehoert wurde.
         self._zuletzt_oeffnen()
+
+    def _baustein_spaltenbreiten(self) -> dict:
+        """Spaltenbreiten der Baustein-Tabelle nach der Schrift: Datum, Status und Halbjahr
+        ganz lesbar, auch in der fett gesetzten Zeile des aktuellen Bausteins. Am Mac ist die
+        Schrift groesser als unter Windows - feste Zahlen schnitten dort ab oder verschenkten
+        hier Platz (bis 2026-12-24: 90/105/110 px fest)."""
+        normal = tkfont.nametofont("TkDefaultFont")
+        fett = tkfont.Font(root=self, font=AKTUELL_SCHRIFT)
+
+        def breite(text, auch_fett=True):
+            return max(normal.measure(text), fett.measure(text) if auch_fett else 0) + SPALTEN_RAND
+        b = {"status": breite("In Bearbeitung"), "halbjahr": breite("2627_1"), "bemerkung": 320}
+        for nr in LZK_NUMMERN:
+            # Note-Zelle: Note (Prozent) Ergebnis - etwa "2 (85 %) 🔥🔥".
+            b[f"lzk{nr}"], b[f"note{nr}"] = breite("00.00.0000"), breite("2 (85 %) 🔥🔥", auch_fett=False)
+        return b
+
+    @staticmethod
+    def _seitwaerts_schieben(tabelle, rahmen):
+        """Waagerechte Laufleiste direkt unter einer Tabelle - fuer den Fall, dass die
+        festen Spalten plus die Mindestbreite der Bemerkung nicht ins Fenster passen."""
+        leiste = ttk.Scrollbar(rahmen, orient="horizontal", command=tabelle.xview)
+        tabelle.configure(xscrollcommand=leiste.set)
+        leiste.pack(fill="x")
+        return leiste
 
     # ------------------------------------------------------------------
     # Datei-Aktionen
@@ -848,7 +891,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         else:
             personen = sorted(self.az.students, key=self._sortier_key)
         for s in personen:
-            if suche and suche not in s.voller_name.lower():
+            if suche and suche not in s.voller_name.lower() and suche not in (s.alias or "").lower():
                 continue
             baustein, _ = self.az.berechne_status(s)
             # Angezeigt wird die naechste Frist ueberhaupt -- LZK, frei gesetzte
@@ -960,7 +1003,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             return
         text = simpledialog.askstring(
             "FB-Besuch nachtragen",
-            "An welchem Tag waren sie im FB? (TT.MM.JJJJ)",
+            "An welchem Tag waren sie im FB? (TT.MM.JJJJ, ohne Jahr auch TT.MM.)",
             initialvalue=fmt_datum(date.today()), parent=self)
         if not text:
             return
@@ -1113,9 +1156,12 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         else:
             try:
                 s.sonstige_deadline = parse_datum(roh)
-                self.deadline_hinweis.config(text="")
+                # Ohne Jahr oder kurz getippt ("12.3."): zeigen, welches Datum daraus wird.
+                voll = fmt_datum(s.sonstige_deadline)
+                self.deadline_hinweis.config(text="" if roh == voll else f"= {voll}", foreground="#555")
             except ValueError:
-                self.deadline_hinweis.config(text="Datum bitte als TT.MM.JJJJ")
+                self.deadline_hinweis.config(text="Datum bitte als TT.MM.JJJJ (ohne Jahr auch TT.MM.)",
+                                             foreground="#a00")
         self._markiere_ungespeichert()
         # Kein selection_set mehr: die Markierung stellt _liste_aktualisieren() selbst
         # wieder her, und ein zweites Setzen loeste erneut <<TreeviewSelect>> aus.
