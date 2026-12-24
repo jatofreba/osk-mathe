@@ -35,8 +35,9 @@ def block(kopf, ende="\n    def "):
 menue = block("def _menu_aufbauen", "\n    def _layout_aufbauen")
 pruefe("T1 die Beschriftung richtet sich nach dem System, statt fest 'Cmd' zu sein",
        'strg = "Cmd" if sys.platform == "darwin" else "Strg"' in menue, menue[:400])
-pruefe("T1b und wird fuer alle vier Eintraege benutzt (Neu, Oeffnen, Speichern, Synchronisieren)",
-       menue.count('accelerator=f"{strg}+') == 4, menue)
+# Seit 2026-12-24 dazu Rueckgaengig (Strg/Cmd+Z) - fuenf Eintraege.
+pruefe("T1b und wird fuer alle Eintraege benutzt (Neu, Oeffnen, Speichern, Rueckgaengig, Synchronisieren)",
+       menue.count('accelerator=f"{strg}+') == 5 and 'accelerator=f"{strg}+Z"' in menue, menue)
 pruefe("T1d Strg+R synchronisiert und ist auch belegt",
        '<Control-r>' in menue and '<Command-r>' in menue and 'command=self.synchronisieren' in menue, menue[-600:])
 pruefe("T1c nirgends mehr ein fest verdrahtetes Cmd im Menue",

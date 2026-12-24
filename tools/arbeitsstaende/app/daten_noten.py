@@ -165,6 +165,32 @@ def lzk_auswertung_text(a: Optional[dict]) -> str:
     return f"= {prozent_text(a['prozent'])} → Note {a['note']}" if a else ""
 
 
+# Flammen-Vorschlag aus den Punkten (Nutzerwunsch 2026-12-24): ab 50 % eine Flamme, ab 75 %
+# zwei, ab 90 % drei. Darunter entscheidet der Notenspiegel: bis zur 4- bestanden (ohne
+# Flammen), ab der 5+ nicht bestanden. Die Grenzen werden wie die Notengrenzen gerundet
+# (Standard: auf halbe Punkte) - so passen Flammen und Note zusammen; im Standard-Spiegel
+# ist eine Flamme genau die 4+, zwei die 2, drei die 1.
+FLAMMEN_GRENZEN = (("3", 90), ("2", 75), ("1", 50))
+BESTANDEN_BIS_NOTE = "4-"
+
+
+def flammen_vorschlag(a: Optional[dict], sp: Optional[Notenspiegel] = None) -> str:
+    """Vorgeschlagenes LZK-Ergebnis ("1".."3", "0" = bestanden ohne Flammen,
+    "nicht_bestanden") aus einer Auswertung (lzk_auswertung) - "" ohne Auswertung.
+    Nur ein Vorschlag: was eingetragen wird, entscheidet das Formular."""
+    if not a:
+        return ""
+    sp = sp if sp is not None and notenspiegel_gueltig(sp) else Notenspiegel()
+    # Flammen bedeuten online "bestanden" - mit einer Note unter der 4- gibt es keine,
+    # auch wenn ein eigener Notenspiegel die 4- ueber 50 % legt.
+    if NOTEN.index(a["note"]) > NOTEN.index(BESTANDEN_BIS_NOTE):
+        return "nicht_bestanden"
+    for ergebnis, prozent in FLAMMEN_GRENZEN:
+        if a["punkte"] >= punktgrenze(Fraction(prozent), a["max"], sp.runden):
+            return ergebnis
+    return "0"
+
+
 def baustein_auswertung(b, nummer: int, sp: Optional[Notenspiegel] = None) -> Optional[dict]:
     return lzk_auswertung(getattr(b, f"lzk_punkte_{nummer}", ""), getattr(b, f"lzk_max_{nummer}", ""), sp)
 

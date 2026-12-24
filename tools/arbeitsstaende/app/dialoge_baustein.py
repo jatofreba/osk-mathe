@@ -20,6 +20,7 @@ from arbeitsstaende_data import (
     notenspiegel_tabelle,
     lzk_auswertung,
     lzk_auswertung_text,
+    flammen_vorschlag,
     zahl_lesen,
     zahl_text,
     lzk_note_in_bemerkung,
@@ -208,7 +209,11 @@ class BausteinDialog(tk.Toplevel):
             if nr:
                 self._lzk_zeilen[nr].append(w)
 
-        # Punkte -> Prozent und Note, sofort neben den Punkten.
+        # Punkte -> Prozent und Note, sofort neben den Punkten - und ein Vorschlag fuer das
+        # Ergebnis (_ergebnis_vorschlagen). Beim Oeffnen wird nichts vorgeschlagen: erst eine
+        # Aenderung der Punkte hier tut das.
+        self._ergebnis_auto = {}
+        self._vorschlag_bereit = False
         for nr in LZK_NUMMERN:
             for feld in (f"lzk_punkte_{nr}", f"lzk_max_{nr}"):
                 self.vars[feld].trace_add("write", lambda *_, nr=nr: self._punkte_geaendert(nr))
@@ -249,6 +254,7 @@ class BausteinDialog(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self._abbrechen)
         self._groesse_anpassen(parent)
         self._stand_beim_oeffnen = self._formular_stand()
+        self._vorschlag_bereit = True
 
     def _formular_stand(self) -> tuple:
         """Alles, was im Formular steht - zum Vergleich beim Abbrechen."""
@@ -386,12 +392,16 @@ class BausteinDialog(tk.Toplevel):
         return "break"
 
     def _punkte_geaendert(self, nr):
-        """Prozent und Note neben den Punkten zeigen."""
+        """Prozent und Note neben den Punkten zeigen - und das Ergebnis vorschlagen."""
         punkte = self.vars[f"lzk_punkte_{nr}"].get()
         max_punkte = self.vars[f"lzk_max_{nr}"].get()
         a = lzk_auswertung(punkte, max_punkte, self._notenspiegel)
+        vorschlag = flammen_vorschlag(a, self._notenspiegel)
+        self._ergebnis_vorschlagen(nr, vorschlag)
         if a:
             text = lzk_auswertung_text(a)
+            if vorschlag and self.vars[f"lzk_ergebnis_{nr}"].get() != LZK_ERGEBNIS_TEXT[vorschlag]:
+                text += f" · Vorschlag: {LZK_ERGEBNIS_TEXT[vorschlag]}"
         else:
             try:
                 m = zahl_lesen(max_punkte)
@@ -400,6 +410,22 @@ class BausteinDialog(tk.Toplevel):
             except ValueError:
                 text = "bitte Zahlen eintragen, z. B. 18,5"
         self._punkte_info[nr].config(text=text)
+
+    def _ergebnis_vorschlagen(self, nr, vorschlag: str):
+        """Flammen aus den Punkten (Nutzerwunsch 2026-12-24, flammen_vorschlag): nur ein
+        Vorschlag. Er fuellt ein leeres Ergebnis und folgt den Punkten, solange das Ergebnis
+        von ihm stammt - eine eigene Wahl und ein schon eingetragenes Ergebnis ueberschreibt
+        er nie. Bei Zeilen aus der App steht er nur daneben (ihr Ergebnis kommt aus OSKlar)."""
+        if not self.__dict__.get("_vorschlag_bereit") or self.__dict__.get("_app_zeile"):
+            return
+        var = self.vars[f"lzk_ergebnis_{nr}"]
+        jetzt, auto = var.get(), self._ergebnis_auto.get(nr)
+        if jetzt != LZK_ERGEBNIS_TEXT[""] and jetzt != auto:
+            return
+        neu = LZK_ERGEBNIS_TEXT.get(vorschlag, LZK_ERGEBNIS_TEXT[""])
+        self._ergebnis_auto[nr] = neu if vorschlag else None
+        if neu != jetzt:
+            var.set(neu)
 
     def _status_geaendert(self, *_):
         # App-Zeilen findet der Abruf ueber ihr Halbjahr wieder - dort folgt es nicht,
@@ -724,6 +750,9 @@ class VorlageDialog(tk.Toplevel):
         ttk.Combobox(eingabe_zeile, textvariable=self.neu_anzahl, values=optionen, width=3,
                      state="readonly").pack(side="left")
         ttk.Button(eingabe_zeile, text="+ Hinzufügen", command=self._hinzufuegen).pack(side="left", padx=(6, 0))
+        # Warum etwas nicht hinzugefuegt wurde - im Fenster statt als eigene Meldung.
+        self.hinweis = ttk.Label(self, text="", foreground="#a00")
+        self.hinweis.pack(fill="x", padx=10)
 
         btn_zeile = ttk.Frame(self)
         btn_zeile.pack(fill="x", padx=10)
@@ -741,11 +770,28 @@ class VorlageDialog(tk.Toplevel):
         abschluss = ttk.Frame(self)
         abschluss.pack(fill="x", padx=10, pady=10)
         ttk.Button(abschluss, text="Speichern", command=self._speichern).pack(side="left")
-        ttk.Button(abschluss, text="Abbrechen", command=self.destroy).pack(side="left", padx=6)
+        ttk.Button(abschluss, text="Abbrechen", command=self._abbrechen).pack(side="left", padx=6)
 
         self.bind("<Return>", lambda e: self._hinzufuegen())
+        # Esc und das Schliessen-Kreuz wie "Abbrechen" - mit Rueckfrage, wenn etwas geaendert ist.
+        self.bind("<Escape>", lambda e: self._abbrechen())
+        self.protocol("WM_DELETE_WINDOW", self._abbrechen)
         # So gross wie der Inhalt (eine feste Groesse schnitt unten die Knoepfe ab).
         fenster_ins_bild(self, parent)
+        self._stand_beim_oeffnen = self._stand()
+
+    def _stand(self) -> list:
+        return [(self.baum.item(i, "text"), str(self.baum.item(i, "values")[0]))
+                for i in self.baum.get_children()]
+
+    def _abbrechen(self):
+        schliessen_nach_rueckfrage(self, self._stand() != self._stand_beim_oeffnen)
+
+    def _gleicher_name(self, name: str):
+        """Zeile mit demselben Namen (Gross-/Kleinschreibung und Leerzeichen egal) oder None."""
+        schluessel = " ".join(name.split()).casefold()
+        return next((i for i in self.baum.get_children()
+                     if " ".join(self.baum.item(i, "text").split()).casefold() == schluessel), None)
 
     def _markiert(self):
         auswahl = self.baum.selection()
@@ -769,8 +815,16 @@ class VorlageDialog(tk.Toplevel):
         text = self.neu_var.get().strip()
         if not text:
             return
+        # Zweimal derselbe Baustein bekaeme jede neue Person doppelt (seit 2026-12-24 geprueft).
+        da = self._gleicher_name(text)
+        if da is not None:
+            self.baum.selection_set(da)
+            self.baum.see(da)
+            self.hinweis.config(text=f"„{self.baum.item(da, 'text')}“ steht schon in der Liste (markiert).")
+            return
         self.baum.insert("", "end", text=text, values=(self.neu_anzahl.get() or str(LZK_ANZAHL_STANDARD),))
         self.neu_var.set("")
+        self.hinweis.config(text="")
 
     def _entfernen(self):
         iid = self._markiert()
@@ -789,6 +843,19 @@ class VorlageDialog(tk.Toplevel):
         self.baum.selection_set(iid)
 
     def _speichern(self):
+        # Doppelte aus einer aelteren Liste: vor dem Speichern bereinigen lassen.
+        gesehen, doppelt = set(), []
+        for iid in self.baum.get_children():
+            schluessel = " ".join(self.baum.item(iid, "text").split()).casefold()
+            if schluessel in gesehen:
+                doppelt.append(self.baum.item(iid, "text"))
+            gesehen.add(schluessel)
+        if doppelt:
+            messagebox.showwarning("Doppelt in der Liste",
+                                   "Diese Bausteine stehen mehrfach in der Liste:\n\n"
+                                   + "\n".join(f"• {n}" for n in doppelt)
+                                   + "\n\nBitte die doppelten entfernen, dann speichern.", parent=self)
+            return
         self.result, self.anzahl = [], {}
         for iid in self.baum.get_children():
             name = self.baum.item(iid, "text")

@@ -1,8 +1,12 @@
 """Hauptfenster, Teil Mathe-Talks: anzeigen, bewerten, abrufen, hochladen, Zusammenfassung."""
 
-from tkinter import messagebox
+import os
+from tkinter import filedialog, messagebox
 from arbeitsstaende_data import (
     halbjahr_fuer_datum,
+    hj_auswahl_alle,
+    hj_zusammenfassungen_word,
+    WORD_ENDUNG,
     TALK_ROLLEN_TEXT,
     lt_mathe_talks,
     lt_talks_uebernehmen,
@@ -22,6 +26,7 @@ from app_hilfen import (
     talk_bewertung_text,
 )
 from dialoge_talks import (
+    HjWordDialog,
     HjZusammenfassungDialog,
     TalkDialog,
     TalkHochladenDialog,
@@ -82,6 +87,40 @@ class TalksMixin:
                 self._laden_sperre = False
 
         self.wait_window(HjZusammenfassungDialog(self, s, bei_note))
+
+    def hj_word_exportieren(self):
+        """Datei -> Halbjahr-Zusammenfassungen als Word (Nutzerwunsch 2026-12-24): alle
+        Personen, eine Seite je Person, Text wie im Fenster "Zusammenfassung…". Schreibt nur
+        die gewaehlte .docx - an der Arbeitsdatei aendert sich nichts."""
+        if not self.az.students:
+            messagebox.showinfo("Nichts zu exportieren", "Es sind keine Personen geladen.")
+            return
+        dlg = HjWordDialog(self, hj_auswahl_alle(self.az.students), halbjahr_fuer_datum(),
+                           len(self.az.students))
+        self.wait_window(dlg)
+        if not dlg.result:
+            return
+        hj = dlg.result
+        pfad = filedialog.asksaveasfilename(
+            title="Halbjahr-Zusammenfassungen speichern",
+            initialdir=os.path.dirname(self.az.dateipfad) if self.az.dateipfad else None,
+            initialfile=f"HJ-Zusammenfassungen_{hj}{WORD_ENDUNG}",
+            defaultextension=WORD_ENDUNG, filetypes=[("Word-Dokument", f"*{WORD_ENDUNG}")])
+        if not pfad:
+            return
+        if not pfad.lower().endswith(WORD_ENDUNG):
+            pfad += WORD_ENDUNG
+        try:
+            n = hj_zusammenfassungen_word(pfad, self.az.students, hj)
+        except PermissionError:
+            messagebox.showerror("Fehler beim Export",
+                                 f"{pfad}\n\nließ sich nicht schreiben – ist die Datei gerade in Word "
+                                 "geöffnet? Dann dort schließen und noch einmal exportieren.")
+            return
+        except Exception as e:
+            messagebox.showerror("Fehler beim Export", str(e))
+            return
+        self._melde(f"{n} Halbjahr-Zusammenfassungen ({hj}) als Word gespeichert: {pfad}")
 
     def talk_bewerten(self):
         t = self._markierter_talk()

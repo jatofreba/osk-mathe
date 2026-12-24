@@ -15,6 +15,7 @@ from arbeitsstaende_data import (
 
 from app_hilfen import (
     fmt_datum,
+    MEHRFACH_TASTE,
 )
 from dialoge_baustein import (
     BausteinDialog,
@@ -115,13 +116,35 @@ class BausteineMixin:
                       "sie dort mitlöschen (mit Haken).")
         if not messagebox.askyesno("Wirklich entfernen?", frage):
             return
+        # Fuer Rueckgaengig (2026-12-24): wo sie standen, und welche LZK dabei zum Loeschen
+        # online vorgemerkt wurden - nur diese Vormerkungen nimmt das Zurueckholen wieder heraus.
+        positionen = [(i, b) for i, b in enumerate(s.bausteine) if any(b is x for x in weg)]
+        vorher = {g.get("id") for g in s.lzk_geloescht}
         for b in weg:
             lzk_geloescht_merken(s, b)
+        vorgemerkt = {g.get("id") for g in s.lzk_geloescht} - vorher
         s.bausteine[:] = [b for b in s.bausteine if not any(b is x for x in weg)]
         self._markiere_ungespeichert()
         self._detail_anzeigen()
         # Der entfernte Baustein kann die naechste Frist gewesen sein.
         self._liste_aktualisieren()
+
+        def zurueck():
+            if not any(st is s for st in self.az.students):
+                return "die Person steht nicht mehr in der Liste"
+            for i, b in positionen:                       # aufsteigend - wie vorher
+                if not any(x is b for x in s.bausteine):
+                    s.bausteine.insert(min(i, len(s.bausteine)), b)
+            s.lzk_geloescht[:] = [g for g in s.lzk_geloescht if g.get("id") not in vorgemerkt]
+            self._liste_aktualisieren()
+            self._person_zeigen(s)
+            for i, b in positionen:
+                self.tabelle.selection_add(str(next(j for j, x in enumerate(s.bausteine) if x is b)))
+            return ""
+        was = f"„{weg[0].name}“ entfernen" if len(weg) == 1 else f"{len(weg)} Bausteine entfernen"
+        self._rueckgaengig_merken(f"{was} ({s.voller_name})", zurueck)
+        self._melde(("Baustein" if len(weg) == 1 else f"{len(weg)} Bausteine")
+                    + f" entfernt – {MEHRFACH_TASTE}+Z holt " + ("ihn" if len(weg) == 1 else "sie") + " zurück.")
 
     def _markierte_bausteine(self) -> list:
         s = self.aktueller_schueler

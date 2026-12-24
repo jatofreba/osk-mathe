@@ -197,7 +197,11 @@ class LzkSendenMixin:
         """Automatischer Abgleich: meldet sich hoechstens einmal pro Sitzung an
         und meldet Ergebnisse nur in der Statuszeile -- ein misslungener Versuch
         darf die Arbeit nie unterbrechen. Ungesendetes bleibt lokal stehen und
-        geht beim naechsten Versuch mit."""
+        geht beim naechsten Versuch mit.
+
+        Rueckgabe (fuer das Beenden, 2026-12-24): False = etwas ging nicht hinaus (keine
+        Verbindung, Fehler), True = alles gesendet oder nichts zu senden, None = gar nicht
+        versucht (offline, ausgeschaltet) bzw. das Senden selbst abgelehnt."""
         self._lzk_auto_job = None
         if self._ist_offline() or not self.lzk_auto_var.get() or not self.az.students:
             return
@@ -206,13 +210,13 @@ class LzkSendenMixin:
             self.status_leiste.config(
                 text="LZK-Termine noch nicht gesendet -- ohne Verbindung wird "
                      "lokal weitergearbeitet (Menü „Lerntheken-App“).")
-            return
+            return False
         client, klasse = angemeldet
         try:
             konten, titel = self._lt_serverstand(client)
         except Exception as e:
             self.status_leiste.config(text=f"⚠ LZK-Abgleich nicht möglich: {e}")
-            return
+            return False
 
         aenderungen, uebersprungen, _ = self._lzk_offene_aenderungen(konten, titel)
         frei, frei_uebersprungen, _ = self._lzk_frei_plan(konten, titel)
@@ -224,7 +228,7 @@ class LzkSendenMixin:
                 frisch = client.studierende()
             except Exception as e:
                 self.status_leiste.config(text=f"⚠ LZK-Abgleich nicht möglich: {e}")
-                return
+                return False
             self._lzk_cache_frei_auffrischen(frisch)
             frei, frei_uebersprungen, _ = self._lzk_frei_plan(frisch, titel)
         schreiben = aenderungen + [a for a in frei if a["art"] != "verknuepfen"]
@@ -239,7 +243,7 @@ class LzkSendenMixin:
                 self._markiere_ungespeichert()
             if hinweis:
                 self.status_leiste.config(text=hinweis)
-            return
+            return True
         if len(schreiben) > self.LZK_AUTO_GRENZE:
             # Beim ersten Abgleich nach einem Import koennen auf einen Schlag
             # viele alte Termine abweichen. So etwas geht nicht stillschweigend
@@ -272,6 +276,7 @@ class LzkSendenMixin:
                      f"Lerntheken-App gesendet (Tandem {klasse}).{zusatz}")
         elif hinweis:
             self.status_leiste.config(text=hinweis)
+        return not fehler
 
     def app_lzk_senden(self):
         """Traegt hier geaenderte LZK-Termine in der Lerntheken-App ein.

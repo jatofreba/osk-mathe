@@ -12,6 +12,12 @@ from arbeitsstaende_data import LZK_ERGEBNIS_SYMBOL, TALK_STATUS_TEXT
 APP_TITEL = "Arbeitsstände"
 
 
+# Stand der Anwendung (seit 2026-12-24): bei JEDER Aenderung am Tool hochsetzen - das Datum,
+# am selben Tag mit Buchstaben dahinter ("2026-12-24b"). Steht unter "Hilfe → Über", und die
+# gebaute Mac-App erkennt daran, dass im Ordner darueber eine neuere Fassung liegt.
+APP_STAND = "2026-12-24"
+
+
 AUTOSAVE_INTERVALL_MS = 5 * 60 * 1000  # alle 5 Minuten
 
 
@@ -44,14 +50,14 @@ def _einzeilig(text):
 
 
 def _note_mit_ergebnis(note, ergebnis, prozent=""):
-    """Freie LZK-Note, Prozent aus den Punkten und Ergebnis (✗ / ✓ / 🔥…) in einer Zelle."""
+    """Ergebnis (✗ / ✓ / 🔥…), Note und Prozent aus den Punkten in einer Zelle: "🔥🔥 2 (85 %)".
+    Das Ergebnis steht seit 2026-12-24 vorn (Nutzerwunsch) - bei schmaler Spalte war es
+    sonst als Erstes abgeschnitten, dabei ist es das, was online zaehlt."""
     symbol = LZK_ERGEBNIS_SYMBOL.get(ergebnis or "", "")
     note = (note or "").strip()
     if prozent:
         note = f"{note} ({prozent})" if note else prozent
-    if not symbol:
-        return note
-    return f"{note} {symbol}" if note else symbol
+    return " ".join(t for t in (symbol, note) if t)
 
 
 def _mit_bemerkung(text, bemerkung):
@@ -109,6 +115,43 @@ EINSTELLUNGEN_DATEI = "osk_einstellungen.json"
 # Wie weit die gebaute Anwendung oberhalb ihres Programms nach der Datei sucht
 # (.app/Contents/MacOS -> Contents -> .app -> dist -> Organisation -> ...).
 EINSTELLUNGEN_EBENEN = 6
+
+
+def stand_text(stand: str = APP_STAND) -> str:
+    """'2026-12-24b' -> '24.12.2026 b' (Unlesbares bleibt, wie es ist)."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(\w*)", str(stand or "").strip())
+    if not m:
+        return str(stand or "")
+    return f"{m.group(3)}.{m.group(2)}.{m.group(1)}" + (f" {m.group(4)}" if m.group(4) else "")
+
+
+def stand_in_datei(pfad: str) -> str:
+    """APP_STAND aus einer app_hilfen.py lesen ("" wenn nicht da oder nicht lesbar)."""
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            m = re.search(r'^APP_STAND\s*=\s*"([^"]+)"', f.read(), re.MULTILINE)
+    except (OSError, UnicodeDecodeError):
+        return ""
+    return m.group(1) if m else ""
+
+
+def neuerer_stand_im_ordner() -> str:
+    """Nur fuer die gebaute App (PyInstaller, die .app am Mac): liegt oberhalb von ihr eine
+    app_hilfen.py mit neuerem Stand - gebaut wird in Organisation/dist, die .py-Dateien liegen
+    in Organisation -, ist die App veraltet und sollte neu gebaut werden. -> dieser neuere
+    Stand, sonst "". Als Skript gestartet immer "" (dann laeuft ja der Ordner selbst)."""
+    if not getattr(sys, "frozen", False):
+        return ""
+    ordner = os.path.dirname(os.path.abspath(sys.executable))
+    for _ in range(EINSTELLUNGEN_EBENEN):
+        stand = stand_in_datei(os.path.join(ordner, "app_hilfen.py"))
+        if stand:
+            return stand if stand > APP_STAND else ""
+        oben = os.path.dirname(ordner)
+        if oben == ordner:
+            break
+        ordner = oben
+    return ""
 
 
 def einstellungen_pfad() -> str:

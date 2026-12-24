@@ -18,6 +18,7 @@ from arbeitsstaende_data import (
     hj_auswahl,
     hj_note_von,
 )
+from tkinter import messagebox
 
 from app_hilfen import (
     fenster_ins_bild,
@@ -206,6 +207,43 @@ class TalkHochladenDialog(tk.Toplevel):
 
     def _ok(self):
         self.result = True
+        self.destroy()
+
+
+class HjWordDialog(tk.Toplevel):
+    """Datei -> Halbjahr-Zusammenfassungen als Word: welches Halbjahr? `result` = das
+    Halbjahr (None = abgebrochen). Exportiert werden alle Personen."""
+
+    def __init__(self, parent, halbjahre: list, vorgabe: str, anzahl: int):
+        super().__init__(parent)
+        self.title("Halbjahr-Zusammenfassungen als Word")
+        self.result = None
+        self.transient(parent)
+        self.grab_set()
+        rahmen = ttk.Frame(self, padding=12)
+        rahmen.pack(fill="both", expand=True)
+        ttk.Label(rahmen, text=f"Alle {anzahl} Personen in eine Word-Datei, eine Seite je Person – "
+                               "mit demselben Text wie unter „Zusammenfassung…“.",
+                  wraplength=380, justify="left").pack(anchor="w")
+        zeile = ttk.Frame(rahmen)
+        zeile.pack(anchor="w", pady=(10, 0))
+        ttk.Label(zeile, text="Halbjahr").pack(side="left")
+        self.v_hj = tk.StringVar(value=vorgabe if vorgabe in halbjahre else (halbjahre[0] if halbjahre else ""))
+        ttk.Combobox(zeile, textvariable=self.v_hj, values=halbjahre, state="readonly",
+                     width=10).pack(side="left", padx=6)
+        btns = ttk.Frame(rahmen)
+        btns.pack(pady=(14, 0))
+        ttk.Button(btns, text="Speichern unter…", command=self._ok).pack(side="left", padx=4)
+        ttk.Button(btns, text="Abbrechen", command=self.destroy).pack(side="left", padx=4)
+        self.bind("<Return>", lambda e: self._ok())
+        self.bind("<Escape>", lambda e: self.destroy())
+        fenster_ins_bild(self, parent)
+
+    def _ok(self):
+        if not self.v_hj.get().strip():
+            messagebox.showwarning("Halbjahr fehlt", "Bitte ein Halbjahr wählen.", parent=self)
+            return
+        self.result = self.v_hj.get().strip()
         self.destroy()
 
 

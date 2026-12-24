@@ -143,8 +143,9 @@ dlg.vars["lzk_ergebnis_1"] = Wert(D.LZK_ERGEBNIS_TEXT[""])
 dlg._uebernehmen()
 pruefe("B3 'nicht bewertet' wird leer gespeichert", dlg.result.lzk_ergebnis_1 == "", dlg.result)
 
-pruefe("B4 die Tabelle zeigt Note und Flammen in einer Zelle",
-       app_hilfen._note_mit_ergebnis("2-", "2") == "2- 🔥🔥" and app_hilfen._note_mit_ergebnis("", "nicht_bestanden") == "✗"
+# Seit 2026-12-24 das Ergebnis vorn (Nutzerwunsch) - bei schmaler Spalte war es zuerst abgeschnitten.
+pruefe("B4 die Tabelle zeigt Flammen und Note in einer Zelle",
+       app_hilfen._note_mit_ergebnis("2-", "2") == "🔥🔥 2-" and app_hilfen._note_mit_ergebnis("", "nicht_bestanden") == "✗"
        and app_hilfen._note_mit_ergebnis("2-", "") == "2-")
 
 # ===========================================================================

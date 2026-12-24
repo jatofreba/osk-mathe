@@ -238,8 +238,10 @@ alt_hj = D.Baustein(name="Satz des Pythagoras", halbjahr="2526_2", lzk_bem_1="No
 pruefe("M5 eine umgezogene Note gilt weiter als Spur einer frueheren LZK (Umziehen ins richtige Halbjahr)",
        len(D.lzk_falsches_halbjahr(D.Student(vorname="P", nachname="Q", bausteine=[alt_hj]))) == 1)
 
-pruefe("U3 Tabellenzelle: Note, Prozent und Flammen", app_hilfen._note_mit_ergebnis("1-", "2", "84,1 %") == "1- (84,1 %) 🔥🔥"
-       and app_hilfen._note_mit_ergebnis("", "", "84,1 %") == "84,1 %" and app_hilfen._note_mit_ergebnis("2-", "2") == "2- 🔥🔥")
+# Seit 2026-12-24 das Ergebnis vorn: "🔥🔥 2 (85 %)" (Nutzerwunsch).
+pruefe("U3 Tabellenzelle: Flammen, Note und Prozent", app_hilfen._note_mit_ergebnis("1-", "2", "84,1 %") == "🔥🔥 1- (84,1 %)"
+       and app_hilfen._note_mit_ergebnis("", "", "84,1 %") == "84,1 %" and app_hilfen._note_mit_ergebnis("2-", "2") == "🔥🔥 2-"
+       and app_hilfen._note_mit_ergebnis("", "0", "45 %") == "✓ 45 %")
 
 quelle = lies_oberflaeche()
 pruefe("U4 Menue Einstellungen -> Notenspiegel für LZK…",
@@ -311,9 +313,14 @@ if bildschirm:
                dlg._punkte_info[1].cget("text") == "= 84,1 % → Note 1-", dlg._punkte_info[1].cget("text"))
         dlg.vars["lzk_punkte_1"].set("17")
         pruefe("F3 andere Punkte: die Anzeige rechnet neu", dlg._punkte_info[1].cget("text") == "= 77,3 % → Note 2")
-        pruefe("F3b die Flammen setzt das nicht", dlg.vars["lzk_ergebnis_1"].get() == D.LZK_ERGEBNIS_TEXT[""])
+        # Seit 2026-12-24 schlagen die Punkte die Flammen vor (Nutzerwunsch; 75 % -> zwei) - nur in
+        # ein leeres Ergebnis, Einzelheiten in test_runde2.py. Vorher: "die Flammen setzt das nicht".
+        pruefe("F3b der Vorschlag fuellt das leere Ergebnis (77,3 % -> zwei Flammen)",
+               dlg.vars["lzk_ergebnis_1"].get() == D.LZK_ERGEBNIS_TEXT["2"], dlg.vars["lzk_ergebnis_1"].get())
         dlg.vars["lzk_punkte_1"].set("")
         pruefe("F5 Punkte weg: Anzeige leer", dlg._punkte_info[1].cget("text") == "")
+        pruefe("F5b und der Vorschlag geht mit (wieder nicht bewertet)",
+               dlg.vars["lzk_ergebnis_1"].get() == D.LZK_ERGEBNIS_TEXT[""], dlg.vars["lzk_ergebnis_1"].get())
         dlg.vars["lzk_punkte_1"].set("abc")
         pruefe("F6 keine Zahl: Hinweis neben den Punkten", "Zahlen" in dlg._punkte_info[1].cget("text"))
         dlg._uebernehmen()
@@ -337,7 +344,9 @@ if bildschirm:
         vorh = D.Baustein(name="Terme", lzk_note_2="2", lzk_punkte_2="17", lzk_max_2="22")
         dlg2 = dialoge_baustein.BausteinDialog(wurzel, vorh, notenspiegel=D.Notenspiegel())
         wurzel.update()
-        pruefe("F9 beim Oeffnen: Prozent und Note neben den Punkten", dlg2._punkte_info[2].cget("text") == "= 77,3 % → Note 2")
+        # Seit 2026-12-24 steht bei leerem Ergebnis der Flammen-Vorschlag dahinter (" · Vorschlag: ...").
+        pruefe("F9 beim Oeffnen: Prozent und Note neben den Punkten",
+               dlg2._punkte_info[2].cget("text").startswith("= 77,3 % → Note 2"), dlg2._punkte_info[2].cget("text"))
         dlg2.vars["lzk_punkte_2"].set("20")
         dlg2._uebernehmen()
         pruefe("F9b neue Punkte: gespeicherte Note folgt", dlg2.result.lzk_note_2 == "1", dlg2.result)

@@ -16,7 +16,7 @@ if WERKZEUG not in sys.path:
 # zusammensetzt: Hilfen, Dialoge, dann das Hauptfenster und seine Mixins (Teile von App).
 OBERFLAECHE = ["app_hilfen.py", "dialoge_baustein.py", "dialoge_talks.py", "dialoge_abgleich.py",
                "arbeitsstaende_app.py", "app_talks.py", "app_abgleich.py", "app_online.py",
-               "app_lzk_senden.py", "app_bausteine.py"]
+               "app_lzk_senden.py", "app_bausteine.py", "app_rueckgaengig.py"]
 
 
 def lies_oberflaeche():

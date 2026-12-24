@@ -10,7 +10,8 @@ Die Logik steht seit 2026-12-14 in Themen-Modulen (alle ohne GUI, ohne Fenster t
   daten_lzk        LZK zuordnen, Status/Bearbeitung
   daten_abgleich   Abgleich mit der Lerntheken-App (Zeilen, freie LZK, Senden)
   daten_halbjahr   Halbjahr-Zusammenfassung
-  arbeitsdatei     Arbeitsstaende: Arbeitsdatei (.json) und Excel
+  arbeitsdatei     Arbeitsstaende: Arbeitsdatei (.json) und Excel, taegliche Sicherung
+  export_word      Halbjahr-Zusammenfassungen als Word-Datei (.docx)
 
 Dieses Modul sammelt alles wieder ein - `import arbeitsstaende_data as D` und
 `from arbeitsstaende_data import ...` funktionieren wie vorher. Neue Funktionen gehören in
@@ -71,3 +72,4 @@ from daten_halbjahr import (  # noqa: F401 - Unterstrich-Namen nimmt * nicht mit
     _hj_talk_zeile,
 )
 from arbeitsdatei import *  # noqa: F401,F403
+from export_word import *  # noqa: F401,F403

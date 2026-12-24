@@ -12,10 +12,12 @@ Seit 2026-12-14 liegt der Rest in eigenen Dateien im selben Ordner:
   app_online        Lerntheken-App: Anmelden, Abruf, Synchronisieren (Mixin)
   app_lzk_senden    LZK-Änderungen senden, auch automatisch (Mixin)
   app_bausteine     Bausteine, Status, Vorlage, Notenspiegel (Mixin)
+  app_rueckgaengig  Person/Bausteine entfernen zuruecknehmen, Strg/Cmd+Z (Mixin)
   dialoge_baustein  Baustein-Formular, Notenspiegel, Person, Vorlage, Lerntheken-Einstellungen
   dialoge_talks     Talk bewerten/hochladen, Halbjahr-Zusammenfassung
   dialoge_abgleich  Synchronisieren, LZK zuordnen/senden, Ergebnisse, Kursung, Umbenennen
   arbeitsstaende_data (+ daten_*, arbeitsdatei)  die Datenschicht ohne Fenster
+  export_word       Halbjahr-Zusammenfassungen als Word-Datei (ohne Fenster)
 
 Die Mixins sind Teile EINER Klasse: App erbt von ihnen, self ist immer das Hauptfenster."""
 
@@ -42,6 +44,8 @@ from arbeitsstaende_data import (
     lzk_anzahl,
     KURSUNG_OPTIONEN,
     STATUS_FARBEN,
+    tages_sicherung,
+    SICHERUNGS_ORDNER,
 )
 
 from app_hilfen import (
@@ -49,7 +53,9 @@ from app_hilfen import (
     _mit_bemerkung,
     _note_mit_ergebnis,
     APP_TITEL,
+    APP_STAND,
     AKTUELL_SCHRIFT,
+    einstellungen_pfad,
     AUTOSAVE_INTERVALL_MS,
     BEMERKUNG_MINDESTBREITE,
     BEMERKUNG_ZEILEN,
@@ -60,7 +66,10 @@ from app_hilfen import (
     fmt_datum,
     LISTE_ANTEIL,
     MEHRFACH_HINWEIS,
+    MEHRFACH_TASTE,
+    neuerer_stand_im_ordner,
     parse_datum,
+    stand_text,
 )
 from dialoge_baustein import SchuelerDialog
 from app_talks import (
@@ -78,9 +87,12 @@ from app_lzk_senden import (
 from app_bausteine import (
     BausteineMixin,
 )
+from app_rueckgaengig import (
+    RueckgaengigMixin,
+)
 
 
-class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin, tk.Tk):
+class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin, RueckgaengigMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_TITEL)
@@ -101,6 +113,8 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self._layout_aufbauen()
         self._aktualisiere_titel()
         self._autosave_job = self.after(AUTOSAVE_INTERVALL_MS, self._autosave_tick)
+        # Die gebaute Mac-App: liegt im Ordner darueber schon eine neuere Fassung?
+        self.after(400, self._stand_pruefen)
 
     # ------------------------------------------------------------------
     def _teilung_setzen(self, versuch: int = 0):
@@ -160,11 +174,19 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         dateimenu.add_separator()
         dateimenu.add_command(label="Aus Excel importieren…", command=self.excel_importieren)
         dateimenu.add_command(label="Als Excel exportieren…", command=self.excel_exportieren)
+        # Alle Halbjahr-Zusammenfassungen auf einmal, eine Seite je Person (2026-12-24).
+        dateimenu.add_command(label="Halbjahr-Zusammenfassungen als Word…",
+                              command=self.hj_word_exportieren)
         dateimenu.add_separator()
         dateimenu.add_command(label="Beenden", command=self._beenden)
         menu.add_cascade(label="Datei", menu=dateimenu)
 
         bearbeiten_menu = tk.Menu(menu, tearoff=0)
+        # Eintrag 0: nennt, was zurueckgenommen wuerde (_rueckgaengig_menue).
+        bearbeiten_menu.add_command(label="Rückgängig", command=self.rueckgaengig,
+                                    accelerator=f"{strg}+Z", state="disabled")
+        bearbeiten_menu.add_separator()
+        self._bearbeiten_menue = bearbeiten_menu
         bearbeiten_menu.add_command(label="Standard-Bausteine bearbeiten…", command=self.vorlage_bearbeiten)
         bearbeiten_menu.add_separator()
         bearbeiten_menu.add_command(label="Fehlende Lerntheken-Aliasse ergänzen…",
@@ -218,6 +240,11 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         lerntheke_menu.add_command(label="Einstellungen…", command=self.app_einstellungen)
         menu.add_cascade(label="Lerntheken-App", menu=lerntheke_menu)
 
+        # name="help": am Mac das Hilfe-Menue des Systems (ganz rechts).
+        hilfe_menu = tk.Menu(menu, tearoff=0, name="help")
+        hilfe_menu.add_command(label="Über Arbeitsstände…", command=self.ueber_zeigen)
+        menu.add_cascade(label="Hilfe", menu=hilfe_menu)
+
         self.config(menu=menu)
 
         self.bind_all("<Command-s>", lambda e: self.speichern())
@@ -229,6 +256,12 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.bind_all("<Control-n>", lambda e: self.neu())
         self.bind_all("<Command-r>", lambda e: self._sync_per_taste())
         self.bind_all("<Control-r>", lambda e: self._sync_per_taste())
+        # Nur im Hauptfenster (nicht bind_all): in einem Dialog soll Strg+Z dort nichts
+        # entfernen oder zurueckholen, und Strg+F gehoert der Suche HIER.
+        for taste in ("<Control-z>", "<Command-z>"):
+            self.bind(taste, self._rueckgaengig_taste)
+        for taste in ("<Control-f>", "<Command-f>"):
+            self.bind(taste, self._suche_fokus)
 
         self.protocol("WM_DELETE_WINDOW", self._beenden)
         if sys.platform == "darwin":
@@ -236,6 +269,11 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             # Frage nach ungespeicherten Aenderungen (bis zu 5 Minuten Arbeit waren weg).
             try:
                 self.createcommand("::tk::mac::Quit", self._beenden)
+            except Exception:
+                pass
+            # "Über Arbeitsstände" im App-Menue des Mac zeigt dasselbe wie Hilfe -> Über.
+            try:
+                self.createcommand("tkAboutDialog", self.ueber_zeigen)
             except Exception:
                 pass
 
@@ -257,17 +295,31 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         ttk.Label(suchzeile, text="Suche (Name oder Alias):").pack(side="left")
         self.suche_var = tk.StringVar()
         self.suche_var.trace_add("write", lambda *a: self._liste_aktualisieren())
-        ttk.Entry(suchzeile, textvariable=self.suche_var).pack(side="left", fill="x", expand=True, padx=6)
+        # Strg/Cmd+F springt hierher (_suche_fokus).
+        self.suche_feld = ttk.Entry(suchzeile, textvariable=self.suche_var)
+        self.suche_feld.pack(side="left", fill="x", expand=True, padx=6)
 
         ttk.Label(links, text="Sortiert nach Dringlichkeit, darin nach Deadline (die früheste zuerst). "
                               "Spaltenkopf anklicken sortiert danach.",
                   font=("", 10, "italic"), wraplength=520, justify="left").pack(fill="x", pady=(0, 2))
-        # Legende der Zeilenfarben, in der Reihenfolge der Sortierung.
+        # Legende der Zeilenfarben, in der Reihenfolge der Sortierung. Seit 2026-12-24 zugleich
+        # ein Filter (Nutzerwunsch): Klick auf eine Farbe zeigt nur diese Zeilen, weitere Klicks
+        # nehmen Farben dazu oder wieder heraus; "alle zeigen" hebt den Filter auf.
         legende = ttk.Frame(links)
         legende.pack(fill="x", pady=(0, 4))
+        self._farbfilter = set()
+        self._farb_knoepfe = {}
         for stufe in DRINGLICHKEIT:
-            tk.Label(legende, text=self.DRINGLICHKEIT_TEXT[stufe], background=self.DRINGLICHKEIT_FARBEN[stufe],
-                     foreground="#222", padx=6, pady=1).pack(side="left", padx=(0, 4))
+            chip = tk.Label(legende, text=self.DRINGLICHKEIT_TEXT[stufe], background=self.DRINGLICHKEIT_FARBEN[stufe],
+                            foreground="#222", padx=6, pady=1, cursor="hand2",
+                            relief="flat", borderwidth=1)
+            chip.pack(side="left", padx=(0, 4))
+            chip.bind("<Button-1>", lambda e, st=stufe: self._farbfilter_umschalten(st))
+            self._farb_knoepfe[stufe] = chip
+        self.farbfilter_hinweis = ttk.Label(legende, text="", foreground="#555", cursor="hand2")
+        self.farbfilter_hinweis.pack(side="left", padx=(4, 0))
+        self.farbfilter_hinweis.bind("<Button-1>", lambda e: self._farbfilter_aus())
+        self._farbfilter_zeigen()
 
         self.liste = ttk.Treeview(links, columns=("jahrgang", "deadline", "anlass", "baustein", "kursung", "fb"),
                                    show="tree headings", height=20)
@@ -471,6 +523,9 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.talk_tabelle.tag_configure("wartet", background="#FFEB9C")
         self.talk_tabelle.tag_configure("fehlt", foreground="#999")
         self.talk_tabelle.bind("<Double-1>", lambda e: self.talk_bewerten())
+        # Enter bewertet wie der Doppelklick (Nutzerwunsch 2026-12-24) - wie bei den Bausteinen.
+        for taste in ("<Return>", "<KP_Enter>"):
+            self.talk_tabelle.bind(taste, lambda e: self.talk_bewerten())
         self.talk_tabelle.bind("<<TreeviewSelect>>", self._knoepfe_aktualisieren)
         talk_btns = ttk.Frame(talk_rahmen)
         self._unter_tabelle(talk_btns, unter_talks, pady=(6, 0))
@@ -580,6 +635,10 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self._aktualisiere_titel()
         self.status_leiste.config(
             text=f"Geladen: {pfad} ({len(self.az.students)} Personen){hinweis}")
+        if warnungen:
+            # Auch beim Start (seit 2026-12-24) - etwa "Datei aus einer neueren Version":
+            # das gehoert gesehen, bevor gespeichert wird. Nicht modal, stoert nicht.
+            self.after(300, lambda: BerichtFenster(self, "Hinweise beim Öffnen", "\n".join(warnungen)))
 
     def _frage_ungespeichert(self) -> bool:
         """True = weitermachen, False = Aktion abbrechen."""
@@ -600,6 +659,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.az.neu(standard_bausteine=[
             "Baustein 1", "Baustein 2", "Baustein 3",
         ])
+        self._rueckgaengig_leeren()
         self.aktueller_schueler = None
         self.ungespeichert = False
         self._liste_aktualisieren()
@@ -640,6 +700,8 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.az = neu
         self.aktueller_schueler = None
         self._status_verlauf = {}
+        # Was entfernt wurde, gehoerte zur alten Datei.
+        self._rueckgaengig_leeren()
         return warnungen
 
     def _datei_laden(self, pfad: str):
@@ -652,7 +714,9 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         # schlaegt "Speichern" spaeter denselben Ordner vor.
         self._letzte_quelle = pfad
         if warnungen:
-            messagebox.showwarning("Hinweise beim Öffnen", "\n".join(warnungen))
+            # Im Berichtsfenster statt einer Meldung (2026-12-24): scrollbar, kopierbar, und
+            # es bleibt offen, waehrend man in der Liste nachschaut.
+            BerichtFenster(self, "Hinweise beim Öffnen", "\n".join(warnungen))
 
         self.aktueller_schueler = None
         self._liste_aktualisieren()
@@ -680,11 +744,11 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             ziel = self._als_json_pfad(ziel)
             self.az.dateipfad = ziel
             try:
-                self.az.speichern(ziel)
+                gesichert = self._az_speichern(ziel)
                 self.ungespeichert = False
                 self._arbeitsdatei_merken()
                 self.status_leiste.config(
-                    text=f"Aus {os.path.basename(pfad)} übernommen -- Änderungen gehen an {ziel}")
+                    text=f"Aus {os.path.basename(pfad)} übernommen -- Änderungen gehen an {ziel}{gesichert}")
             except Exception as e:
                 messagebox.showerror("Fehler beim Speichern", str(e))
                 self.ungespeichert = True
@@ -703,15 +767,28 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         if not self.az.dateipfad or not ist_json_pfad(self.az.dateipfad):
             return self.speichern_unter()
         try:
-            self.az.speichern(self.az.dateipfad)
+            gesichert = self._az_speichern(self.az.dateipfad)
         except Exception as e:
             messagebox.showerror("Fehler beim Speichern", str(e))
             return False
         self.ungespeichert = False
         self._arbeitsdatei_merken()
         self._aktualisiere_titel()
-        self.status_leiste.config(text=f"Gespeichert: {self.az.dateipfad}")
+        self.status_leiste.config(text=f"Gespeichert: {self.az.dateipfad}{gesichert}")
         return True
+
+    def _az_speichern(self, pfad: str) -> str:
+        """Speichert nach `pfad` - vor dem ersten Speichern des Tages mit Sicherung des
+        bisherigen Stands im Ordner "Sicherungen" daneben (Nutzerwunsch 2026-12-24).
+        -> Zusatz fuer die Statuszeile. Die Sicherung haelt das Speichern nie auf: geht sie
+        schief, steht das in der Statuszeile, gespeichert wird trotzdem."""
+        try:
+            neu = tages_sicherung(pfad)
+            zusatz = (f" · Stand von vorher gesichert in „{SICHERUNGS_ORDNER}“" if neu else "")
+        except Exception as e:
+            zusatz = f" · ⚠ Tägliche Sicherung nicht möglich: {e}"
+        self.az.speichern(pfad)
+        return zusatz
 
     def speichern_unter(self) -> bool:
         vorschlag = self._als_json_pfad(
@@ -726,14 +803,14 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             return False
         pfad = self._als_json_pfad(pfad)
         try:
-            self.az.speichern(pfad)
+            gesichert = self._az_speichern(pfad)
         except Exception as e:
             messagebox.showerror("Fehler beim Speichern", str(e))
             return False
         self.ungespeichert = False
         self._arbeitsdatei_merken()
         self._aktualisiere_titel()
-        self.status_leiste.config(text=f"Gespeichert: {pfad}")
+        self.status_leiste.config(text=f"Gespeichert: {pfad}{gesichert}")
         return True
 
     def excel_exportieren(self):
@@ -766,17 +843,20 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         if (self.ungespeichert and self.az.dateipfad
                 and ist_json_pfad(self.az.dateipfad)):
             try:
-                self.az.speichern(self.az.dateipfad)
+                gesichert = self._az_speichern(self.az.dateipfad)
                 self.ungespeichert = False
                 self._aktualisiere_titel()
                 zeit = datetime.now().strftime("%H:%M")
                 self._arbeitsdatei_merken()
-                self.status_leiste.config(text=f"Automatisch gespeichert um {zeit} Uhr -- {self.az.dateipfad}")
+                self.status_leiste.config(
+                    text=f"Automatisch gespeichert um {zeit} Uhr -- {self.az.dateipfad}{gesichert}")
             except Exception as e:
                 self.status_leiste.config(text=f"⚠ Automatisches Speichern fehlgeschlagen: {e}")
         self._autosave_job = self.after(AUTOSAVE_INTERVALL_MS, self._autosave_tick)
 
     def _beenden(self):
+        if not self._lzk_vor_dem_beenden():
+            return
         if self._frage_ungespeichert():
             for job in ("_autosave_job", "_liste_timer", "_lzk_auto_job"):
                 if getattr(self, job, None):
@@ -785,6 +865,36 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
                     except Exception:
                         pass
             self.destroy()
+
+    def _lzk_vor_dem_beenden(self) -> bool:
+        """Wartet noch ein automatischer LZK-Versand (er startet gut eine Sekunde nach der
+        Aenderung), fragt das Beenden nach (Nutzerwunsch 2026-12-24) - vorher ging er still
+        verloren und kam erst beim naechsten Senden mit. True = weiter beenden."""
+        job = self.__dict__.get("_lzk_auto_job")
+        if not job or self._ist_offline():
+            return True
+        antwort = messagebox.askyesnocancel(
+            "LZK-Änderung noch nicht gesendet",
+            "Eine LZK-Änderung wartet noch auf das automatische Senden an OSKlar.\n\n"
+            "Ja – jetzt senden, dann beenden\n"
+            "Nein – nicht senden (hier bleibt sie; sie geht beim nächsten Senden bzw. "
+            "„⟳ Synchronisieren“ mit)\n"
+            "Abbrechen – weiterarbeiten", parent=self)
+        if antwort is None:
+            return False
+        try:
+            self.after_cancel(job)
+        except Exception:
+            pass
+        self._lzk_auto_job = None
+        if not antwort:
+            return True
+        if self._lzk_auto_senden() is False:
+            return messagebox.askyesno(
+                "Nicht gesendet",
+                f"{self.status_leiste.cget('text')}\n\nTrotzdem beenden? Die Änderung bleibt hier "
+                "und geht beim nächsten „⟳ Synchronisieren“ mit.", parent=self)
+        return True
 
     def _melde(self, text: str):
         """Kurze Rueckmeldung in die Statusleiste statt in ein Popup.
@@ -907,11 +1017,57 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             return (0, anlass.lower()) if anlass else (1, "")
         return (0, student.nachname.lower())
 
+    def _person_iids(self) -> dict:
+        """{id(Person): Zeilen-Kennung in der Liste}. Die Kennung ist der Name - bei gleichen
+        Namen "Name #1", "Name #2" (in der Reihenfolge der Datei, also stabil beim
+        Neuzeichnen). Bis 2026-12-24 war es immer der Name: zwei gleichnamige Personen
+        liessen den Aufbau der Liste abbrechen (Tk kennt jede Kennung nur einmal)."""
+        anzahl = {}
+        for s in self.az.students:
+            anzahl[s.voller_name] = anzahl.get(s.voller_name, 0) + 1
+        vergeben, iids, zaehler = set(), {}, {}
+        for s in self.az.students:
+            name = s.voller_name or "(ohne Namen)"
+            if anzahl[s.voller_name] == 1 and name not in vergeben:
+                iid = name
+            else:
+                k = zaehler.get(name, 0)
+                while True:
+                    k += 1
+                    iid = f"{name} #{k}"
+                    if iid not in vergeben:
+                        break
+                zaehler[name] = k
+            vergeben.add(iid)
+            iids[id(s)] = iid
+        return iids
+
+    def _listen_text(self, s: Student, doppelt: bool) -> str:
+        """Name in der Liste; bei gleichen Namen mit Alias, damit man sie auseinanderhaelt."""
+        if not doppelt:
+            return s.voller_name
+        return f"{s.voller_name} ({s.alias})" if (s.alias or "").strip() else f"{s.voller_name} (gleicher Name)"
+
+    def _personen_je_iid(self) -> dict:
+        """{Zeilen-Kennung: Person} - jedes Mal frisch aus der Liste der Personen, damit eine
+        Markierung nie auf eine Person von vorher zeigt."""
+        iids = self._person_iids()
+        return {iids[id(s)]: s for s in self.az.students}
+
+    def _iid_von(self, student):
+        """Kennung der Person in der Liste - None, wenn sie gerade nicht zu sehen ist."""
+        iid = self._person_iids().get(id(student))
+        return iid if iid is not None and self.liste.exists(iid) else None
+
     def _liste_aktualisieren(self):
         markierung = self.liste.selection()
         self.liste.delete(*self.liste.get_children())
         suche = self.suche_var.get().strip().lower()
         heute = date.today()
+        iids = self._person_iids()
+        namen = [s.voller_name for s in self.az.students]
+        farbfilter = self.__dict__.get("_farbfilter") or set()
+        gezeigt = 0
         if self._liste_sortierung:
             personen = sorted(self.az.students,
                               key=lambda st: self._spalten_key(st, self._liste_sortierung),
@@ -928,13 +1084,18 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             deadline_text = fmt_datum(deadline) if isinstance(deadline, date) else str(deadline or "")
             # Zeilenfarbe nach Dringlichkeit (rot, lila, gelb, gruen).
             tag = dringlichkeit(deadline, heute)
+            if farbfilter and tag not in farbfilter:
+                continue
+            gezeigt += 1
             jahrgang_text = str(s.jahrgangsstufe) if s.jahrgangsstufe is not None else ""
             fb_symbol = self._fb_symbol(s, heute)
             fb_text = f"{fb_symbol} {fmt_datum(s.letzter_besuch_fb)}" if s.fb_besuche else f"{fb_symbol} nie"
-            self.liste.insert("", "end", iid=s.voller_name, text=s.voller_name,
+            self.liste.insert("", "end", iid=iids[id(s)],
+                               text=self._listen_text(s, namen.count(s.voller_name) > 1),
                                values=(jahrgang_text, deadline_text, anlass, baustein,
                                        s.kursung, fb_text),
                                tags=(tag,) if tag else ())
+        self._farbfilter_zeigen(gezeigt)
         vorhanden = set(self.liste.get_children())
         neue_markierung = [m for m in markierung if m in vorhanden]
         if neue_markierung:
@@ -993,8 +1154,7 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         auswahl = self.liste.selection()
         if not auswahl:
             return
-        name = auswahl[0]
-        neuer = next((s for s in self.az.students if s.voller_name == name), None)
+        neuer = self._personen_je_iid().get(auswahl[0])
         # Nur bei einem echten Personenwechsel neu laden. Beim Neuaufbau der Liste wird
         # dieselbe Markierung wiederhergestellt -- wuerde das die Detailfelder neu fuellen,
         # verschwaende ein gerade getipptes, noch unvollstaendiges Datum sofort wieder.
@@ -1017,8 +1177,10 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self.az.students.append(neuer)
         self._markiere_ungespeichert()
         self._liste_aktualisieren()
-        self.liste.selection_set(neuer.voller_name)
-        self.liste.see(neuer.voller_name)
+        iid = self._iid_von(neuer)
+        if iid:                              # ein Such- oder Farbfilter kann sie ausblenden
+            self.liste.selection_set(iid)
+            self.liste.see(iid)
 
     def schueler_entfernen(self):
         if not self.aktueller_schueler:
@@ -1026,8 +1188,12 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
             return
         weg = self.aktueller_schueler
         name = weg.voller_name
-        if not messagebox.askyesno("Wirklich entfernen?", f"„{name}“ endgültig aus der Liste entfernen?"):
+        if not messagebox.askyesno(
+                "Wirklich entfernen?",
+                f"„{name}“ aus der Liste entfernen?\n\n"
+                f"Solange die Anwendung offen ist, holt {MEHRFACH_TASTE}+Z sie zurück."):
             return
+        pos = next(i for i, s in enumerate(self.az.students) if s is weg)
         # Genau diese Person - nicht alle gleichen Namens (die gingen sonst ungefragt mit).
         self.az.students = [s for s in self.az.students if s is not weg]
         self.aktueller_schueler = None
@@ -1035,9 +1201,95 @@ class App(TalksMixin, AbgleichMixin, OnlineMixin, LzkSendenMixin, BausteineMixin
         self._liste_aktualisieren()
         self._detail_leeren()
 
+        def zurueck():
+            if not any(s is weg for s in self.az.students):
+                self.az.students.insert(min(pos, len(self.az.students)), weg)
+            self._liste_aktualisieren()
+            self._person_zeigen(weg)
+            return ""
+        self._rueckgaengig_merken(f"„{name}“ entfernen", zurueck)
+        self._melde(f"„{name}“ entfernt – {MEHRFACH_TASTE}+Z holt die Person zurück.")
+
+    def _person_zeigen(self, student):
+        """Die Person in der Liste markieren und anzeigen (sofern sie zu sehen ist)."""
+        iid = self._iid_von(student)
+        if iid:
+            self.liste.selection_set(iid)
+            self.liste.see(iid)
+        self.aktueller_schueler = student
+        self._detail_anzeigen()
+
     def _ausgewaehlte_schueler(self) -> List[Student]:
-        iids = set(self.liste.selection())
-        return [s for s in self.az.students if s.voller_name in iids]
+        je_iid = self._personen_je_iid()
+        gewaehlt = {id(je_iid[i]) for i in self.liste.selection() if i in je_iid}
+        return [s for s in self.az.students if id(s) in gewaehlt]
+
+    # ------------------------------------------------------------------
+    # Farbfilter (Klick auf die Legende), Suche, Stand
+    # ------------------------------------------------------------------
+    def _farbfilter_umschalten(self, stufe: str):
+        if stufe in self._farbfilter:
+            self._farbfilter.discard(stufe)
+        else:
+            self._farbfilter.add(stufe)
+        self._liste_aktualisieren()
+
+    def _farbfilter_aus(self):
+        if self._farbfilter:
+            self._farbfilter.clear()
+            self._liste_aktualisieren()
+
+    def _farbfilter_zeigen(self, gezeigt=None):
+        """Legende nachfuehren: ✓ an den gewaehlten Farben, daneben wie viele zu sehen sind."""
+        knoepfe = self.__dict__.get("_farb_knoepfe") or {}
+        for stufe, chip in knoepfe.items():
+            an = stufe in (self.__dict__.get("_farbfilter") or set())
+            chip.config(text=("✓ " if an else "") + self.DRINGLICHKEIT_TEXT[stufe],
+                        relief="solid" if an else "flat")
+        hinweis = self.__dict__.get("farbfilter_hinweis")
+        if hinweis is None:
+            return
+        if self.__dict__.get("_farbfilter"):
+            zahl = f"{gezeigt} von {len(self.az.students)} · " if gezeigt is not None else ""
+            hinweis.config(text=f"{zahl}alle zeigen", font=("", 10, "underline"), cursor="hand2")
+        else:
+            hinweis.config(text="(Farbe anklicken = nur diese zeigen)", font=("", 10), cursor="")
+
+    def _suche_fokus(self, _event=None):
+        """Strg/Cmd+F: in die Suche, Inhalt markiert - gleich lostippen ersetzt ihn."""
+        self.suche_feld.focus_set()
+        self.suche_feld.select_range(0, "end")
+        self.suche_feld.icursor("end")
+        return "break"
+
+    def _stand_pruefen(self):
+        """Gebaute Mac-App: liegt im Ordner darueber eine neuere Fassung, steht das in der
+        Statuszeile (und unter Hilfe -> Über)."""
+        neuer = neuerer_stand_im_ordner()
+        if neuer:
+            alt = self.status_leiste.cget("text")
+            self.status_leiste.config(text=f"⚠ Im Ordner liegt eine neuere Fassung (Stand {stand_text(neuer)}) "
+                                           f"– die App bitte neu bauen. · {alt}")
+
+    def ueber_zeigen(self):
+        zeilen = [f"{APP_TITEL}", f"Stand {stand_text(APP_STAND)}", ""]
+        if getattr(sys, "frozen", False):
+            try:
+                gebaut = datetime.fromtimestamp(os.path.getmtime(sys.executable)).strftime("%d.%m.%Y")
+                zeilen.append(f"Gebaute App vom {gebaut}")
+            except OSError:
+                pass
+            neuer = neuerer_stand_im_ordner()
+            if neuer:
+                zeilen.append(f"⚠ Im Ordner liegt eine neuere Fassung (Stand {stand_text(neuer)}) – "
+                              "die App bitte neu bauen.")
+        zeilen.append(f"Python {sys.version.split()[0]} · Tk {self.tk.call('info', 'patchlevel')}")
+        zeilen += ["", f"Arbeitsdatei: {self.az.dateipfad or '–'}", f"Einstellungen: {einstellungen_pfad()}"]
+        t = MEHRFACH_TASTE
+        zeilen += ["", "Tasten:", f"{t}+F  Suche · {t}+Z  Rückgängig (Person/Baustein entfernen)",
+                   f"{t}+S  Speichern · {t}+R  Synchronisieren",
+                   "Enter  Bearbeiten bzw. Bewerten · Entf  Baustein entfernen"]
+        messagebox.showinfo(f"Über {APP_TITEL}", "\n".join(zeilen), parent=self)
 
     def fb_heute_eintragen(self):
         ausgewaehlt = self._ausgewaehlte_schueler()

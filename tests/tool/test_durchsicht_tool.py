@@ -401,6 +401,7 @@ a.tabelle = Tabelle(("0", "2"))
 m = {"frage": [], "liste": 0}
 a._markiere_ungespeichert = a._detail_anzeigen = lambda: None
 a._liste_aktualisieren = lambda: m.__setitem__("liste", m["liste"] + 1)
+a._melde = lambda text: m.__setitem__("meldung", text)      # Statuszeile (seit 2026-12-24)
 echt_frage = A.messagebox.askyesno
 A.messagebox.askyesno = lambda t, x, **k: m["frage"].append(x) or True
 try:
@@ -422,6 +423,7 @@ a = A.App.__new__(A.App)
 a.az = type("AZ", (), {"students": [erste, zweite]})()
 a.aktueller_schueler = zweite
 a._markiere_ungespeichert = a._liste_aktualisieren = a._detail_leeren = lambda: None
+a._melde = lambda text: None                                 # Statuszeile (seit 2026-12-24)
 A.messagebox.askyesno = lambda *x, **k: True
 try:
     a.schueler_entfernen()

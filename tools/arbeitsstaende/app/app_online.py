@@ -247,6 +247,9 @@ class OnlineMixin:
         inaktiv = sorted((k.get("username") or "").lower()
                          for k in konten if not k.get("aktiv", True))
 
+        # Ab hier schreibt der Abruf: er legt womoeglich eine App-Zeile neu an, die gerade
+        # entfernt wurde - ein spaeteres Rueckgaengig stellte sie dann doppelt hin.
+        self._rueckgaengig_leeren()
         stand = datetime.now().strftime("%d.%m.%Y")
         nach_alias = {st.alias.strip().lower(): st
                       for st in self.az.students if st.alias.strip()}

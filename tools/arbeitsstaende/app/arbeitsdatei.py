@@ -1,6 +1,9 @@
 """Die Arbeitsdatei: Arbeitsstaende (Laden/Speichern als .json, Import/Export Excel)."""
 
 import json
+import os
+import re
+import shutil
 from datetime import date
 from typing import Dict, List, Optional
 from openpyxl import Workbook, load_workbook
@@ -57,6 +60,61 @@ JSON_ENDUNGEN = (".json",)
 
 def ist_json_pfad(pfad: str) -> bool:
     return str(pfad).lower().endswith(JSON_ENDUNGEN)
+
+
+# Taegliche Sicherung (Nutzerwunsch 2026-12-24): vor dem ersten Speichern eines Tages kommt
+# der bisherige Stand der Arbeitsdatei in den Ordner "Sicherungen" daneben, als
+# <Name>_JJJJ-MM-TT.json. Die neuesten SICHERUNGEN_BEHALTEN bleiben, aeltere gehen weg -
+# aber nur Dateien genau dieses Musters; alles andere im Ordner bleibt unangetastet.
+SICHERUNGS_ORDNER = "Sicherungen"
+SICHERUNGEN_BEHALTEN = 30
+
+
+def _sicherungs_muster(stamm: str):
+    return re.compile(re.escape(stamm) + r"_\d{4}-\d{2}-\d{2}\.json", re.IGNORECASE)
+
+
+def tages_sicherung(pfad: str, heute: Optional[date] = None,
+                    behalten: int = SICHERUNGEN_BEHALTEN) -> Optional[str]:
+    """Sichert die Arbeitsdatei `pfad`, wie sie gerade auf der Platte steht - einmal am Tag,
+    vor dem Ueberschreiben. -> Pfad der neuen Sicherung; None, wenn es heute schon eine gibt
+    oder die Datei (noch) nicht existiert. Fehler (OSError) gehen an den Aufrufer: ob das
+    Speichern trotzdem weitergeht, entscheidet er (es soll daran nie scheitern)."""
+    if not pfad or not os.path.isfile(pfad):
+        return None
+    heute = heute or date.today()
+    ordner = os.path.join(os.path.dirname(os.path.abspath(pfad)), SICHERUNGS_ORDNER)
+    stamm = os.path.splitext(os.path.basename(pfad))[0]
+    ziel = os.path.join(ordner, f"{stamm}_{heute.isoformat()}.json")
+    if os.path.exists(ziel):
+        return None
+    os.makedirs(ordner, exist_ok=True)
+    # Erst daneben, dann in einem Zug umbenennen: eine halb geschriebene Sicherung
+    # (Platte voll, Abbruch) stuende sonst als "heute schon gesichert" da.
+    tmp = os.path.join(ordner, f".~{stamm}_{heute.isoformat()}.tmp")
+    shutil.copy2(pfad, tmp)
+    os.replace(tmp, ziel)
+    sicherungen_ausduennen(ordner, stamm, behalten)
+    return ziel
+
+
+def sicherungen_ausduennen(ordner: str, stamm: str, behalten: int = SICHERUNGEN_BEHALTEN) -> List[str]:
+    """Loescht im Ordner die aeltesten Sicherungen von `stamm`, bis `behalten` uebrig sind.
+    Nur Dateien <stamm>_JJJJ-MM-TT.json; was sich nicht loeschen laesst, bleibt still
+    liegen. -> die geloeschten Namen."""
+    muster = _sicherungs_muster(stamm)
+    try:
+        namen = sorted(n for n in os.listdir(ordner) if muster.fullmatch(n))
+    except OSError:
+        return []
+    weg = []
+    for name in namen[:max(0, len(namen) - max(1, behalten))]:
+        try:
+            os.remove(os.path.join(ordner, name))
+            weg.append(name)
+        except OSError:
+            pass
+    return weg
 
 
 class Arbeitsstaende:

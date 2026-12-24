@@ -78,60 +78,72 @@ def hj_zusammenfassung(student, hj: str) -> dict:
 
 def hj_zusammenfassung_text(student, z: dict) -> str:
     """Die Zusammenfassung als lesbarer Text (zum Anzeigen und Kopieren)."""
-    zeilen = [f"{student.voller_name} — Halbjahr {z['halbjahr']}"]
+    return "\n".join(text for _, text in hj_zusammenfassung_bloecke(student, z))
+
+
+# Arten der Zeilen (fuer den Word-Export, 2026-12-24): Ueberschrift der Person, Zeile mit
+# Kurs/Jahrgang/Note, Abschnitt, Eintrag, eingerueckte Einzelheit, Leerzeile.
+HJ_ZEILEN_ARTEN = ("titel", "kopf", "abschnitt", "eintrag", "einzelheit", "leer")
+
+
+def hj_zusammenfassung_bloecke(student, z: dict) -> list:
+    """Die Zusammenfassung Zeile fuer Zeile als [(Art, Text)] - der Text genau wie in
+    hj_zusammenfassung_text (die Art sagt nur, wie die Zeile im Word-Export aussieht)."""
+    zeilen = [("titel", f"{student.voller_name} — Halbjahr {z['halbjahr']}")]
     kopf = []
     if student.kursung:
         kopf.append(f"{student.kursung}-Kurs")
     if student.jahrgangsstufe:
         kopf.append(f"Jahrgang {student.jahrgangsstufe}")
     kopf.append(f"HJ-Note: {z['hj_note'] or '—'}")
-    zeilen += [" · ".join(kopf), ""]
+    zeilen += [("kopf", " · ".join(kopf)), ("leer", "")]
 
-    zeilen.append(f"BAUSTEINE ({len(z['bausteine'])})")
+    zeilen.append(("abschnitt", f"BAUSTEINE ({len(z['bausteine'])})"))
     if not z["bausteine"]:
-        zeilen.append("  keine")
+        zeilen.append(("einzelheit", "  keine"))
     for b in z["bausteine"]:
         # Mit Beginn, Ende und Dauer der Bearbeitung (Nutzerwunsch 2026-11-09).
         teile = [status_mit_bearbeitung(b)]
         if b.bausteinarbeit:
             teile.append(b.bausteinarbeit)
-        zeilen.append(f"• {b.name} — " + ", ".join(teile))
+        zeilen.append(("eintrag", f"• {b.name} — " + ", ".join(teile)))
         bem = _ohne_app_marker(b.bemerkung)
         for z_ in bem.splitlines():
             if z_.strip():
-                zeilen.append(f"    {z_.strip()}")
-    zeilen.append("")
+                zeilen.append(("einzelheit", f"    {z_.strip()}"))
+    zeilen.append(("leer", ""))
 
-    zeilen.append(f"LZK ({len(z['lzk'])})")
+    zeilen.append(("abschnitt", f"LZK ({len(z['lzk'])})"))
     if not z["lzk"]:
-        zeilen.append("  keine")
+        zeilen.append(("einzelheit", "  keine"))
     for l in z["lzk"]:
         teile = [_fmt_kurz(l["datum"]) or "ohne Datum"]
         if l["note"]:
             teile.append(f"Note {l['note']}")
         if l["ergebnis"]:
             teile.append(LZK_ERGEBNIS_TEXT.get(l["ergebnis"], l["ergebnis"]))
-        zeilen.append(f"• {l['baustein']} (LZK {l['nr']}): " + ", ".join(teile))
+        zeilen.append(("eintrag", f"• {l['baustein']} (LZK {l['nr']}): " + ", ".join(teile)))
         for z_ in (l["bemerkung"] or "").splitlines():
             if z_.strip():
-                zeilen.append(f"    {z_.strip()}")
-    zeilen.append("")
+                zeilen.append(("einzelheit", f"    {z_.strip()}"))
+    zeilen.append(("leer", ""))
 
     besuche = z["fb_besuche"]
-    zeilen.append(f"FACHBÜRO-BESUCHE: {len(besuche)}")
+    zeilen.append(("abschnitt", f"FACHBÜRO-BESUCHE: {len(besuche)}"))
     if besuche:
-        zeilen.append("  " + ", ".join(_fmt_kurz(t) for t in besuche))
-    zeilen.append("")
+        zeilen.append(("einzelheit", "  " + ", ".join(_fmt_kurz(t) for t in besuche)))
+    zeilen.append(("leer", ""))
 
     talks = z["talks"]
-    zeilen.append(f"MATHE-TALKS: {talks_zusammenfassung(talks) if talks else 'keine'}")
-    zeilen += [_hj_talk_zeile(t) for t in talks]
+    zeilen.append(("abschnitt", f"MATHE-TALKS: {talks_zusammenfassung(talks) if talks else 'keine'}"))
+    zeilen += [("eintrag", _hj_talk_zeile(t)) for t in talks]
     formate = z.get("formate") or []
     if formate:
         # Nur wenn es welche gibt - sonst bleibt der Text wie bisher.
-        zeilen += ["", f"WEITERE FORMATE (zählen nicht als Mathe-Talk): {_talk_zahlen(formate)}"]
-        zeilen += [_hj_talk_zeile(t) for t in formate]
-    return "\n".join(zeilen)
+        zeilen += [("leer", ""),
+                   ("abschnitt", f"WEITERE FORMATE (zählen nicht als Mathe-Talk): {_talk_zahlen(formate)}")]
+        zeilen += [("eintrag", _hj_talk_zeile(t)) for t in formate]
+    return zeilen
 
 
 def _hj_talk_zeile(t) -> str:
@@ -140,6 +152,14 @@ def _hj_talk_zeile(t) -> str:
     if t.status == "erledigt" and t.flammen:
         bew += " " + "🔥" * t.flammen
     return f"{teil}: {bew}"
+
+
+def hj_auswahl_alle(students) -> List[str]:
+    """Halbjahre fuer eine Auswahl ueber alle Personen (Word-Export) - neueste zuerst."""
+    eigene = set()
+    for s in students:
+        eigene |= set(hj_auswahl(s))
+    return halbjahr_optionen(sorted(x for x in eigene if x))
 
 
 def hj_auswahl(student) -> List[str]:
