@@ -22,6 +22,13 @@ const HIER = __dirname;
 const WURZEL = path.resolve(HIER, '..');
 const filter = process.argv[2] || '';
 const imCi = !!process.env.CI;
+// Seit 2026-12-24 laufen in GitHub Actions auch die Fenster-Tests des Tools (unter xvfb). Dort
+// setzt der Workflow FENSTER_PFLICHT=1: meldet ein Tool-Test "(kein Bildschirm)", ist das ein
+// Fehler - sonst fiele ein kaputtes xvfb nie auf, und die Fenster blieben ungeprueft.
+const fensterPflicht = process.env.FENSTER_PFLICHT === '1';
+// Ein Test, der haengt (etwa eine echte Meldung, die auf einen Klick wartet), bricht nach
+// dieser Zeit ab und zaehlt als rot - statt den Lauf stundenlang aufzuhalten.
+const ZEITLIMIT_MS = 10 * 60 * 1000;
 
 function suiten(ordner, muster) {
   const dir = path.join(HIER, ordner);
@@ -79,13 +86,21 @@ for (const teil of teile) {
   }
   for (const datei of dateien) {
     const r = spawnSync(teil.befehl[0], [...teil.befehl.slice(1), datei], {
-      cwd: path.dirname(datei), encoding: 'utf8',
+      cwd: path.dirname(datei), encoding: 'utf8', timeout: ZEITLIMIT_MS,
       env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' },
     });
-    const aus = (r.stdout || '') + (r.stderr || '');
+    let aus = (r.stdout || '') + (r.stderr || '');
+    if (r.error && r.error.code === 'ETIMEDOUT') {
+      aus += `\nFEHLER: nach ${ZEITLIMIT_MS / 60000} Minuten abgebrochen - wartet ein Fenster auf einen Klick?`;
+    }
     const n = (aus.match(/^(OK|  ok)\b/gm) || []).length;
     const name = path.relative(WURZEL, datei).replace(/\\/g, '/');
-    if (r.status === 0) {
+    const ohneFenster = teil.name === 'tool' && /\(kein Bildschirm\)/.test(aus);
+    if (r.status === 0 && ohneFenster && fensterPflicht) {
+      rot++;
+      console.log(`   ✗ ${name}\n       FEHLER: Fenster-Prüfungen übersprungen (kein Bildschirm) - läuft xvfb?`);
+      fehlerListe.push({ name, aus });
+    } else if (r.status === 0) {
       gruen++;
       console.log(`   ✓ ${name}${n ? `  (${n} Prüfungen)` : ''}`);
     } else {

@@ -7,6 +7,9 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    # Haengt etwas (etwa ein Fenster, das auf einen Klick wartet), bricht der Lauf ab, statt
+    # sechs Stunden zu warten. Jeder einzelne Test hat zusaetzlich 10 Minuten (tests/run.js).
+    timeout-minutes: 30
     # 18 = was auf dem Server laeuft, 22 = wohin er wechseln soll. Nach dem Wechsel 18 streichen
     # (und "engines" in package.json anpassen).
     strategy:
@@ -21,9 +24,10 @@ jobs:
           node-version: ${{ matrix.node }}
 
       # Das Python-Tool braucht openpyxl und tkinter - das System-Python von Ubuntu
-      # bekommt beides zuverlaessig ueber apt.
+      # bekommt beides zuverlaessig ueber apt. xvfb ist ein unsichtbarer Bildschirm fuer die
+      # Fenster-Tests des Tools (seit 2026-12-24 - vorher wurden sie hier uebersprungen).
       - name: Python fuer das Tool
-        run: sudo apt-get update && sudo apt-get install -y python3-tk python3-openpyxl
+        run: sudo apt-get update && sudo apt-get install -y python3-tk python3-openpyxl xvfb
 
       # Genau die Versionen aus package-lock.json - wie auf dem Server. Fuer tests/echt.
       - name: Pakete des Projekts
@@ -32,7 +36,9 @@ jobs:
       - name: pglite und eslint fuer die Tests
         run: npm ci --prefix tests --no-audit --no-fund
 
+      # Bildschirm so gross wie ein Laptop; FENSTER_PFLICHT: ein Tool-Test ohne Bildschirm ist rot.
       - name: Tests
-        run: npm test
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" npm test
         env:
           CI: 'true'
+          FENSTER_PFLICHT: '1'
