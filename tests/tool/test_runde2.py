@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
@@ -181,6 +182,11 @@ VORHER = ("Zoe Adler — Halbjahr 2627_1\nE-Kurs · Jahrgang 9 · HJ-Note: 2-\n\
 z = D.hj_zusammenfassung(zoe, hj)
 pruefe("W1 der Text der Zusammenfassung ist derselbe wie vorher", D.hj_zusammenfassung_text(zoe, z) == VORHER,
        D.hj_zusammenfassung_text(zoe, z))
+ohne = D.Student(vorname="Ali", nachname="Mertens")
+pruefe("W1a ebenso fuer eine Person ohne alles (die Zeilen 'keine')",
+       D.hj_zusammenfassung_text(ohne, D.hj_zusammenfassung(ohne, hj))
+       == "Ali Mertens — Halbjahr 2627_1\nHJ-Note: —\n\nBAUSTEINE (0)\n  keine\n\nLZK (0)\n  keine\n\n"
+          "FACHBÜRO-BESUCHE: 0\n\nMATHE-TALKS: keine")
 bloecke = D.hj_zusammenfassung_bloecke(zoe, z)
 pruefe("W1b jede Zeile hat eine bekannte Art, die erste ist der Titel",
        all(art in D.HJ_ZEILEN_ARTEN for art, _ in bloecke) and bloecke[0][0] == "titel")
@@ -398,18 +404,25 @@ if bildschirm:
     for n in ("showinfo", "showwarning", "showerror"):
         setattr(messagebox, n, lambda t, x, n=n, **k: meldungen.append((n, t, x)))
 
+    def fokus(widget):
+        """Tasten gehen an das Fenster mit dem Fokus - ohne ihn kaemen sie gar nicht an.
+        Windows gibt den Fokus nicht immer beim ersten Mal her (anderes Fenster vorn)."""
+        for _ in range(10):
+            widget.focus_force()
+            app.update()
+            if widget.focus_get() is widget:
+                return
+            time.sleep(0.05)
+
     def esc(fenster):
-        """Tasten gehen an das Fenster mit dem Fokus - ohne ihn kaeme Esc gar nicht an."""
-        fenster.focus_force()
-        app.update()
+        fokus(fenster)
         fenster.event_generate("<Escape>")
         app.update()
 
     def tippe(widget, taste):
         app.deiconify()
         app.lift()
-        widget.focus_force()
-        app.update()
+        fokus(widget)
         widget.event_generate(taste)
         app.update()
 
@@ -501,8 +514,9 @@ if bildschirm:
         # --- Strg+F, Enter in der Talk-Tabelle -----------------------------------
         app.suche_var.set("Ki")
         tippe(app.liste, "<Control-f>")
+        # focus_lastfor: wohin der Fokus des Fensters zeigt - auch wenn Windows gerade ein anderes vorn hat
         pruefe("K1 Strg+F springt in die Suche, der Inhalt ist markiert",
-               app.focus_get() is app.suche_feld and app.suche_feld.selection_present())
+               app.focus_lastfor() is app.suche_feld and app.suche_feld.selection_present())
         app.suche_var.set("")
         bewertet = []
         app.talk_bewerten = lambda: bewertet.append(1)

@@ -19,11 +19,12 @@ app/
   arbeitsstaende_app.py       Anwendung (starten mit: python3 arbeitsstaende_app.py) -
                               das Hauptfenster: Aufbau, Menü, Liste, Details, Datei
   app_*.py                    weitere Teile des Hauptfensters (Talks, Abgleiche,
-                              Lerntheken-App, LZK senden, Bausteine)
+                              Lerntheken-App, LZK senden, Bausteine, Rückgängig)
   dialoge_*.py                die Dialogfenster (Baustein, Talks, Abgleich)
   arbeitsstaende_data.py      Datenschicht - sammelt daten_*.py und arbeitsdatei.py ein
   daten_*.py, arbeitsdatei.py Datenschicht nach Themen (ohne Fenster; Arbeitsdatei
                               .json, Excel-Import/-Export in arbeitsdatei.py)
+  export_word.py              Halbjahr-Zusammenfassungen als Word-Datei (.docx, ohne Zusatzpaket)
   osk_sync.py                 Zugriff auf die Lerntheken-App -- auch als CLI nutzbar
   test_arbeitsstaende_data.py Tests der Datenschicht
   osklar-marke-*.png          Fenstersymbol (OSKlar-Bildmarke, 32 und 180 px)

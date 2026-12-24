@@ -56,7 +56,10 @@ Danach reicht ein Doppelklick auf diese Datei.
   (seit 2026-10-31; die Legende steht über der Liste):
   **rot** = Deadline in den nächsten 7 Tagen (auch schon vorbei),
   **lila** = nichts vereinbart, ein Gespräch suchen („Frist vereinbaren!“ oder gar
-  keine Frist), **gelb** = in den nächsten 14 Tagen, **grün** = später. Innerhalb
+  keine Frist), **gelb** = in den nächsten 14 Tagen, **grün** = später. **Klick auf eine
+  Farbe der Legende** zeigt nur die Zeilen dieser Farbe (seit 2026-12-24); weitere Klicks
+  nehmen Farben dazu oder wieder heraus (✓ = gewählt), daneben steht, wie viele zu sehen
+  sind, und „alle zeigen“ hebt den Filter auf. Innerhalb
   einer Farbe streng nach Datum, die früheste zuerst (01.10. vor 02.10., auch wenn
   heute schon der 04.10. ist); bei Lila erst „Frist vereinbaren!“, dann ohne Frist.
   Die Schwellen stehen als `DRINGLICHKEIT_ROT_TAGE` / `DRINGLICHKEIT_GELB_TAGE` in
@@ -104,6 +107,26 @@ Danach reicht ein Doppelklick auf diese Datei.
   schließt es sofort.
 - **Alle Fenster** gehen über dem Hauptfenster auf, nicht mehr irgendwo am
   Bildschirmrand.
+- **Tasten** (seit 2026-12-24): **Strg+F** (Mac: Cmd+F) springt in die Suche,
+  **Enter** in der Talk-Tabelle öffnet „Bewerten…“, **Strg+Z** (Cmd+Z) siehe
+  *Rückgängig*. Alle Tasten stehen auch unter **Hilfe → Über Arbeitsstände…**.
+- **Rückgängig** (seit 2026-12-24): *Person entfernen* und *Bausteine entfernen*
+  lassen sich mit **Strg+Z** (Mac: Cmd+Z) oder **Bearbeiten → Rückgängig: …**
+  zurücknehmen – die letzten 20 Schritte, solange die Anwendung offen ist. Die Person
+  bzw. die Bausteine kommen an ihren alten Platz zurück, mit allem, was dazugehört;
+  eine beim Entfernen vorgemerkte LZK-Löschung in OSKlar wird wieder gestrichen. In
+  einem Eingabefeld gehört Strg+Z dem Feld. Nach dem Öffnen einer anderen Datei und
+  nach einem Abruf aus OSKlar (auch beim Synchronisieren) geht es nicht mehr – der
+  Abruf kann den Stand dahinter schon verändert haben.
+- **Gleiche Namen** (seit 2026-12-24): Zwei Personen mit demselben Namen stehen beide
+  in der Liste, zur Unterscheidung mit ihrem Alias („Kim Test (kite1)“). Vorher brach
+  der Aufbau der Liste dann ab.
+- **Hinweise beim Öffnen** (z. B. „Datei aus einer neueren Version“) stehen im
+  Berichtsfenster – scrollbar, kopierbar, auch beim Start.
+- **Hilfe → Über Arbeitsstände…** zeigt den **Stand** der Anwendung (z. B. „Stand
+  24.12.2026“), Python/Tk, die Arbeitsdatei und die Tasten. Die **gebaute Mac-App**
+  meldet in der Statuszeile und dort, wenn im Ordner darüber (Organisation) eine
+  neuere Fassung liegt: dann bitte neu bauen.
 - Rechts: Kopfdaten (Kursung, Jahrgangsstufe, HJ-Note). "Letzter Besuch FB"
   wird hier nur angezeigt -- eingetragen wird ausschließlich über die beiden
   Buttons links, damit es nicht zwei widersprüchliche Datenquellen gibt.
@@ -174,7 +197,9 @@ Danach reicht ein Doppelklick auf diese Datei.
 - **Bearbeiten → Standard-Bausteine bearbeiten…**: die Liste, die neu
   angelegte Schüler:innen automatisch bekommen (entspricht der alten
   "Vorlage_31" in Excel) -- mit der **Anzahl LZK** je Baustein (Spalte „LZK“,
-  ändern über die Auswahl unten rechts für den markierten Baustein).
+  ändern über die Auswahl unten rechts für den markierten Baustein). Ein Name, der
+  schon dasteht (Groß-/Kleinschreibung egal), kommt nicht doppelt hinein – er wird
+  markiert. Esc schließt, mit Rückfrage, wenn etwas geändert ist.
 - **Datei → Speichern**: schreibt direkt in dieselbe Datei zurück -- kein
   Download, kein Umbenennen nötig. **Speichern unter…** für eine Kopie oder
   den allerersten Speichervorgang.
@@ -403,8 +428,21 @@ Im Baustein-Formular steht unter jedem **LZK-Ergebnis** die Zeile
 **„Punkte (erreicht von max.)“**. Trägst du z. B. `18,5` von `22` ein, steht daneben
 sofort `= 84,1 % → Note 1-`. Die Note ist **kein Eingabefeld**: Sie wird beim Übernehmen
 aus den Punkten gesetzt und folgt ihnen. Freie Notizen („best“, „Nachschreiben“) gehören
-in die **Bemerkung zur LZK**. Die Tabelle zeigt die Note mit Prozent, z. B.
-`1- (84,1 %) 🔥🔥`.
+in die **Bemerkung zur LZK**. Die Tabelle zeigt Ergebnis, Note und Prozent, das
+Ergebnis vorn (seit 2026-12-24 – bei schmaler Spalte war es sonst zuerst abgeschnitten):
+`🔥🔥 1- (84,1 %)`.
+
+**Flammen-Vorschlag** (seit 2026-12-24): Aus den Punkten schlägt das Formular das
+Ergebnis vor – ab **50 %** eine Flamme, ab **75 %** zwei, ab **90 %** drei; darunter nach
+dem Notenspiegel: bis zur **4-** „bestanden (ohne Flammen)“, ab der 5+ „nicht bestanden“.
+Die Grenzen werden wie die Notengrenzen gerundet (Standard: auf halbe Punkte); im
+Standard-Spiegel ist eine Flamme damit genau die 4+, zwei die 2, drei die 1. Es bleibt
+ein **Vorschlag**: Er füllt nur ein leeres Ergebnis und folgt den Punkten, solange das
+Ergebnis von ihm stammt. Eine eigene Wahl oder ein schon eingetragenes Ergebnis
+überschreibt er nie – dann steht er daneben („· Vorschlag: 🔥🔥🔥 bestanden“). Beim
+Öffnen ändert er nichts, bei Zeilen aus der App steht er nur daneben. Sind damit alle
+LZK bestanden, wechselt der Status wie gewohnt auf „Abgeschlossen“ – sichtbar im
+Formular, vor dem Übernehmen noch änderbar.
 
 Was früher von Hand im Notenfeld stand, ist nicht verloren: Es steht beim Öffnen der
 Datei als eigene Zeile **„Note: …“** in der Bemerkung zur jeweiligen LZK (z. B.
@@ -412,8 +450,8 @@ Datei als eigene Zeile **„Note: …“** in der Bemerkung zur jeweiligen LZK (
 Beim Import aus Excel gilt dasselbe, denn Excel kennt keine Punkte.
 
 **Nur intern:** Punkte, Prozent und Note werden **nie hochgeladen**. Zum Server gehen
-weiterhin nur Termin und Ergebnis (Flammen). Die Flammen trägst du wie bisher selbst
-ein, die Punkte setzen sie nicht.
+weiterhin nur Termin und Ergebnis (Flammen). Die Punkte selbst setzen keine Flammen –
+nur der Vorschlag oben füllt ein leeres Ergebnis, sichtbar im Formular.
 
 **Einstellungen → Notenspiegel für LZK…** legt die Prozent-Untergrenze je Note fest.
 Voreingestellt ist die Tabelle „Notenverteilung bei 40 %“ (1+ ab 95 %, 4- ab 40 %,
@@ -435,6 +473,13 @@ Fachbüro-Besuche (mit Daten) und die Mathe-Talks. Oben lässt sich das Halbjahr
 wechseln und die **HJ-Note** für genau dieses Halbjahr eintragen. Sie wird
 übernommen, sobald man das Halbjahr wechselt oder das Fenster schließt. „Text
 kopieren“ legt die Zusammenfassung in die Zwischenablage.
+
+**Alle auf einmal als Word** (seit 2026-12-24): **Datei → Halbjahr-Zusammenfassungen als
+Word…** fragt nach dem Halbjahr und schreibt die Zusammenfassungen **aller** Personen in
+eine `.docx` – eine Seite je Person, nach Nachnamen sortiert, mit demselben Text wie im
+Fenster und „Stand: …“ darunter. Die Namen sind „Überschrift 1“: im Navigationsbereich
+von Word springst du direkt zu jeder Person. Dafür braucht es kein Zusatzpaket. Ist die
+Datei gerade in Word geöffnet, sagt die Meldung das (dort schließen, noch einmal).
 
 **Halbjahr folgt dem Status** (seit 2026-10-04): Stellst du im Baustein-Formular
 den Status auf „In Bearbeitung“ oder „Abgeschlossen“, springt das Feld Halbjahr
@@ -521,6 +566,17 @@ Die Talks stehen nur in der Arbeitsdatei (.json), nicht im Excel-Export.
   es einmal nicht klappt, steht dort eine Warnung.
 - **Datei → Speichern** und **Speichern unter…** funktionieren wie gewohnt
   daneben, für's Speichern zwischendurch von Hand.
+- **Tägliche Sicherung** (seit 2026-12-24): Vor dem ersten Speichern eines Tages
+  (von Hand oder automatisch) kommt der bisherige Stand der Arbeitsdatei in den
+  Ordner **„Sicherungen“** daneben, als `<Name>_JJJJ-MM-TT.json` – also der Stand vom
+  Ende des letzten Arbeitstags. Die **neuesten 30** bleiben, ältere werden gelöscht
+  (nur Dateien genau dieses Musters; anderes im Ordner bleibt). Zurückholen: die
+  Sicherung über *Datei → Öffnen…* laden und mit *Speichern unter…* als Arbeitsdatei
+  sichern. Klappt die Sicherung einmal nicht, wird trotzdem gespeichert, und die
+  Statuszeile sagt es.
+- **Beim Beenden** (seit 2026-12-24): Wartet noch ein automatischer LZK-Versand (er
+  startet gut eine Sekunde nach der Änderung), fragt die Anwendung: jetzt senden, nicht
+  senden (geht beim nächsten Senden bzw. Synchronisieren mit) oder weiterarbeiten.
 - **Sicher gespeichert** (seit 2026-12-24): Die Anwendung schreibt erst eine
   Zwischendatei (`.~Name….tmp`) im selben Ordner und ersetzt die Arbeitsdatei
   erst, wenn alles geschrieben ist. Bricht unterwegs etwas ab (Absturz, voller
@@ -555,6 +611,10 @@ Besuchstage werden dabei automatisch zu neuen Spalten.
   "In Bearbeitung" ist, aber kein Termin steht).
 
 ## Getestet
+
+Für Änderungen am Code: Bei **jeder** Änderung `APP_STAND` in `app_hilfen.py`
+hochsetzen (Datum, am selben Tag mit Buchstaben dahinter: `2026-12-24b`) – daran
+erkennt die gebaute Mac-App, dass sie neu gebaut werden sollte.
 
 Die komplette Lade-/Speicherlogik läuft unter `python3 test_arbeitsstaende_data.py`
 gegen automatisierte Tests (Laden, Hinzufügen, Entfernen, individuelle

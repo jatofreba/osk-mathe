@@ -16,7 +16,7 @@ sich auch einzeln starten, z. B. `node tests/web/t_lzk_ui.js`.
 | `lint/` | `server.js`, `server/**`, `public/js/*` (als ein Skript) und die `onclick`-Aufrufe in `index.html` | ESLint, nur Fehler-Regeln (`no-undef`, `no-redeclare` …) – vor allem: kein Name ohne Herkunft |
 | `web/`  | Oberfläche (`public/index.html` mit `public/js`/`public/css`, `lerntheke.js`/`.css`, `tag.html`, Lerntheken-Seiten) und Teile des Servers | Funktionen werden aus dem Quelltext herausgeschnitten und mit Attrappen (DOM, `fetch`, Daten) ausgeführt |
 | `db/`   | Routen und Migrationen des Servers (`server/routes`, `server/schema.js`) | gegen ein echtes Postgres 16 im Prozess ([pglite](https://pglite.dev)); die Datenbank entsteht aus `initDB()` wie beim Serverstart |
-| `tool/` | das Python-Tool in `tools/arbeitsstaende/app` | braucht Python 3 mit `openpyxl` und `tkinter`; dazu läuft der eigene Test des Tools |
+| `tool/` | das Python-Tool in `tools/arbeitsstaende/app` | braucht Python 3 mit `openpyxl` und `tkinter`; dazu läuft der eigene Test des Tools. Die Fenster-Prüfungen brauchen einen Bildschirm – ohne melden sie „(kein Bildschirm)“ und werden übersprungen |
 | `echt/` | der Server mit den **echten** Paketen (Express, Sitzungen, connect-pg-simple, bcrypt, dotenv) in den Versionen aus `package-lock.json` | startet wie `node server.js` (nur die Datenbank ist pglite) und fragt über HTTP ab: Seiten, Cache-Köpfe, Anmelden mit Sitzung, jede Route ohne 5xx, Start auf belegtem Port. Fängt ab, was ein Paket-Update ändert – die anderen Tests nutzen Attrappen |
 
 Fehlt pglite, eslint, Python oder die Pakete des Projekts, wird der Teil übersprungen und gemeldet (auf GitHub zählt das als Fehler).
@@ -62,3 +62,11 @@ Fehlt pglite, eslint, Python oder die Pakete des Projekts, wird der Teil übersp
 `.github/workflows/tests.yml` führt `npm test` bei jedem Push aus. Das Deploy (`deploy.sh`,
 per Cron) wartet **nicht** darauf: ein rotes Kreuz auf GitHub heißt, sofort nachsehen – der
 Server zieht den Stand trotzdem.
+
+Seit 2026-12-24 läuft das unter **xvfb** (unsichtbarer Bildschirm, 1920×1080): auch die
+Fenster-Prüfungen des Tools laufen dort. Mit `FENSTER_PFLICHT=1` (setzt der Workflow) ist ein
+Tool-Test, der „(kein Bildschirm)“ meldet, rot – sonst fiele ein kaputtes xvfb nie auf. Jeder
+Test hat 10 Minuten (`tests/run.js`), der ganze Lauf 30: ein Fenster, das auf einen Klick
+wartet, hält ihn nicht auf. Neue Fenster-Tests deshalb alle Meldungen (`messagebox.*`) durch
+Attrappen ersetzen und Tasten erst nach `focus_force()` schicken – ohne Fokus kommt z. B. Esc
+gar nicht an, und die Prüfung bestünde, ohne etwas zu prüfen.
