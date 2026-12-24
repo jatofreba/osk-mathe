@@ -435,8 +435,8 @@ async function calRespondInvite(id, accept) {
 
 // Buchung (Talk oder Fachbüro) direkt aus dem Kalender
 let _calBookSlot = null;
-function openCalBookModal(slotId) {
-  const slot = (calData.slots || []).find(s => s.id === slotId);
+function openCalBookModal(slotId, slots = calData.slots) {
+  const slot = (slots || []).find(s => s.id === slotId);
   if (!slot) return;
   _calBookSlot = slot;
   const isInput = slot.typ === 'input';
@@ -485,9 +485,14 @@ async function submitCalBook() {
     body: JSON.stringify({ slotId: _calBookSlot.id, thema, inviteeIds, coPresenterIds })
   });
   const d = await r.json().catch(()=>({}));
-  if (!r.ok) { errEl.textContent = d.error || 'Fehler beim Buchen.'; errEl.style.display = 'block'; return; }
+  if (!r.ok) {
+    errEl.textContent = d.error || 'Fehler beim Buchen.'; errEl.style.display = 'block';
+    if (r.status === 409) calReload();   // z.B. inzwischen vergeben: die Ansicht dahinter zeigt es dann auch
+    return;
+  }
   closeModal('modal-cal-book');
-  loadCalendar();
+  // Ohne await: sonst bliebe "Buchen" gesperrt, bis die Woche neu geladen ist.
+  nachBuchung(_calBookSlot.id, gebuchtText(!isInput, inviteeIds.length + coPresenterIds.length));
 }
 
 // Eingeladene Personen eines gebuchten Slots (für Admin + Presenter sichtbar) mit Status.
@@ -722,8 +727,12 @@ async function calDeleteSlot(slotId) {
 async function calRequestJoin(slotId) {
   const r = await fetch(`/api/talking-slots/${slotId}/request`, { method: 'POST' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { meldung(d.error || 'Mitmachen nicht möglich.', 'fehler'); return; }
-  calReload();
+  if (!r.ok) {
+    meldung(d.error || 'Mitmachen nicht möglich.', 'fehler');
+    if (r.status === 409) calReload();
+    return;
+  }
+  await nachBuchung(slotId, '✓ Du machst mit');
 }
 
 // Schüler:in trägt sich selbst wieder aus einem Fachbüro aus (bis zum Termintag).

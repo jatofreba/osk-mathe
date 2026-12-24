@@ -3,10 +3,11 @@
 
 // ── Auswahl in "Meine Woche" ──────────────────────────────────────────────────
 // Eine Kachel antippen, unten steht in einer Zeile, was mit dem Termin geht. Bewusst
-// nur EIN Knopf: die Kacheln sind winzig, und alles, wofuer es ein Formular braucht
-// (Thema eintippen, Einladung beantworten), fuehrt weiterhin in den Kalender.
+// nur EIN Knopf: die Kacheln sind winzig. Gebucht wird im Fenster ueber der Woche
+// (mwBuchen), eine Einladung beantwortet man im Kalender.
 let _mwSlots = [];
 let _mwPicked = null;
+let _mwBestaetigung = null;   // { id, text }: "✓ Gebucht" in der Leiste, bis man etwas anderes antippt
 let _mwAlle = [];      // alle Termine aus /api/calendar - fuer "Als Nächstes" ueber die Woche hinaus
 
 function mwApplyPick() {
@@ -17,6 +18,7 @@ function mwApplyPick() {
 }
 function mwSelect(id) {
   _mwPicked = (_mwPicked === id) ? null : id;   // nochmal antippen hebt die Auswahl auf
+  _mwBestaetigung = null;
   mwApplyPick();
   barInsBlickfeld('mw-actionbar');
 }
@@ -94,21 +96,50 @@ function mwRenderBar() {
   const wer = s.typ === 'talk' && s.booked
     ? talkVortragendeText(s.mineAsPresenter ? 'Du' : escHtml(s.presenterUsername || ''), s.coPresenters) : '';
   const vortrag = wer ? `<div class="mw-bar-thema">🎤 ${wer}</div>` : '';
+  const fertig = _mwBestaetigung && _mwBestaetigung.id === s.id
+    ? `<div class="mw-bar-ok" role="status">${escHtml(_mwBestaetigung.text)}</div>` : '';
   bar.style.display = 'flex';
+  // einmal(): doppelt getippt fragt nicht zweimal an - und ohne Verbindung steht da, was los ist.
   bar.innerHTML = `<div>
+      ${fertig}
       <div class="mw-bar-kopf">${escHtml(kopf)}</div>
       ${themaText ? `<div class="mw-bar-thema">„${escHtml(themaText)}“</div>` : ''}
       ${vortrag}
     </div>
-    ${a.ruf ? `<button class="mw-bar-btn" onclick="${a.ruf}">${escHtml(a.text)}</button>`
+    ${a.ruf ? `<button class="mw-bar-btn" onclick="einmal(this, () => ${a.ruf})">${escHtml(a.text)}</button>`
             : `<span class="mw-bar-hint">${escHtml(a.hinweis)}</span>`}`;
 }
 
-// Buchen braucht ein Thema (und beim Talk die Eingeladenen) - den Dialog dafuer gibt es
-// im Kalender schon. Statt ihn hier nachzubauen, springen wir hin und oeffnen ihn direkt.
+// Buchen braucht ein Thema (und beim Talk die Eingeladenen) - dasselbe Fenster wie im Kalender,
+// aber ueber der Woche (seit 2026-12-24; vorher sprang die Seite dafuer in den Kalender, und
+// danach musste man seinen Termin dort suchen).
 async function mwBuchen(slotId) {
-  await mwZumKalender(slotId);
-  openCalBookModal(slotId);
+  const r = await fetch('/api/classmates');
+  if (!r.ok) { meldung('Deine Mitschüler:innen ließen sich gerade nicht laden – versuch es noch einmal.', 'fehler'); return; }
+  calClassmates = await r.json();
+  openCalBookModal(slotId, _mwAlle);
+}
+// Was nach dem Buchen dasteht. Beim Talk sind die anderen erst eingeladen, im Fachbuero gleich dabei.
+function gebuchtText(istTalk, n) {
+  if (!n) return '✓ Gebucht';
+  return '✓ Gebucht – ' + (istTalk
+    ? (n === 1 ? 'eine Einladung ist verschickt' : `${n} Einladungen sind verschickt`)
+    : (n === 1 ? 'eine Person ist mit eingetragen' : `${n} Personen sind mit eingetragen`));
+}
+// Nach dem Buchen oder Mitmachen: man bleibt, wo man war. In "Meine Woche" ist der Termin ausgewaehlt
+// und die Leiste - dort hat man eben getippt - sagt, dass es geklappt hat. Ein Hinweis unten am Rand
+// (meldung) wuerde genau diese Leiste verdecken; er kommt nur, wenn sie gerade fehlt (Woche liess
+// sich nicht neu laden) oder schon etwas anderes angetippt ist.
+async function nachBuchung(slotId, text) {
+  const cal = document.getElementById('view-calendar');
+  if (cal && cal.style.display !== 'none') { await loadCalendar(); return; }
+  _mwPicked = slotId;
+  await loadMyWeek();
+  if (_mwPicked !== slotId || !document.getElementById('mw-actionbar')) { meldung(text); return; }
+  _mwBestaetigung = { id: slotId, text };
+  mwRenderBar();
+  barInsBlickfeld('mw-actionbar');
+  loadPickerData();   // "Meine Talks" unter der Woche zeigt den Termin auch gleich
 }
 // Springt in den Kalender UND schlaegt den Tag des Termins auf - sonst landet man
 // im laufenden Monat und muss die Einladung erst suchen.
@@ -423,6 +454,7 @@ async function loadMyWeek() {
   // Auswahl ueberlebt das Neuzeichnen - aber nur, wenn es den Termin noch gibt
   // (storniert, abgelaufen oder in einer anderen Woche).
   if (!_mwSlots.some(s => s.id === _mwPicked)) _mwPicked = null;
+  _mwBestaetigung = null;   // gilt fuer das eben Gebuchte - neu geladen stimmt z.B. die Zahl der Einladungen nicht mehr
   mwApplyPick();
   lwSerienKnoepfe();
   nachbuchenFenster(nachbuchen);

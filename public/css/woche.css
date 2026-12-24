@@ -19,8 +19,7 @@
 .mw-book-btn:hover{filter:brightness(1.08);}
 .mw-chip-status{font-weight:700;}
 /* Kachel-Auswahl: ein Termin wird angetippt, die Leiste darunter sagt, was damit geht.
-   Bewusst nur EIN Knopf - die Kacheln sind winzig, und alles Weitere (Thema eintippen,
-   Einladungen beantworten) gehoert weiterhin in den Kalender. */
+   Bewusst nur EIN Knopf - die Kacheln sind winzig. Nach dem Buchen steht hier "✓ Gebucht". */
 .lw-chip[data-mw]{cursor:pointer;}
 .lw-chip.mw-picked{outline:2px solid var(--md-primary);outline-offset:1px;}
 .mw-bar{
@@ -29,6 +28,7 @@
   border-radius:10px;background:#f6f6f8;font-size:12px;
 }
 .mw-bar-kopf{font-weight:700;}
+.mw-bar-ok{color:#15803d;font-weight:700;font-size:15px;margin-bottom:2px;}
 .mw-bar-thema,.mw-bar-hint{color:var(--md-on-surface-variant);}
 .mw-bar-btn{
   padding:7px 16px;border:none;border-radius:99px;cursor:pointer;white-space:nowrap;
