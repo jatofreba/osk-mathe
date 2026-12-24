@@ -167,6 +167,7 @@ pruefe('C3 und nichts zum Verwalten (nur dan bucht)', !html('cal-detail').includ
 // ── D) die Lernbegleitung bewertet ───────────────────────────────────────────
 await als('lb');
 await lauf('loadTalkingAdmin()'); await ruhe();
+lauf(`talkTageWaehlen(${s1})`);
 // Seit 2026-10-14 je Person eine Zeile (vorher "dan & gil" mit einem Knopf, der nur dan bewertete).
 const gilZeile = () => { const h = html('talking-admin'); const a0 = h.indexOf('>gil</button></span>'), a = a0 === -1 ? -1 : a0 + 20; return a === -1 ? '' : h.slice(a, h.indexOf('</button>', a)); };
 pruefe('D1 Terminkarte: dan und gil je mit eigener Zeile - gils Zeile bewertet gils Vortrag',
@@ -306,7 +307,7 @@ pruefe('W2 Plenum: ida als Vortragende', leute.some(l => l.name === 'ida' && l.h
 // ── L) die Lernbegleitung bearbeitet nachtraeglich, wer vortraegt und wer zuhoert ──
 await als('lb');
 await lauf('loadTalkingAdmin()'); await ruhe();
-pruefe('L1 Terminkarte im Talks-Reiter: Knopf "Beteiligte bearbeiten"',
+pruefe('L1 aufgeklappter Termin im Talks-Reiter: Knopf "Beteiligte / einladen"',
   html('talking-admin').includes(`openTalkBeteiligte(${sess1}, 'talks')`), html('talking-admin'));
 lauf(`openTalkBeteiligte(${sess1}, 'talks')`);
 const liste = () => html('tbet-liste');

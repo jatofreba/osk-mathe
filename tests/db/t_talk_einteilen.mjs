@@ -179,9 +179,12 @@ pruefe('S12 Zeitkonflikt: Meldung im Fenster, nichts angelegt', /Zeitkonflikt/.t
 // Talks-Reiter: freie Karte mit "+ einteilen", Neuladen ohne "Lade…".
 const reiterFrei = await slot({ datum: tag(5) });
 await lauf('loadTalkingAdmin()'); await ruhe();
-pruefe('S13 Talks-Reiter: freie Terminkarte mit "+ einteilen", gebuchte mit 👥 "Beteiligte bearbeiten / einladen"',
+lauf(`talkTageWaehlen(${frei})`);
+const gebuchtAuf = html('talking-admin');
+lauf(`talkTageWaehlen(${reiterFrei})`);
+pruefe('S13 Talks-Reiter: freie Zeit angetippt mit "+ einteilen", gebuchter Talk mit "👥 Beteiligte / einladen"',
   html('talking-admin').includes(`onclick="openTalkEinteilen(${reiterFrei}, 'talks')">+ einteilen</button>`)
-  && html('talking-admin').includes(`onclick="openTalkBeteiligte(${neuSess}, 'talks')" title="Beteiligte bearbeiten / einladen"`));
+  && gebuchtAuf.includes(`onclick="openTalkBeteiligte(${neuSess}, 'talks')">👥 Beteiligte / einladen</button>`), gebuchtAuf);
 const reiter = seite.element('talking-admin');
 const zugriff = Object.getOwnPropertyDescriptor(reiter, 'innerHTML');
 const gezeigt = [];
@@ -193,6 +196,8 @@ seite.element('tein-thema').value = 'Aus dem Reiter';
 await lauf('submitTalkEinteilen()'); await ruhe();
 pruefe('S15 eingeteilt, neu gezeichnet ohne "Lade…", "Beteiligte" aus dem Reiter',
   (await buchung(reiterFrei)).p === P.ada && gezeigt.length >= 1 && !gezeigt.some(g => g.includes('Lade…')) && lauf('_tbet.quelle') === 'talks', gezeigt.length);
+pruefe('S16 der eben eingeteilte Talk bleibt aufgeklappt - jetzt als gebuchte Zeile mit ada',
+  new RegExp(`aria-expanded="true" onclick="talkTageWaehlen\\(${reiterFrei}\\)">[\\s\\S]*?„Aus dem Reiter“ · 🎤 ada`).test(html('talking-admin')), html('talking-admin'));
 
 console.log(`\n${ok} Pruefungen ok`);
 process.exit(0);

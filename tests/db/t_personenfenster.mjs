@@ -264,8 +264,9 @@ pruefe('P5 LZK-Liste: adas Name oeffnet ihr Fenster im Fach der LZK',
   ruf && ruf.includes(`personOeffnen(${P.ada}, &quot;mathe&quot;)`) && geoeffnet2.includes('modal-hj-detail')
   && seite2.element('hjd-name').textContent === '🎓 ada', [ruf, html2('lzk-ue-liste').slice(0, 800)]);
 await seite2.lauf(`activeSubject = 'mathe'; loadTalkingAdmin()`); await ruhe();
+seite2.lauf(`talkTageWaehlen(talkingAdminSlots.find(s => s.thema === 'Terme').id)`);
 ruf = await klick(html2('talking-admin'), P.bo);
-pruefe('P6 Talks-Reiter: Namen in der Terminkarte sind Knoepfe (bo traegt "Terme" vor)',
+pruefe('P6 Talks-Reiter: Namen am aufgeklappten Termin sind Knoepfe (bo traegt "Terme" vor)',
   ruf && ruf.includes(`personOeffnen(${P.bo}, &quot;mathe&quot;)`) && seite2.element('hjd-name').textContent === '🎓 bo', ruf);
 await seite2.lauf(`(async () => { calData = await (await fetch('/api/calendar')).json(); document.getElementById('cal-adminweek').innerHTML = '<div id="aw-actionbar"></div>';`
   + ` _awPicked = calData.slots.find(s => s.thema === 'Vokabeln').id; awRenderBar(); })()`); await ruhe();

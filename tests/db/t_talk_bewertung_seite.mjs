@@ -220,13 +220,13 @@ if (hjVon(tag(-2)) === hjVon(tag(0))) {
   console.log('--  B uebersprungen: gestern lag noch im alten Halbjahr');
 }
 
-// ── K) Terminkarten: je Person eine Zeile ────────────────────────────────────
-h = html('talking-admin');
+// ── K) Termine nach Tagen (seit 2026-12-24): aufgeklappt je Person eine Zeile ──
 const karte = thema => {
+  lauf(`_talkTageWahl = null; talkTageWaehlen(talkingAdminSlots.find(s => s.thema === __werte.thema).id)`, { thema });
+  h = html('talking-admin');
   const termine = h.slice(h.indexOf('📅 Termine verwalten'));
-  const a = termine.indexOf(`„${thema}“`);
-  const b = termine.indexOf('class="stat-card"', a);
-  return termine.slice(a, b === -1 ? undefined : b);
+  const a = termine.indexOf('aria-expanded="true"');
+  return termine.slice(a, termine.indexOf('class="tzb-aktionen"', a));
 };
 let k = karte('Pythagoras');
 const zeileVon = (kk, name) => { const m = `>${name}</button></span>`, a0 = kk.indexOf(m), a = a0 === -1 ? -1 : a0 + m.length; return a === -1 ? '' : kk.slice(a, kk.indexOf('</button>', a)); };
@@ -247,6 +247,7 @@ pruefe('K5 ein Talk von morgen: noch nichts zu bewerten, nur wer dabei ist',
   zeileVon(k, 'ulla').includes('hält den Talk') && zeileVon(k, 'rita').includes('✓ zugesagt') && !k.includes('⏳ bewerten'), k);
 k = karte('Brüche');
 pruefe('K6 ab dem Termintag: "⏳ bewerten" an der offenen Person', zeileVon(k, 'ulla').includes('⏳ bewerten'), k);
+lauf('_talkTageWahl = null; _talkTageAuf = {}; renderTalkingAdmin()');
 
 // ── F) das Fenster: Status springt mit der Flamme ────────────────────────────
 lauf(`openTalkingRateModal('attended', ${veraE}, 2, 0, null, 'ausstehend', "vera")`);

@@ -27,70 +27,18 @@ async function loadTalkingAdmin() {
 function renderTalkingAdmin() {
   const el = document.getElementById('talking-admin');
   const today = new Date(new Date().toDateString());
-  const upcoming = talkingAdminSlots
-    .filter(s => new Date(s.datum) >= today)
-    .sort((a, b) => new Date(a.datum) - new Date(b.datum) || (a.uhrzeit || '').localeCompare(b.uhrzeit || ''));
-  const past = talkingAdminSlots
-    .filter(s => new Date(s.datum) < today)
-    .sort((a, b) => new Date(b.datum) - new Date(a.datum) || (b.uhrzeit || '').localeCompare(a.uhrzeit || ''));
-  // Vergangene Termine der letzten 6 Monate offen anzeigen, ältere kollabiert (lange Liste sonst unübersichtlich).
-  const sixMonthsAgo = new Date(today);
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-  const recentPast = past.filter(s => new Date(s.datum) >= sixMonthsAgo);
-  const olderPast = past.filter(s => new Date(s.datum) < sixMonthsAgo);
-
-  const renderSlotCard = (s) => {
-    const booked = !!s.session_id;
-    return `
-      <div class="stat-card" style="margin-bottom:10px;">
-        <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;">
-          <div>
-            <strong>${fmtTalkingDatum(s.datum)}</strong> · ${escHtml(s.uhrzeit || '')} ${escHtml(s.ort || '')} · <span class="pill pill-blue">${escHtml(s.halbjahr)}</span>${talkFormatPille(s)}${s.ausfall ? ' <span class="pill">🤒 fällt aus</span>' : ''}
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-icon" onclick="openTalkingSlotEditModal(${s.id})" title="Termin verschieben">✏️</button>
-            ${booked ? '' : `<button class="btn-icon red" onclick="deleteTalkingSlot(${s.id})" title="Termin löschen">🗑</button>`}
-          </div>
-        </div>
-        ${booked ? `
-          <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span>${s.thema ? `„${escHtml(s.thema)}“` : escHtml(talkName(s))}</span>
-            <button class="btn-icon" onclick="openTalkBeteiligte(${s.session_id}, 'talks')" title="Beteiligte bearbeiten / einladen" aria-label="Beteiligte bearbeiten / einladen">👥</button>
-            <button class="btn-icon red" onclick="cancelTalkingSession(${s.session_id})" title="Buchung stornieren">🗑</button>
-          </div>
-          <div class="tzb-karte">${talkKarteHtml(s, today)}</div>
-        ` : `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="color:var(--md-on-surface-variant);font-size:13px;">Offen – noch nicht gebucht.</span>
-            <button class="btn-sm" onclick="openTalkEinteilen(${s.id}, 'talks')">+ einteilen</button></div>`}
-      </div>`;
-  };
-
-  const upcomingHtml = upcoming.map(renderSlotCard).join('');
-  const recentPastHtml = recentPast.map(renderSlotCard).join('');
-  const olderPastHtml = olderPast.map(renderSlotCard).join('');
-
   // Die Soll-Uebersicht (wer sein Pflicht-Soll schon hat) stand bis 2026-10-14 hier - sie ist in
   // der Halbjahr-Uebersicht enthalten und flog auf Wunsch des Users raus.
   el.innerHTML = `
     ${talkZuBewertenHtml(talkingAdminSlots, _talkZbAuswahl, today, _talkZbHerkunft, _talkBewertetOffen)}
     ${talkNachbuchenHtml(talkNachbuchen)}
-    <div class="admin-top" style="margin-top:24px;">
+    <div class="admin-top" style="margin:24px 0 12px;">
       <div class="admin-title" style="font-size:16px;">📅 Termine verwalten</div>
       <button class="btn-act btn-green" onclick="openTalkingSlotModal()">+ Termin anlegen</button>
       <button class="btn-act btn-outline" onclick="openSubjectSettingsModal()">⚙ Fach-Einstellungen</button>
       <button class="btn-act btn-outline" onclick="loadTalkingAdmin()">↺ Laden</button>
     </div>
-    ${talkingAdminSlots.length === 0 ? '<div style="color:var(--md-on-surface-variant);font-size:13px;">Noch keine Termine angelegt.</div>' : `
-      <div style="font-weight:700;font-size:13px;margin:12px 0 6px;">Anstehende Termine</div>
-      ${upcomingHtml || '<div style="color:var(--md-on-surface-variant);font-size:13px;">Keine anstehenden Termine.</div>'}
-      <div style="font-weight:700;font-size:13px;margin:20px 0 6px;">Vergangene Termine</div>
-      ${past.length === 0 ? '<div style="color:var(--md-on-surface-variant);font-size:13px;">Keine vergangenen Termine.</div>' : ''}
-      ${recentPastHtml}
-      ${olderPast.length ? `<details style="margin-top:10px;">
-        <summary style="cursor:pointer;font-weight:700;font-size:13px;padding:2px 0;">Ältere Termine (vor mehr als 6 Monaten) – ${olderPast.length}</summary>
-        <div style="margin-top:8px;">${olderPastHtml}</div>
-      </details>` : ''}
-    `}
+    ${talkTermineHtml(talkingAdminSlots, today)}
   `;
 }
 
@@ -116,7 +64,7 @@ function currentHalbjahrGuess() {
 // ── Talk: Beteiligte nachtraeglich bearbeiten (Lernbegleitung) ────────────────
 // Die buchende Person bleibt; weitere Vortragende und Zuhoerende setzt die Lernbegleitung frei.
 // Die Grenzen des Fachs gelten nur fuer Schueler:innen beim Buchen - hier stehen sie als Hinweis.
-// quelle 'talks' = Terminkarten im Talks-Reiter (talkingAdminSlots), 'kalender' = Wochenleiste (calData).
+// quelle 'talks' = Termine im Talks-Reiter (talkingAdminSlots), 'kalender' = Wochenleiste (calData).
 let _tbet = null;
 function talkBeteiligteDaten() {
   if (!_tbet) return null;
@@ -346,7 +294,7 @@ function talksZuBewerten(slots, heute) {
       && talkPersonen(s).some(p => talkPersonDabei(p) && p.status === 'ausstehend'))
     .sort(talkSpaeter);
 }
-// Bewertung einer Person als Text (Terminkarte).
+// Bewertung einer Person als Text (aufgeklappter Termin).
 function talkBewertungText(p, tagErreicht) {
   if (p.status === 'erledigt')
     return (p.pokale ? '✓ ' + talkingPokalStr(p.pokale, p.max) : '✓ hat stattgefunden') + (p.emoji ? ' ' + p.emoji : '');
@@ -361,7 +309,7 @@ function talkBewertungText(p, tagErreicht) {
 function talkRateAufruf(p) {
   return `openTalkingRateModal('${p.typ}', ${p.id}, ${p.max}, ${p.pokale}, ${p.emoji ? `'${p.emoji}'` : 'null'}, '${p.status}', ${escHtml(JSON.stringify(p.name))})`;
 }
-// Terminkarte im Talks-Reiter: je Person eine Zeile mit ihrer eigenen Bewertung zum Antippen.
+// Aufgeklappter Termin im Talks-Reiter (talks-tage.js): je Person eine Zeile mit ihrer eigenen Bewertung zum Antippen.
 // Vorher stand der erste Bewerten-Knopf neben "A & B" und bewertete nur A, und den Pillen der
 // Zuhoerenden sah man nicht an, dass sie sich antippen lassen.
 function talkKarteHtml(s, heute) {
@@ -447,7 +395,7 @@ function talkZbTalkHtml(s, offen, herkunft) {
   // nicht zu "offen": ohne Zusage muss niemand bewertet werden. Absagen bleiben draussen.
   const zeigen = leute.filter(p => talkPersonDabei(p) || p.einladung === 'eingeladen');
   // Fehlt jemand oder ist zu viel eingetragen, laesst sich das gleich hier richten
-  // (Nutzerwunsch 2026-11-05) - dasselbe Fenster wie 👥 an der Terminkarte. Hat der Talk
+  // (Nutzerwunsch 2026-11-05) - dasselbe Fenster wie 👥 unten am Termin. Hat der Talk
   // entschuldigt nicht stattgefunden, kommt er ganz weg (nur unter "Noch zu bewerten" - unter
   // "Bewertet" ist immer schon jemand bewertet, dann ginge es ohnehin nicht).
   const loeschen = herkunft === 'bewertet' ? ''

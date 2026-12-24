@@ -48,7 +48,6 @@
 .tzb-wann{font-weight:700;font-size:13px;}
 .tzb-was{flex:1 1 200px;min-width:0;font-size:13px;}
 .tzb-personen{margin:-2px 0 10px 12px;padding:4px 0 4px 10px;border-left:3px solid var(--md-primary);}
-.tzb-karte{margin-top:6px;}
 .tzb-person{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:3px 0;}
 .tzb-name{font-size:13px;min-width:150px;}
 .tzb-zusatz{font-size:11px;color:var(--md-on-surface-variant);}
@@ -56,7 +55,27 @@
 .tzb-hinweis{font-size:12px;color:var(--md-on-surface-variant);margin-top:4px;}
 .tzb-pille{border:none;cursor:pointer;font-family:inherit;}
 .tzb-aktionen{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;}
-.tzb-aktionen .loeschen{color:var(--md-error);}
+.tzb-aktionen .loeschen,.talktag-tun .loeschen{color:var(--md-error);}
+/* Termine im Talks-Reiter: eine Karte je Tag (2026-12-24, talks-tage.js) */
+.talktag{background:var(--md-surface);border:1px solid var(--md-outline-variant);border-radius:var(--md-r);padding:10px 14px;margin-bottom:10px;}
+.talktag-kopf{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:12.5px;color:var(--md-on-surface-variant);}
+.talktag-kopf b{font-size:15px;color:var(--md-on-surface);}
+.talktag-ort{margin-left:auto;}
+.talktag .tzb-talk{min-height:42px;}
+.talktag .tzb-talk:last-child{margin-bottom:0;}
+.talktag .tzb-wann{min-width:44px;}
+.talktag .btn-sm{min-height:36px;}
+.talktag-frei{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.talktag-frei > span{min-width:44px;padding-left:11px;font-size:13px;color:var(--md-on-surface-variant);}
+.talktag-zeit{min-height:38px;padding:6px 14px;border:1px dashed var(--md-outline);border-radius:99px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer;}
+.talktag-zeit:hover{background:var(--md-surface-container);}
+.talktag-zeit.aktiv{border:1px solid var(--md-primary);background:var(--md-surface-container);font-weight:700;}
+.talktag-tun{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 2px 12px;font-size:13px;}
+.talktag-titel{font-weight:700;font-size:14px;margin:12px 0 8px;}
+.talktag-gruppe{margin-top:14px;}
+.talktag-gruppe > summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 0;}
+.talktag-gruppe > summary span{font-weight:400;color:var(--md-on-surface-variant);}
+.talktag-gruppe .talktag-gruppe{margin:4px 0 0 14px;}
 /* Talk buchen/nachladen: wer traegt mit vor, wer hoert zu */
 .talk-auswahl{max-height:180px;overflow-y:auto;}
 .talk-auswahl input:disabled + span{opacity:.45;}

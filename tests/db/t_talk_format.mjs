@@ -364,8 +364,10 @@ pruefe('P10 Fachbuero bearbeiten: kein Format-Block, nichts davon gesendet', fbB
 
 // Talks-Reiter: Pille, Noch zu bewerten, Stornieren ohne "Bitte neu buchen"
 await lauf(`loadTalkingAdmin()`); await ruhe();
-const reiter = el('talking-admin').innerHTML;
-pruefe('P11 Talks-Reiter: Pille "Checkout · zählt nicht" an der Terminkarte, "Präsentation" ohne Zusatz; Noch zu bewerten nennt das Format',
+const oben = el('talking-admin').innerHTML;
+const auf = id => { lauf(`_talkTageWahl = null; talkTageWaehlen(${id})`); return el('talking-admin').innerHTML; };
+const reiter = oben + auf(tC) + auf(tP);
+pruefe('P11 Talks-Reiter: Pille "Checkout · zählt nicht" am aufgeklappten Termin, "Präsentation" ohne Zusatz; Noch zu bewerten nennt das Format',
   reiter.includes('<span class="pill pill-purple" title="Anderes Format – zählt nicht für die Talk-Übersicht">Checkout · zählt nicht</span>')
   && reiter.includes('<span class="pill pill-purple" title="Anderes Format – zählt für die Talk-Übersicht">Präsentation</span>')
   && reiter.includes('<span class="tzb-was"><b>Checkout</b> · „Rückblick“ · 🎤 '), reiter.slice(0, 3000));

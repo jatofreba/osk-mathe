@@ -497,14 +497,15 @@ async function submitTalkingSlotEdit() {
     }
   }
   closeModal('modal-talking-slot-edit');
-  if (_talkingEditSlotSource === 'calendar') loadCalendar(); else loadTalkingAdmin();
+  // Im Talks-Reiter ohne "Lade…": die Liste springt sonst nach oben.
+  if (_talkingEditSlotSource === 'calendar') loadCalendar(); else talkingAdminAktualisieren();
 }
 
 async function deleteTalkingSlot(id) {
   if (!(await rueckfrage('Termin wirklich löschen?', { ja: 'Löschen', gefahr: true }))) return;
   const r = await fetch(`/api/admin/talking-slots/${id}`, { method: 'DELETE' });
   if (!r.ok) { const d = await r.json().catch(() => ({})); meldung(d.error || 'Fehler beim Löschen.', 'fehler'); return; }
-  loadTalkingAdmin();
+  talkingAdminAktualisieren();
 }
 
 async function cancelTalkingSession(sessionId) {

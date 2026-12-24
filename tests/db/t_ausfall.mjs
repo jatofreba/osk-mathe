@@ -228,7 +228,7 @@ pruefe('S11 Tag: "🤒 fällt aus" mit "↩ Findet doch statt"; der Termin von l
 await lauf('loadTalkingAdmin()'); await ruhe();
 const zb = html('talking-admin').slice(0, html('talking-admin').indexOf('📅 Termine verwalten'));
 pruefe('S12 Talks: der ausgefallene Talk von gestern steht nicht unter "Noch zu bewerten"; Karte mit Pille',
-  !zb.includes('Gestern') && html('talking-admin').includes('🤒 fällt aus'), zb.slice(0, 400));
+  !zb.includes('Gestern') && lauf(`talkTageUmschalten('war', true), document.getElementById('talking-admin').innerHTML`).includes('<span class="pill">🤒 fällt aus</span>'), zb.slice(0, 400));
 await lauf(`_plDaten = calData; _plPicked = null`);
 pruefe('S13 Plenum: Kachel "🤒 fällt aus"', lauf(`plChip(calData.slots.find(s => s.id === ${fbDo}))`).includes('🤒 fällt aus')
   && lauf(`plChip(calData.slots.find(s => s.id === ${fbDo}))`).includes('ist-ausfall'));
