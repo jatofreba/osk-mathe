@@ -1,6 +1,6 @@
 // Prueft die Kursung je Fach in der Kopfzeile.
 const fs = require('fs');
-const { liesSeite, liesServer } = require('../lib/quelle');
+const { liesSeite, liesServer, fachFarben } = require('../lib/quelle');
 const html = liesSeite();
 const srv = liesServer();
 let ok = 0;
@@ -19,7 +19,7 @@ function bau(me) {
   const el = { innerHTML: '', className: '', style: {} };
   new Function('me', 'angebotsFaecher', 'document', `
     const escHtml = t => String(t == null ? '' : t);
-  ` + code)(me, () => FAECHER, { getElementById: () => el });
+  ` + fachFarben() + code)(me, () => FAECHER, { getElementById: () => el });
   return el;
 }
 

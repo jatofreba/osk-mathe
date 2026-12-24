@@ -3,9 +3,9 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 
 /* ── Matrix / Summary ────────────────────────────────────────────────────── */
 .lt-pct-cell{display:flex;flex-direction:column;gap:3px;min-width:90px;}
-.lt-pct-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;letter-spacing:.5px;padding:3px 9px;border-radius:99px;white-space:nowrap;}
+.lt-pct-pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;letter-spacing:.5px;padding:3px 9px;border-radius:99px;white-space:nowrap;}
 .lt-pct-groups{display:flex;flex-wrap:wrap;gap:2px;margin-top:2px;}
-.lt-pct-g{font-size:9px;font-weight:500;padding:1px 5px;border-radius:99px;letter-spacing:.3px;}
+.lt-pct-g{font-size:11px;font-weight:500;padding:1px 5px;border-radius:99px;letter-spacing:.3px;}
 .summary-lt{background:var(--md-surface-container-low);border-radius:var(--md-r);padding:16px;margin-bottom:12px;border:1px solid var(--md-outline-variant);}
 .summary-lt-title{font-size:16px;font-weight:500;letter-spacing:.15px;margin-bottom:8px;}
 .summary-groups{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
@@ -57,7 +57,7 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
   border:1px solid var(--md-outline-variant);
   background:transparent;
   color:var(--md-on-surface-variant);
-  font-size:11px;font-weight:500;letter-spacing:.1px;
+  font-size:12px;font-weight:500;letter-spacing:.1px;
   cursor:pointer;transition:background .12s,color .12s;
   white-space:nowrap;
 }
@@ -81,6 +81,7 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 
 /* LZK modal pokal buttons */
 .lzk-pokal-btn{
+  min-width:36px;min-height:36px;
   padding:4px 10px;border-radius:var(--md-r-sm);font-size:13px;
   border:1px solid var(--md-outline-variant);background:var(--md-surface);cursor:pointer;
 }
@@ -115,12 +116,12 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .ue-name{display:flex;align-items:center;max-width:100%;min-height:40px;padding:0;border:none;background:none;text-align:left;font-size:13px;font-weight:600;letter-spacing:.2px;color:var(--md-on-surface);}
 .ue-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .ue-name:hover span{text-decoration:underline;}
-.ue-name b{flex:none;margin-left:6px;padding:0 5px;border-radius:5px;border:1px solid var(--md-outline-variant);font-size:11px;color:var(--md-on-surface-variant);}
+.ue-name b{flex:none;margin-left:6px;padding:0 5px;border-radius:5px;border:1px solid var(--md-outline-variant);font-size:12px;color:var(--md-on-surface-variant);}
 .ue-leise{color:var(--md-on-surface-variant);}
 .ue-lange{font-weight:600;}
 .ue-ok{color:#15803d;font-weight:700;}
 .ue-nein{color:var(--md-error);font-weight:600;}
-.ue-auch{font-size:11px;color:var(--md-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ue-auch{font-size:12px;color:var(--md-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .ue-lzk{font-size:12px;}
 .ue-auge{min-width:40px;height:36px;}
 .ue-weit{display:flex;align-items:center;gap:7px;}
@@ -163,12 +164,14 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .frei-personen input{flex:none;width:20px;height:20px;accent-color:var(--md-primary);}
 #frei-ok:disabled{opacity:.4;}
 
-.kurs-btn{padding:1px 7px;border-radius:4px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;transition:all .12s;}
+.kurs-btn,.aktiv-btn{position:relative;min-height:28px;}
+.kurs-btn::after,.aktiv-btn::after{content:'';position:absolute;inset:-6px;}   /* tippbar groesser als sichtbar - sonst 100 grosse bunte Knoepfe */
+.kurs-btn{min-width:30px;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:700;border:1px solid;cursor:pointer;transition:all .12s;}
 .kurs-e{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
 .kurs-g{background:#fef9c3;color:#854d0e;border-color:#fde68a;}
-.aktiv-btn{padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;transition:all .12s;white-space:nowrap;}
+.aktiv-btn{padding:1px 10px;border-radius:6px;font-size:12px;font-weight:700;border:1px solid;cursor:pointer;transition:all .12s;white-space:nowrap;}
 .aktiv-on{background:#f0fdf4;color:#15803d;border-color:#bbf7d0;}
-.aktiv-off{background:#f3f4f6;color:#6b7280;border-color:#e5e7eb;}
+.aktiv-off{background:#f3f4f6;color:#5b616b;border-color:#e5e7eb;}
 /* ── Picker: Rarity-Tier-Ränder (Common → Uncommon → Rare → Epic) ─────────── */
 .lt-card.lt-tier-1{border:2px solid #9ca3af;background:linear-gradient(135deg,#f9fafb,#fff);}
 .lt-card.lt-tier-2{border:2px solid #16a34a;background:linear-gradient(135deg,#f0fdf4,#fff);}
@@ -178,19 +181,19 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .stat-card.tt-tier-2{border:2px solid #16a34a;background:linear-gradient(135deg,#f0fdf4,#fff);}
 .stat-card.tt-tier-3{border:2px solid #2563eb;background:linear-gradient(135deg,#eff6ff,#fff);}
 .stat-card.tt-tier-4{border:2px solid #7c3aed;background:linear-gradient(135deg,#f5f3ff,#fff);}
-.lt-card.lt-locked{opacity:.55;pointer-events:none;filter:grayscale(.4);}
+.lt-card.lt-locked{opacity:.75;pointer-events:none;filter:grayscale(.4);}
 .lt-slim-group{display:flex;flex-direction:column;gap:7px;}
-.lt-card-slim{background:var(--md-surface);border:1px solid var(--md-outline-variant);border-radius:var(--md-r);padding:10px 14px;display:flex;align-items:center;gap:10px;opacity:.5;filter:grayscale(.3);box-shadow:var(--md-elevation-1);}
+.lt-card-slim{background:var(--md-surface);border:1px solid var(--md-outline-variant);border-radius:var(--md-r);padding:10px 14px;display:flex;align-items:center;gap:10px;opacity:.75;filter:grayscale(.3);box-shadow:var(--md-elevation-1);}
 .lt-slim-lock{font-size:15px;flex-shrink:0;}
 .lt-slim-name{font-size:14px;font-weight:500;letter-spacing:.15px;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.lt-tier-banner{font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;display:inline-block;margin-bottom:8px;color:#fff;}
+.lt-tier-banner{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;display:inline-block;margin-bottom:8px;color:#fff;}
 .lt-tier-banner.t1{background:#9ca3af;}
 .lt-tier-banner.t2{background:#16a34a;}
 .lt-tier-banner.t3{background:#2563eb;}
 .lt-tier-banner.t4{background:#7c3aed;}
-.lt-locked-banner{background:#f3f4f6;color:#6b7280;font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;display:inline-block;margin-bottom:8px;}
+.lt-locked-banner{background:#f3f4f6;color:#6b7280;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;display:inline-block;margin-bottom:8px;}
 /* ── Aktiv-Button ────────────────────────────────────────────────────────────── */
-.lt-last-badge{display:inline-block;font-size:9px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;background:#f1f5f9;color:#64748b;padding:2px 7px;border-radius:99px;margin-left:8px;vertical-align:middle;}
+.lt-last-badge{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;background:#f1f5f9;color:#64748b;padding:2px 7px;border-radius:99px;margin-left:8px;vertical-align:middle;}
 /* ── Trophy summary & Leaderboard ───────────────────────────────────────────── */
 .trophy-section{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;max-width:1200px;margin-left:auto;margin-right:auto;}
 .trophy-lb-col{display:flex;flex-direction:column;gap:16px;flex:1 1 260px;}
@@ -198,12 +201,12 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .trophy-lb-col.rank-col{flex:1 1 260px;}
 @media(max-width:680px){.trophy-section{flex-direction:column;}.trophy-section>*{width:100%;}}
 .trophy-panel{background:var(--white);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
-.trophy-panel-title{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--ink2);margin-bottom:12px;}
+.trophy-panel-title{font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--ink2);margin-bottom:12px;}
 .trophy-track{height:12px;background:#f1f5f9;border-radius:99px;overflow:hidden;margin:8px 0 4px;position:relative;}
 .trophy-fill{height:100%;border-radius:99px;transition:width .6s ease;}
 @keyframes trophy-shine{0%{background-position:0% center}100%{background-position:200% center}}
 .trophy-fill.trophy-perfect{background:linear-gradient(90deg,#7c3aed,#a855f7,#f59e0b,#fbbf24,#7c3aed)!important;background-size:300% auto!important;animation:trophy-shine 2s linear infinite;}
-.trophy-milestones{display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:2px;padding:0 1px;}
+.trophy-milestones{display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:2px;padding:0 1px;}
 .lb-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:13px;}
 .lb-row:last-child{border-bottom:none;}
 .lb-row.lb-me{background:#fefce8;border-radius:6px;padding:5px 6px;margin:0 -6px;}
@@ -214,16 +217,16 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .lb-mini-fill{height:100%;border-radius:99px;}
 /* Gekuerzte Rangliste: "⋯" zwischen zwei Abschnitten, Hinweis auf den Rest am Ende */
 .lb-row.lb-luecke{justify-content:center;color:var(--ink2);padding:0 0 2px;border-bottom:none;font-size:15px;line-height:1;}
-.lb-mehr{font-size:11px;color:var(--ink2);text-align:center;padding-top:6px;}
+.lb-mehr{font-size:12px;color:var(--ink2);text-align:center;padding-top:6px;}
 
 /* ── Mathe-Talks-Übersicht im Picker (angelehnt an das Papier-Arbeitsblatt) ── */
 .tsum-header{background:linear-gradient(135deg,#fde4ef,#f6c9de);border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
 .tsum-header-title{font-size:15px;font-weight:800;color:#7c3f78;letter-spacing:.2px;display:flex;align-items:center;gap:8px;}
-.tsum-header-legend{font-size:10px;color:#8a5a80;text-align:right;line-height:1.6;white-space:nowrap;}
+.tsum-header-legend{font-size:11px;color:#5f3757;text-align:right;line-height:1.6;white-space:nowrap;}
 /* Fach-Umschalter im Kopf der Talks-Ansicht (ersetzt die früheren drei Fach-Tabs). */
 .subject-switch{display:flex;gap:6px;flex-wrap:wrap;}
 .subject-btn{
-  font-family:inherit;font-size:12.5px;font-weight:700;
+  font-family:inherit;font-size:13px;font-weight:700;min-height:36px;
   padding:5px 14px;border-radius:99px;cursor:pointer;
   background:var(--md-surface);border:1.5px solid;
   transition:background .15s,color .15s;
@@ -236,12 +239,12 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .subject-btn:not(.active):hover{background:var(--md-surface-container-low);}
 .tsum-hj-title{font-size:12px;font-weight:700;margin:16px 0 6px;color:var(--ink);}
 .tsum-hj-title:first-of-type{margin-top:0;}
-.tsum-block-title{font-size:11.5px;font-weight:700;color:#6d4a99;margin:8px 0 4px;}
+.tsum-block-title{font-size:12px;font-weight:700;color:#6d4a99;margin:8px 0 4px;}
 .tsum-legend-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;vertical-align:-1px;border:1px solid rgba(0,0,0,.15);}
 .tsum-legend-swatch.grey{background:#c9c9c9;}
 .tsum-legend-swatch.white{background:#fff;}
 .tsum-table{display:flex;gap:0;overflow-x:auto;border:1px solid #cfc3e8;border-radius:8px;}
-.tsum-label{flex:0 0 130px;font-size:10px;font-weight:600;color:#4b3a6b;background:#e7e0fb;padding:8px 10px;border-right:1px solid #cfc3e8;line-height:1.45;}
+.tsum-label{flex:0 0 130px;font-size:11px;font-weight:600;color:#4b3a6b;background:#e7e0fb;padding:8px 10px;border-right:1px solid #cfc3e8;line-height:1.45;}
 .tsum-label ol{margin:0;padding-left:14px;}
 .tsum-label li{margin-bottom:2px;}
 .tsum-cell{flex:1 0 130px;min-width:130px;padding:8px 10px;border-right:1px solid #cfc3e8;}
@@ -249,11 +252,11 @@ Korrektur, Freigabe, Ranglisten/Flammen, Talks-Übersicht. */
 .tsum-cell.tsum-cell-wide{flex:1 0 220px;min-width:220px;}
 .tsum-cell.grey{background:#e2e2e2;}
 .tsum-cell.white{background:#fff;}
-.tsum-field-label{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#6b6b6b;}
+.tsum-field-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#565656;}
 .tsum-field-value{font-size:12px;color:var(--ink);margin:0 0 6px;}
 .tsum-field-value:last-child{margin-bottom:0;}
-.tsum-empty{font-size:11px;color:#9ca3af;font-style:italic;}
-@media(max-width:600px){.tsum-label{flex-basis:100px;font-size:9px;}.tsum-cell{flex-basis:110px;min-width:110px;}}
+.tsum-empty{font-size:12px;color:#5b616b;font-style:italic;}
+@media(max-width:600px){.tsum-label{flex-basis:100px;font-size:11px;}.tsum-cell{flex-basis:110px;min-width:110px;}}
 .lt-active-btn-UNUSED{
   width:100%;margin-top:8px;padding:6px 0;border-radius:var(--md-r-sm);font-size:12px;font-weight:500;
   border:1px solid var(--md-outline-variant);background:var(--md-surface);color:var(--md-on-surface-variant);cursor:pointer;

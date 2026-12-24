@@ -74,7 +74,7 @@ function eigenerTalkRendern() {
   document.getElementById('tinvite-dabei').innerHTML =
     (pillsMit.length ? zeile('🎤 Trägt mit dir vor', pillsMit, '') : '')
     + zeile('👂 Hört zu', pillsZu, 'Noch niemand eingeladen.')
-    + (pillsMit.length || pillsZu.length ? `<div style="font-size:11.5px;color:var(--md-on-surface-variant);margin:-6px 0 12px;">✓ zugesagt · ⏳ noch keine Antwort · ✗ abgesagt${mitX ? ' · × lädt wieder aus' : ''}</div>` : '');
+    + (pillsMit.length || pillsZu.length ? `<div style="font-size:12px;color:var(--md-on-surface-variant);margin:-6px 0 12px;">✓ zugesagt · ⏳ noch keine Antwort · ✗ abgesagt${mitX ? ' · × lädt wieder aus' : ''}</div>` : '');
   // Wer schon dabei ist oder abgesagt hat, steht nicht mehr zur Wahl (Absagen erst ausladen,
   // dann neu fragen). Fuer die Grenzen zaehlt, wer dabei ist - Absagen nicht.
   const schonDa = new Set([...zu.map(iv => iv.listenerId), ...mit.map(c => c.userId), ...abgesagt.map(c => c.userId)]);

@@ -16,8 +16,8 @@ function lzkKurzHtml(e) {
   const d = e.datum ? new Date(e.datum).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
   const stand = e.status === 'bestanden' ? `<span class="ue-ok">✓</span>${e.pokale ? ' ' + '🔥'.repeat(e.pokale) : ''}`
     : e.status === 'nicht_bestanden' ? '<span class="ue-nein">✗</span>' : (d || '⏳');
-  const anfrage = e.anfrage === 'offen' ? ' <span class="pill pill-yellow" style="font-size:10px;" title="Wunschtermin – beim Speichern mit Datum bestätigt">angefragt</span>'
-    : e.anfrage === 'abgelehnt' ? ' <span class="pill" style="font-size:10px;">abgelehnt</span>' : '';
+  const anfrage = e.anfrage === 'offen' ? ' <span class="pill pill-yellow" style="font-size:11px;" title="Wunschtermin – beim Speichern mit Datum bestätigt">angefragt</span>'
+    : e.anfrage === 'abgelehnt' ? ' <span class="pill" style="font-size:11px;">abgelehnt</span>' : '';
   return stand + anfrage + (e.verwaist ? ' <span title="Unter anderer Mathe-Lerntheke gespeichert – beim Bearbeiten wird korrigiert">⚠</span>' : '');
 }
 
@@ -86,11 +86,11 @@ function lzkTitel(l) {
   return teil ? `${teil} · ${l.thema}` : l.thema;
 }
 function lzkErgebnisPill(l) {
-  if (l.anfrage === 'offen') return '<span class="pill pill-yellow" style="font-size:10px;">⏳ angefragt</span>';
+  if (l.anfrage === 'offen') return '<span class="pill pill-yellow" style="font-size:11px;">⏳ angefragt</span>';
   if (l.status === 'bestanden')
-    return `<span class="pill pill-green" style="font-size:10px;">${l.pokale ? '🔥'.repeat(l.pokale) + ' ' : ''}bestanden</span>`;
-  if (l.status === 'nicht_bestanden') return '<span class="pill pill-red" style="font-size:10px;">✗ nicht bestanden</span>';
-  return '<span class="pill pill-blue" style="font-size:10px;">📝 steht an</span>';
+    return `<span class="pill pill-green" style="font-size:11px;">${l.pokale ? '🔥'.repeat(l.pokale) + ' ' : ''}bestanden</span>`;
+  if (l.status === 'nicht_bestanden') return '<span class="pill pill-red" style="font-size:11px;">✗ nicht bestanden</span>';
+  return '<span class="pill pill-blue" style="font-size:11px;">📝 steht an</span>';
 }
 // Kachel im Monatsraster. Mehrere LZK an einem Tag werden zu EINER Kachel - sonst
 // schoeben fuenf LZK die eigenen Termine der Lernbegleitung ins "+ mehr".
@@ -102,7 +102,7 @@ function calLzkChip(lzks, isAdminView) {
     : (isAdminView ? (lzks[0].username || 'LZK') : `${subj ? subj.name : ''}-LZK`);
   const titel = lzks.map(l => (isAdminView ? (l.username || '') + ': ' : '')
     + subjectById(l.subjectId).name + '-LZK · ' + lzkTitel(l)).join(' | ');
-  return `<div class="cal-ev" style="background:#fff;color:${farbe};border-color:${farbe};border-style:dashed;" title="${escHtml(titel)}">📝 ${escHtml(text)}</div>`;
+  return `<div class="cal-ev" style="background:#fff;color:${fachSchrift(farbe)};border-color:${farbe};border-style:dashed;" title="${escHtml(titel)}">📝 ${escHtml(text)}</div>`;
 }
 // Bewerten: auf dem Server steht nur das Ergebnis - Flammen heissen bestanden.
 // Ein Klick auf das schon gesetzte Ergebnis nimmt es wieder zurueck.

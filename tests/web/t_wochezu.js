@@ -2,7 +2,7 @@
 // dass da etwas laeuft), ist dort aber nicht mehr buchbar. Aus dem Tagesdetail
 // faellt es weiter heraus, weil es dort keinen Knopf mehr gibt.
 const fs = require('fs');
-const { liesSeite, liesServer } = require('../lib/quelle');
+const { liesSeite, liesServer, fachFarben } = require('../lib/quelle');
 const html = liesSeite();
 const srv = liesServer();
 
@@ -45,7 +45,7 @@ const stubs = [
   "const lwFmtDay = d => d;",
 ].join('\n') + '\n';
 
-const basis = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {')
+const basis = fachFarben() + schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {')
             + schneide('function lwThemaOhneFrei(text) {') + schneide('function lwOrtAbweichend(s) {')
             + schneide('function slotVorbei(s) {') + schneide('function invEingeteilt(iv) {')
             + schneide('function invStatusText(iv) {') + schneide('function invStatusIcon(iv) {')

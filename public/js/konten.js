@@ -107,10 +107,10 @@ async function loadAdminPeers() {
     const canManage = !!(me && me.superAdmin);
     list.innerHTML = peers.map(p => `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <span>${escHtml(p.username)}${p.superAdmin ? ' <span class="pill pill-purple" style="font-size:10px;">Super-Admin</span>' : ''}</span>
+        <span>${escHtml(p.username)}${p.superAdmin ? ' <span class="pill pill-purple" style="font-size:11px;">Super-Admin</span>' : ''}</span>
         <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
           ${canManage ? `
-            <select class="form-input" style="width:auto;padding:4px 8px;font-size:12px;"
+            <select class="form-input" style="width:auto;min-height:36px;padding:4px 8px;font-size:12px;"
               title="Fach dieser Lernbegleitung" onchange="setPeerDefaultSubject(${p.id}, this.value)">
               <option value="">Fach: keine Präferenz</option>
               ${angebotsFaecher().map(s => `<option value="${s.id}"${p.defaultSubjectId === s.id ? ' selected' : ''}>Fach: ${escHtml(s.name)}</option>`).join('')}

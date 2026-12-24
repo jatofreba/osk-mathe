@@ -74,7 +74,7 @@ function fabueBlockHtml(fabue, halbjahr, subject) {
   return `<div class="tsum-block-title">📘 Meine ${escHtml(subject.name)}-Fachbüros:</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">${dran.map(f => {
       const p = fabueStatusPill(f.status);
-      return `<span class="pill ${p.klasse}" style="font-size:11px;">${escHtml(fmtTalkingDatum(f.datum))}${f.thema ? ' · ' + escHtml(f.thema) : ''} · ${p.text}${f.pokale > 0 && f.status !== 'nicht_erledigt' ? ' 🔥' : ''}</span>`;
+      return `<span class="pill ${p.klasse}" style="font-size:12px;">${escHtml(fmtTalkingDatum(f.datum))}${f.thema ? ' · ' + escHtml(f.thema) : ''} · ${p.text}${f.pokale > 0 && f.status !== 'nicht_erledigt' ? ' 🔥' : ''}</span>`;
     }).join('')}</div>`;
 }
 
@@ -161,14 +161,14 @@ function buildTalkingPickerSummaryHtml(data, subject) {
   return `
     <div class="trophy-panel" style="margin-bottom:16px;">
       <div class="tsum-header" style="background:linear-gradient(135deg, ${subject.colorBg}, ${subject.color}33);">
-        <div class="tsum-header-title" style="color:${subject.color};">
+        <div class="tsum-header-title" style="color:${fachSchrift(subject.color, farbeMischen('#ffffff', subject.color, 0.35))};">
           <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${subject.color};flex-shrink:0;"></span>
           ${escHtml(subject.name)}-Talks
         </div>
         <div class="tsum-header-legend"><span class="tsum-legend-swatch grey"></span> graues Feld: Pflicht<br><span class="tsum-legend-swatch white"></span> weißes Feld: Zusatz-Punkte</div>
       </div>
       ${pendingCount ? `<div style="margin-bottom:12px;">
-        <span class="pill pill-yellow" style="font-size:12.5px;padding:5px 12px;font-weight:700;cursor:pointer;" onclick="showView('calendar')">
+        <span class="pill pill-yellow" style="font-size:12.5px;padding:10px 14px;font-weight:700;cursor:pointer;" onclick="showView('calendar')">
           📬 ${pendingCount} ausstehende Einladung${pendingCount > 1 ? 'en' : ''} – im Kalender beantworten
         </span>
       </div>` : ''}
@@ -204,7 +204,7 @@ function renderSubjectSwitch() {
   el.innerHTML = list.map(s => {
     const on = s.key === activeSubject;
     return `<button type="button" class="subject-btn${on ? ' active' : ''}" aria-pressed="${on}"
-      style="${on ? `background:${s.color};border-color:${s.color};` : `color:${s.color};border-color:${s.color}66;`}"
+      style="${fachKnopfStil(s.color, on)}"
       onclick="showSubjectTalking('${s.key}')">${escHtml(s.name)}</button>`;
   }).join('');
 }

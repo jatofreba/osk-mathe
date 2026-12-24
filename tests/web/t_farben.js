@@ -9,7 +9,7 @@ const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n   
 const raster = html.slice(html.indexOf('const zustand = calSlotState(it)'), html.indexOf('const more = rest.length > platz'));
 
 pruefe('F1 gebuchte Termine behalten fuer die Lernbegleitung die Fachfarbe',
-  /closed: isAdminView\s*\?\s*`background:\$\{subj\.colorBg\};color:\$\{subj\.color\}/.test(raster), raster);
+  /closed: isAdminView\s*\?\s*`background:\$\{subj\.colorBg\};color:\$\{fachSchrift\(subj\.color\)\}/.test(raster), raster);
 pruefe('F1b fuer Schueler:innen bleibt "ausgebucht" neutralgrau',
   raster.includes("'background:#eef1f5;color:#64748b;border-color:#cbd5e1;'"), raster);
 pruefe('F2 alle vier Zustaende tragen die Fachfarbe oder sind bewusst neutral',
@@ -19,7 +19,7 @@ pruefe('F3 das Piktogramm erbt die Farbe (SVG statt Emoji)',
 
 const detail = html.slice(html.indexOf('const rows = items.map(it => {'), html.indexOf('const typLabel = subj.nurZugewiesen'));
 pruefe('F4 auch im Tagesdetail traegt der Kopf die Fachfarbe',
-  detail.includes('color:${subj.color};">${lwIcon(it.typ)}'), detail.slice(-300));
+  detail.includes('color:${fachSchrift(subj.color)};">${lwIcon(it.typ)}'), detail.slice(-300));
 
 // Legende
 // Genau die Legende der ADMIN-Wochenansicht schneiden - es gibt zwei (seit 2026-12-03 beide in

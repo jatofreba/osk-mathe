@@ -71,4 +71,12 @@ function initDbStapel(src) {
   return src.slice(start, ende);
 }
 
-module.exports = { WURZEL, lies, liesSeite, liesServer, serverDateien, poolAus, initDbStapel };
+// Die Helfer fuer lesbare Fachfarben (kern.js) - fuer Tests, die einzelne Funktionen ausschneiden.
+function fachFarben() {
+  const src = lies('public/js/kern.js');
+  const a = src.indexOf('function farbeMischen('), b = src.indexOf('\n}\n', src.indexOf('function fachKnopfStil('));
+  if (a < 0 || b < a) throw new Error('Farb-Helfer in kern.js nicht gefunden');
+  return src.slice(a, b + 3);
+}
+
+module.exports = { WURZEL, fachFarben, lies, liesSeite, liesServer, serverDateien, poolAus, initDbStapel };

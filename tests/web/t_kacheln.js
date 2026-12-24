@@ -1,7 +1,7 @@
 // Prueft die entschlackten Wochenkacheln: Namen als Text, Symbol nur wo etwas aussteht,
 // ab 6 Personen nur noch die Zahl.
 const fs = require('fs');
-const { liesSeite } = require('../lib/quelle');
+const { liesSeite, fachFarben } = require('../lib/quelle');
 const html = liesSeite();
 let ok = 0;
 const pruefe = (n, b, e) => { if (!b) { console.error('FAIL: ' + n + (e ? '\n      ' + e : '')); process.exit(1); } ok++; console.log('OK  ' + n); };
@@ -13,7 +13,7 @@ const stubs = `
   const subjectById = id => FAECHER[id] || { name: '?', color: '#999', colorBg: '#eee' };
   const formatTeacherShort = u => u; const lwIcon = () => ''; const lwTimeRange = u => u || '';
 `;
-const code = schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {') + schneide('function invEingeteilt(iv) {') + schneide('const AW_NAMEN_MAX')
+const code = fachFarben() + schneide('const LW_TALK_TEXT') + schneide('function lwArtKurz(s) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function lwBadge(typ, buchstabe, farbe) {') + schneide('function invEingeteilt(iv) {') + schneide('const AW_NAMEN_MAX')
            + schneide('function awPersonenHtml(leute) {') + schneide('function slotVorbei(s) {')
            + schneide('function lwBuchbar(s) {') + schneide('function lwPlaetzeFrei(s) {') + schneide('function lwFreiKlasse(s) {')
            + schneide('function lwStandText(s, sonst) {') + schneide('function lwThemaOhneFrei(text) {')
@@ -181,7 +181,7 @@ const kommend = inv => Object.assign(slot(inv), { datum: ZUKUNFT });
 
 // --- Optik ------------------------------------------------------------------
 pruefe('K11 die Namen sind keine Kapseln mehr (kein Rahmen, kein Radius)',
-  !html.includes('.aw-person{\n  font-size:10px;line-height:1.3;padding:1px 6px;border-radius:99px;'), '');
+  !/\.aw-person\{\n {2}font-size:1\dpx;line-height:1\.3;padding:1px 6px;border-radius:99px;/.test(html), '');
 pruefe('K11b und die Reihe ist kein Flex-Container mehr',
   !html.includes('.aw-people{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;}'), '');
 pruefe('K12 die Schwelle steht als benannte Konstante', html.includes('const AW_NAMEN_MAX = 6;'));

@@ -224,7 +224,7 @@ lauf(`awSelect(${co[1]})`);
 pruefe('A3b die angetippte Zeile wird umrandet (die Kachel-Regel greift dort nicht)', liesSeite().includes('.aw-reihe-zeile.mw-picked{outline:2px solid var(--md-primary)'));
 const kSp = karte(h, sp[0]);
 pruefe('A4 eigene gebuchte Reihe: Karte in Fachfarbe, "von dir · noch Plätze frei · „Sprechstunde“", keine Ortszeile, drei Zeilen',
-  /^<div class="lw-chip aw-reihe mw-mine ist-frei" style="border-left-color:[^;]+;color:[^;]+;" role="group"/.test(kSp)
+  /^<div class="lw-chip aw-reihe mw-mine ist-frei" style="border-left-color:[^;]+;color:[^;]+;--fach:[^;]+;" role="group"/.test(kSp)
   && kSp.includes('von dir</span> · <span class="mw-chip-status lw-frei">noch Plätze frei</span> · „Sprechstunde“')
   && !kSp.includes('lw-chip-meta lw-chip-sub') && JSON.stringify(ids(kSp, 'data-aw')) === JSON.stringify(sp), kSp);
 const kKon = karte(h, kon[0][0]);

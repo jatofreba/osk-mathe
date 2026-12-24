@@ -107,7 +107,7 @@ function awChip(s) {
   // Eine gebuchte Gruppenarbeit behaelt die Farbe ihres Fachbueros (2026-12-03) - sie gehoert
   // keiner Lernbegleitung, die Farbe sagt, in welchem Raum sie ist.
   const neutral = !!s.ausfall || (state === 'taken' && !plaetze && !s.gruppenarbeit);
-  const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${color};"`;
+  const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${fachSchrift(color)};--fach:${color};"`;
   // Ort nur, wenn er vom Raum des Fachs abweicht; das Kuerzel nur an fremden Terminen - am eigenen
   // steht "von dir" (2026-12-03, Nutzerwunsch: eine Zeile weniger je Kachel).
   const meta = [
@@ -129,12 +129,12 @@ function awChip(s) {
   // Ansicht vor dem Login. Die volle Information steckt in title + aria-label.
   const subjLetter = (subj.name || '?').trim().charAt(0).toUpperCase();
   const badge = lwBadge(s.typ, subjLetter, neutral ? 'var(--md-outline-variant)' : color);
-  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : color};">${lwIcon(s.typ)}</span>`;
+  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : fachSchrift(color)};">${lwIcon(s.typ)}</span>`;
   // Auch am eigenen Termin steht, ob noch jemand dazukommen kann - genau das will die
   // Lernbegleitung bei ihren Fachbueros wissen.
   const plaetzeHtml = '<span class="mw-chip-status lw-frei">noch Plätze frei</span>';
   const statusHtml = s.ausfall ? '<span class="mw-chip-status">🤒 fällt aus</span>' : isMine
-    ? `<span class="mw-chip-status" style="color:${color};">von dir</span>${plaetze ? ' · ' + plaetzeHtml : ''}`
+    ? `<span class="mw-chip-status" style="color:${fachSchrift(color)};">von dir</span>${plaetze ? ' · ' + plaetzeHtml : ''}`
     : (!s.booked ? `<span class="mw-chip-status lw-frei">${lwBuchbar(s) ? 'frei' : 'nicht gebucht'}</span>`
        : plaetze ? plaetzeHtml : '');
   // Thema mit anzeigen (nicht nur im Tooltip): es sagt auf einen Blick, worum es
@@ -247,14 +247,14 @@ function awRenderBar() {
       + (fehltKnopf
       ? (st === 'nicht_erledigt' ? fehltZurueck(`awVortrag(${s.session_id}, 'ausstehend')`) : fehlt(`awVortrag(${s.session_id}, 'nicht_erledigt')`))
       : '') + wegBuchend;
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${personKnopf(s.presenterId, s.presenterUsername, subj.key, true)} · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:12px;">${personKnopf(s.presenterId, s.presenterUsername, subj.key, true)} · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
   }
   // Weitere Vortragende: bewertet wird im Talks-Reiter (Flammen), hier nur, wer dabei ist.
   (s.coPresenters || []).forEach(c => {
     const zustand = c.attendedStatus === 'erledigt' ? '✓ da gewesen' : c.attendedStatus === 'nicht_erledigt' ? '✗ gefehlt'
       : c.status === 'angenommen' ? 'trägt mit vor' : 'trägt mit vor · ⏳ noch keine Antwort';
     const klasse = c.attendedStatus === 'erledigt' ? 'pill-green' : c.attendedStatus === 'nicht_erledigt' ? 'pill-red' : 'pill-blue';
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${personKnopf(c.userId, c.username, subj.key, true)} · ${zustand}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:12px;">${personKnopf(c.userId, c.username, subj.key, true)} · ${zustand}</span>`);
   });
   (s.invitees || []).forEach(iv => {
     const name = personKnopf(iv.listenerId, iv.username, subj.key, false);
@@ -264,11 +264,11 @@ function awRenderBar() {
         ? ja(`awEntscheiden(${iv.id}, true)`, 'Zusagen')
           + nein(`awEntscheiden(${iv.id}, false)`, 'Ablehnen')
         : '';
-      leute.push(`<span class="pill pill-yellow" style="font-size:11px;">${name} · ⏳ fragt an${knoepfe}</span>`);
+      leute.push(`<span class="pill pill-yellow" style="font-size:12px;">${name} · ⏳ fragt an${knoepfe}</span>`);
       return;
     }
     if (iv.status === 'abgelehnt') {
-      leute.push(`<span class="pill" style="font-size:11px;">${name} · ✗ abgesagt${entfernbar(iv) ? weg(iv.id) : ''}</span>`);
+      leute.push(`<span class="pill" style="font-size:12px;">${name} · ✗ abgesagt${entfernbar(iv) ? weg(iv.id) : ''}</span>`);
       return;
     }
     const att = iv.attendedStatus;
@@ -286,7 +286,7 @@ function awRenderBar() {
       + (fehltKnopf && (fbDabei || att === 'nicht_erledigt')
       ? (att === 'nicht_erledigt' ? fehltZurueck(`awAnwesenheit(${iv.id}, 'ausstehend')`) : fehlt(`awAnwesenheit(${iv.id}, 'nicht_erledigt')`))
       : '') + (entfernbar(iv) ? weg(iv.id) : '');
-    leute.push(`<span class="pill ${klasse}" style="font-size:11px;">${name} · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
+    leute.push(`<span class="pill ${klasse}" style="font-size:12px;">${name} · ${zustand}${hatFlamme ? ' 🔥' : ''}${knoepfe}</span>`);
   });
 
   const hinweis = s.ausfall ? 'Fällt aus – die Lernbegleitung ist krank. Wer dabei ist, sieht einen Hinweis; der Termin zählt nirgends und gibt die Zeit frei.'
@@ -308,7 +308,7 @@ function awRenderBar() {
 
   bar.style.display = 'flex';
   bar.innerHTML = `<div style="min-width:0;">
-      <div class="mw-bar-kopf">${escHtml(kopf)}${s.geschlossen ? ' <span class="pill" style="font-size:10px;">🔒 keine weiteren Anmeldungen</span>' : ''}${s.ausfall ? ' <span class="pill" style="font-size:10px;">🤒 fällt aus</span>' : ''}</div>
+      <div class="mw-bar-kopf">${escHtml(kopf)}${s.geschlossen ? ' <span class="pill" style="font-size:11px;">🔒 keine weiteren Anmeldungen</span>' : ''}${s.ausfall ? ' <span class="pill" style="font-size:11px;">🤒 fällt aus</span>' : ''}</div>
       ${thema ? `<div class="mw-bar-thema">„${escHtml(thema)}“</div>` : ''}
       ${leute.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">${leute.join('')}</div>` : ''}
       ${hinweisVoll ? `<div class="mw-bar-hint" style="margin-top:4px;">${escHtml(hinweisVoll)}</div>` : ''}

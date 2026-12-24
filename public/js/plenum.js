@@ -89,7 +89,7 @@ function plChip(s) {
     title="${tip}" aria-label="${tip}" role="button" tabindex="0"
     onclick="plSelect(${s.id})"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();plSelect(${s.id});}">
-    <div class="lw-chip-time">${lwBadge(s.typ, letter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
+    <div class="lw-chip-time">${lwBadge(s.typ, letter, color)}<span style="color:${fachSchrift(color)};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
     ${thema ? `<div class="pl-thema">${escHtml(thema)}</div>` : ''}
     <div class="pl-zahl">${stand}${s.teacherUsername ? ' · ' + escHtml(formatTeacherShort(s.teacherUsername)) : ''}</div>
   </div>`;

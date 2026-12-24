@@ -67,7 +67,7 @@ function hjdRendern() {
   const fachKnopf = (key, name, farbe) => {
     const an = _hjd.fach === key;
     return `<button type="button" class="subject-btn${an ? ' active' : ''}" aria-pressed="${an}"
-      style="${an ? `background:${farbe};border-color:${farbe};` : `color:${farbe};border-color:${farbe}66;`}"
+      style="${fachKnopfStil(farbe, an)}"
       onclick="hjdFach(${key ? escHtml(JSON.stringify(key)) : 'null'})">${escHtml(name)}</button>`;
   };
   document.getElementById('hjd-name').textContent = '🎓 ' + s.username;

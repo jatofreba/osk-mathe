@@ -3,7 +3,7 @@
 // anfragbar, solange es laeuft und offen ist; vorbei oder fuer weitere Anmeldungen
 // geschlossen faellt es weg, genau wie ein fremder, schon gebuchter Talk.
 const fs = require('fs');
-const { liesSeite } = require('../lib/quelle');
+const { liesSeite, fachFarben } = require('../lib/quelle');
 const html = liesSeite();
 
 let ok = 0;
@@ -30,7 +30,7 @@ const stubs = [
 
 function baue(rolle, items, tag) {
   const el = { innerHTML: '' };
-  const code = schneide('function calDateStr(d) {') + schneide('function lwArtKurz(s) {') + schneide('function lwTerminName(s, subj) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function slotVorbei(s) {') + schneide('function calGehoertMir(it) {')
+  const code = fachFarben() + schneide('function calDateStr(d) {') + schneide('function lwArtKurz(s) {') + schneide('function lwTerminName(s, subj) {') + schneide('function lwArtLang(s) {') + schneide('function talkName(s) {') + schneide('function slotVorbei(s) {') + schneide('function calGehoertMir(it) {')
              + schneide('function invEingeteilt(iv) {') + schneide('function talkVortragendeText(praesentierend, weitere) {')
              + schneide('function mwSelbstAustragbar(s) {') + schneide('function eigenerTalkVerwaltbar(s) {')
              + schneide('function renderCalDetail() {');

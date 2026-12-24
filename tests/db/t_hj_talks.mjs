@@ -98,7 +98,7 @@ const zeile = (teil, n) => {
   const tr = teil.match(new RegExp(`<tr[^>]*openHjDetail\\(${P[n]},'[a-z]+'\\)[^>]*>([\\s\\S]*?)</tr>`));
   if (!tr) return null;
   return [...tr[1].matchAll(/<td>([\s\S]*?)<\/td>/g)].map(m => {
-    const d = m[1].match(/<div style="font-size:10px;[^"]*">([^<]*)<\/div>/);
+    const d = m[1].match(/<div style="font-size:11px;[^"]*">([^<]*)<\/div>/);
     return { text: m[1].replace(/<div[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '').trim(), datum: d ? d[1] : '', roh: m[1] };
   });
 };

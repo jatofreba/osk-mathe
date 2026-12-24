@@ -70,7 +70,7 @@
     <span class="pill pill-blue" id="bar-klasse"></span>
     <span class="pill" id="bar-kurs" style="display:none"></span>
     <span class="pill pill-purple" id="bar-role" style="display:none">Admin</span>
-    <select class="form-input" id="bar-default-subject" style="display:none;width:auto;padding:4px 8px;font-size:12px;" onchange="setMyDefaultSubject(this.value)" title="Mein Standard-Fach – vorausgewählt bei neuen Fachbüro-Terminen"></select>
+    <select class="form-input" id="bar-default-subject" style="display:none;width:auto;min-height:36px;padding:4px 8px;font-size:12px;" onchange="setMyDefaultSubject(this.value)" title="Mein Standard-Fach – vorausgewählt bei neuen Fachbüro-Terminen"></select>
     <button class="btn-sm" onclick="showView('changepw')" title="Passwort ändern">🔑</button>
     <button class="btn-sm" onclick="doLogout()">Abmelden</button>
   </div>
@@ -107,7 +107,7 @@
   </div>
 
   <div id="view-home" style="display:none;">
-    <div style="max-width:960px;margin:0 auto;padding-bottom:40px;">
+    <div style="max-width:1080px;margin:0 auto;padding-bottom:40px;">
       <h2 style="font-size:22px;font-weight:800;margin-bottom:6px;">🏠 Übersicht</h2>
       <p style="color:var(--ink2);font-size:14px;margin-bottom:24px;">Deine Woche und deine in LZKs, Talks und Lerntheken gesammelten Flammen im Überblick.</p>
       <!-- Wünsche stehen ÜBER der Woche - wie beim Admin im Kalender: erst das,
@@ -121,7 +121,7 @@
   </div>
 
   <div id="view-picker" style="display:none;">
-    <div style="max-width:960px;margin:0 auto;padding-bottom:40px;">
+    <div style="max-width:1080px;margin:0 auto;padding-bottom:40px;">
       <h2 style="font-size:22px;font-weight:800;margin-bottom:6px;">Meine Mathe-Lerntheken</h2>
       <p style="color:var(--ink2);font-size:14px;margin-bottom:24px;">Wähle aus, an welcher Mathe-Lerntheke du arbeiten möchtest.</p>
       <div class="picker-grid" id="picker-cards"></div>
@@ -1063,7 +1063,7 @@
       min <input class="form-input" id="ssettings-minz" type="number" min="1" max="50" aria-label="Zuhörende mindestens" aria-describedby="ssettings-z-lbl">
       max <input class="form-input" id="ssettings-maxz" type="number" min="1" max="50" aria-label="Zuhörende höchstens" aria-describedby="ssettings-z-lbl">
     </div>
-    <div style="font-size:11.5px;color:var(--md-on-surface-variant);margin:-4px 0 12px;line-height:1.4;">
+    <div style="font-size:12px;color:var(--md-on-surface-variant);margin:-4px 0 12px;line-height:1.4;">
       Beim Buchen: so viele tragen vor (die buchende Person mitgezählt) und so viele werden zum Zuhören eingeladen.
       Schon gebuchte Talks bleiben, wie sie sind.
     </div>
@@ -1076,7 +1076,7 @@
     <div class="form-group"><label class="form-label" for="ssettings-op">Freiwillig zusätzlich: präsentieren</label><input class="form-input" id="ssettings-op" type="number" min="0" max="10"></div>
     <div class="form-group"><label class="form-label" for="ssettings-pz">Pflicht: Y mal zuhören</label><input class="form-input" id="ssettings-pz" type="number" min="0" max="10"></div>
     <div class="form-group"><label class="form-label" for="ssettings-oz">Freiwillig zusätzlich: zuhören</label><input class="form-input" id="ssettings-oz" type="number" min="0" max="10"></div>
-    <div style="font-size:11.5px;color:var(--md-on-surface-variant);margin-bottom:12px;line-height:1.4;">
+    <div style="font-size:12px;color:var(--md-on-surface-variant);margin-bottom:12px;line-height:1.4;">
       Die Übersichtskarten der Schüler:innen zeigen genau so viele Felder: Pflicht grau, freiwillig weiß.
       Wer mehr macht als vorgesehen, bekommt trotzdem weitere Felder (und Flammen) dazu.
       <span id="ssettings-hj-hint"></span>

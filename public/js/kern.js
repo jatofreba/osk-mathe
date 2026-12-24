@@ -19,6 +19,35 @@ async function loadSubjectsMeta() {
   return subjectsMeta;
 }
 function subjectByKey(key) { return subjectsMeta.find(s => s.key === key) || { key, name: key, color: '#2563eb', colorBg: '#eff6ff', defaultOrt: '', defaultDauer: 45, defaultDauerTalk: 15 }; }
+// Fachfarbe als Schrift (2026-12-24): das Englisch-Gelb war auf Weiss kaum zu lesen (Kontrast 1,9,
+// noetig sind 4,5) und ein weisses "E" darauf ebenso. Rahmen und Flaechen behalten die Fachfarbe;
+// Text und Piktogramme nehmen fachSchrift() - so weit abgedunkelt wie noetig, Mathe-Blau bleibt -
+// und Text AUF der Fachfarbe fachAuf(). grund = der dunkelste Untergrund, auf dem es steht.
+function farbeMischen(a, b, anteil) {
+  const teil = (f, i) => parseInt(f.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return '#' + [0, 1, 2].map(i => Math.round(teil(a, i) * (1 - anteil) + teil(b, i) * anteil).toString(16).padStart(2, '0')).join('');
+}
+function farbKontrast(a, b) {
+  const hell = f => [0.2126, 0.7152, 0.0722].reduce((summe, w, i) => {
+    const v = parseInt(f.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+    return summe + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const [x, y] = [hell(a), hell(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function fachSchrift(farbe, grund = '#f0f0f0') {
+  if (!/^#[0-9a-f]{6}$/i.test(farbe || '')) return farbe;   // z.B. var(--md-...)
+  let f = farbe;
+  for (let anteil = 0.04; farbKontrast(f, grund) < 4.5 && anteil < 1; anteil += 0.04) f = farbeMischen(farbe, '#000000', anteil);
+  return f;
+}
+function fachAuf(farbe) {
+  return !/^#[0-9a-f]{6}$/i.test(farbe || '') || farbKontrast(farbe, '#ffffff') >= 4.5 ? '#ffffff' : '#1c1b1f';
+}
+// Der Fach-Knopf (Talks, Wuensche, Personen-Fenster): gewaehlt gefuellt, sonst nur umrandet.
+function fachKnopfStil(farbe, an) {
+  return an ? `background:${farbe};border-color:${farbe};color:${fachAuf(farbe)};` : `color:${fachSchrift(farbe)};border-color:${farbe}66;`;
+}
 function subjectById(id) { return subjectsMeta.find(s => s.id === id) || subjectByKey('mathe'); }
 // Vorgaben je Fach pro Halbjahr (von der Fachlernbegleitung über die Fach-Einstellungen gesetzt):
 // wie viele Talks/Zuhör-Termine Pflicht sind und wie viele freiwillig obendrauf angeboten werden.

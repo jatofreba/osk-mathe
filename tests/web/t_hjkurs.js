@@ -28,7 +28,7 @@ let h = bau(ich({ mathe: 'E', englisch: 'G' }), null);
 pruefe('H1 die Kursung steht neben dem Fach',
   h.includes('>E-Kurs<') && h.includes('>G-Kurs<'), h.slice(0, 600));
 pruefe('H1b E gruen, G gelb - wie sonst auch im Projekt',
-  h.includes('pill-green" style="font-size:10px;">E-Kurs') && h.includes('pill-yellow" style="font-size:10px;">G-Kurs'), '');
+  h.includes('pill-green" style="font-size:11px;">E-Kurs') && h.includes('pill-yellow" style="font-size:11px;">G-Kurs'), '');
 pruefe('H2 Lernberatung ist nicht gekurst und bekommt keine Marke',
   (h.match(/-Kurs</g) || []).length === 2, h);
 

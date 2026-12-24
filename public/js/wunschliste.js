@@ -20,17 +20,17 @@ async function loadWuensche() {
 function wunschBadge(w) {
   const farbe = w.subjectColor || '#94a3b8';
   const buchstabe = (w.subjectName || '?').trim().charAt(0).toUpperCase();
-  return `<span class="lw-chip-subj" style="background:${farbe};">${escHtml(buchstabe)}</span>`;
+  return `<span class="lw-chip-subj" style="background:${farbe};color:${fachAuf(farbe)};">${escHtml(buchstabe)}</span>`;
 }
 
 function wunschStatusPille(w) {
   if (w.status === 'geplant') {
     const wann = w.terminDatum ? lwFmtDay(w.terminDatum) + (w.terminUhrzeit ? ' · ' + w.terminUhrzeit : '') : '';
-    return `<span class="pill pill-green" style="font-size:10px;">📅 Termin steht${wann ? ' · ' + escHtml(wann) : ''}</span>`;
+    return `<span class="pill pill-green" style="font-size:11px;">📅 Termin steht${wann ? ' · ' + escHtml(wann) : ''}</span>`;
   }
-  if (w.status === 'erledigt') return '<span class="pill" style="font-size:10px;">✓ erledigt</span>';
+  if (w.status === 'erledigt') return '<span class="pill" style="font-size:11px;">✓ erledigt</span>';
   if (w.status === 'abgelehnt') {
-    return `<span class="pill pill-red" style="font-size:10px;">✗ abgelehnt${w.notiz ? ' · ' + escHtml(w.notiz) : ''}</span>`;
+    return `<span class="pill pill-red" style="font-size:11px;">✗ abgelehnt${w.notiz ? ' · ' + escHtml(w.notiz) : ''}</span>`;
   }
   return '';
 }
@@ -176,7 +176,7 @@ function renderWuenscheAdmin() {
   const knopf = (wert, name, farbe, n) => {
     const an = fach === wert;
     return `<button type="button" class="subject-btn${an ? ' active' : ''}" aria-pressed="${an}"
-      style="${an ? `background:${farbe};border-color:${farbe};` : `color:${farbe};border-color:${farbe}66;`}"
+      style="${fachKnopfStil(farbe, an)}"
       onclick="wunschFachWaehlen('${wert}')">${escHtml(name)} · ${n}</button>`;
   };
   const schalter = `<div class="subject-switch" role="group" aria-label="Wünsche nach Fach" style="margin-bottom:10px;">${

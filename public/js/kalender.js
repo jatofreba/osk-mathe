@@ -227,13 +227,13 @@ function renderCalendar() {
       // Fuer die Lernbegleitung ist "gebucht" der Normalfall und darf die Farbe nicht
       // verlieren - sonst ist der ganze Monat grau und die Faecher-Legende gelogen.
       const style = {
-        mine:   `background:${subj.color};color:#fff;border-color:${subj.color};`,
+        mine:   `background:${subj.color};color:${fachAuf(subj.color)};border-color:${subj.color};`,
         eingeladen: 'background:#fef9c3;color:#854d0e;border-color:#ca8a04;',
         offengeblieben: 'background:#eef1f5;color:#64748b;border-color:#cbd5e1;',
-        join:   `background:${subj.colorBg};color:${subj.color};border-color:${subj.color}66;`,
-        free:   `background:#fff;color:${subj.color};border-color:${subj.color}88;`,
+        join:   `background:${subj.colorBg};color:${fachSchrift(subj.color)};border-color:${subj.color}66;`,
+        free:   `background:#fff;color:${fachSchrift(subj.color)};border-color:${subj.color}88;`,
         closed: isAdminView
-          ? `background:${subj.colorBg};color:${subj.color};border-color:${subj.color}66;`
+          ? `background:${subj.colorBg};color:${fachSchrift(subj.color)};border-color:${subj.color}66;`
           : 'background:#eef1f5;color:#64748b;border-color:#cbd5e1;',
       }[zustand];
       return `<div class="cal-ev" style="${style}" title="${escHtml(subj.name + ' ' + (it.uhrzeit||'') + ' ' + (it.typ==='input'?'Fachbüro':talkName(it)) + ' · ' + st)}">${lwIcon(it.typ)}${escHtml(it.uhrzeit || (it.typ==='input'?'FaBü':talkName(it)))}</div>`;
@@ -277,7 +277,7 @@ function renderCalDetail() {
     const subj = subjectById(it.subjectId);
     // Farbiges SVG statt Emoji: 📘 war bei jedem Fach gleich blau, dadurch sah ein
     // Englisch-Fachbüro aus wie ein Mathe-Termin.
-    const icon = `<span style="color:${subj.color};">${lwIcon(it.typ)}</span>`;
+    const icon = `<span style="color:${fachSchrift(subj.color)};">${lwIcon(it.typ)}</span>`;
     const typLabel = subj.nurZugewiesen ? subj.name
       : lwTerminName(it, subj);
     const teacherLabel = (it.typ === 'input' && it.teacherUsername) ? ' · Lernbegleitung: ' + escHtml(formatTeacherShort(it.teacherUsername)) : '';
@@ -287,7 +287,7 @@ function renderCalDetail() {
       return `<div class="stat-card" style="margin-bottom:8px;border-left:3px solid var(--md-outline-variant);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div><span style="text-decoration:line-through;color:var(--md-on-surface-variant);">${icon} <strong>${escHtml(typLabel)}</strong> · ${meta}</span>
-            <span class="pill" style="font-size:10px;">🤒 fällt aus – Lernbegleitung krank</span></div>
+            <span class="pill" style="font-size:11px;">🤒 fällt aus – Lernbegleitung krank</span></div>
           ${isAdmin ? `<button class="btn-act btn-outline" onclick="openAusfall(${it.id})">↩ Findet doch statt</button>` : ''}
         </div></div>`;
     }
@@ -301,9 +301,9 @@ function renderCalDetail() {
       // Ein eigenes Thema setzt man nur auf einem komplett freien Termin.
       const nurAnfragen = it.typ === 'input' && !!it.slotThema && !subj.nurZugewiesen;
       if (!isAdmin) actions = slotVorbei(it)
-        ? `<span class="pill" style="font-size:10px;">Termin ist vorbei</span>`
+        ? `<span class="pill" style="font-size:11px;">Termin ist vorbei</span>`
         : it.geschlossen
-        ? `<span class="pill" style="font-size:10px;">Keine weiteren Anmeldungen</span>`
+        ? `<span class="pill" style="font-size:11px;">Keine weiteren Anmeldungen</span>`
         : nurAnfragen
           ? `<button class="btn-act btn-outline" onclick="calRequestJoin(${it.id})">Mitmachen</button>`
           : `<button class="btn-act btn-blue" onclick="openCalBookModal(${it.id})">${it.typ==='input'?(it.gruppenarbeit?'👥 Gruppenarbeit buchen':'FaBü buchen'):escHtml(talkName(it)) + ' anmelden'}</button>`;
@@ -321,7 +321,7 @@ function renderCalDetail() {
         // Eigener Talk: weitere einladen oder ausladen (2026-12-09, vorher im Talks-Reiter).
         actions = `<button class="btn-act btn-outline" onclick="openEigenerTalk(${Number(it.session_id)}, ${Number(it.subjectId)})">👥 Einladen / ausladen</button>`;
       } else if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'eingeladen' && slotVorbei(it)) {
-        actions = `<span class="pill" style="font-size:10px;">Termin ist vorbei</span>`;
+        actions = `<span class="pill" style="font-size:11px;">Termin ist vorbei</span>`;
       } else if (!isAdmin && it.mineAsListener && it.myInvitationStatus === 'eingeladen' && it.presentedStatus === 'ausstehend') {
         actions = `<button class="btn-act btn-green" onclick="calRespondInvite(${it.myInvitationId}, true)">Annehmen</button>
                    <button class="btn-cancel" onclick="calRespondInvite(${it.myInvitationId}, false)">Ablehnen</button>`;
@@ -361,7 +361,7 @@ function renderCalDetail() {
           ? editBtn + `<button class="btn-act btn-red" onclick="calCancelSession(${it.session_id})">Stornieren</button>`
           : editBtn + `<button class="btn-act btn-red" onclick="calDeleteSlot(${it.id})">Löschen</button>`;
       } else {
-        actions = `<span class="pill" style="font-size:10px;">Termin einer anderen Lernbegleitung</span>`;
+        actions = `<span class="pill" style="font-size:11px;">Termin einer anderen Lernbegleitung</span>`;
       }
       // Admin darf bei Fachbüro-Terminen direkt Schüler:innen einladen - bei Erstellung (noch offen)
       // UND nachträglich (schon gebucht, weitere Personen dazu).
@@ -392,7 +392,7 @@ function renderCalDetail() {
     return `<div class="stat-card" style="margin-bottom:8px;border-left:3px solid ${subj.color};">
       <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;">
         <div>
-          <div>${icon} <strong>${typLabel}</strong> ${it.booked ? '<span class="pill pill-green" style="font-size:10px;">✓ gebucht</span>' : '<span class="pill pill-yellow" style="font-size:10px;">○ offen</span>'}${it.geschlossen ? ' <span class="pill" style="font-size:10px;">🔒 keine weiteren Anmeldungen</span>' : ''}</div>
+          <div>${icon} <strong>${typLabel}</strong> ${it.booked ? '<span class="pill pill-green" style="font-size:11px;">✓ gebucht</span>' : '<span class="pill pill-yellow" style="font-size:11px;">○ offen</span>'}${it.geschlossen ? ' <span class="pill" style="font-size:11px;">🔒 keine weiteren Anmeldungen</span>' : ''}</div>
           <div style="color:var(--md-on-surface-variant);font-size:12px;">${meta}</div>
           <div style="margin-top:4px;">${body}</div>
         </div>
@@ -538,16 +538,16 @@ function calInviteeListHtml(it) {
         ? ` <button type="button" class="aw-btn" onclick="calDecideRequest(${iv.id}, true)" title="Anfrage zusagen" aria-label="Anfrage zusagen">✓</button>`
           + ` <button type="button" class="aw-btn aw-btn-rot" onclick="calDecideRequest(${iv.id}, false)" title="Anfrage ablehnen" aria-label="Anfrage ablehnen">✗</button>`
         : '';
-      return `<span class="pill pill-yellow" style="font-size:10px;" title="Möchte mitmachen">${escHtml(iv.username)} ⏳ fragt an${decide}</span>`;
+      return `<span class="pill pill-yellow" style="font-size:11px;" title="Möchte mitmachen">${escHtml(iv.username)} ⏳ fragt an${decide}</span>`;
     }
     const s = invStatusIcon(iv);
     const att = iv.attendedStatus === 'erledigt' ? ' 👂' : iv.attendedStatus === 'nicht_erledigt' ? ' 🚫' : '';
     const removeBtn = (canRemove && (it.typ === 'input' || iv.attendedStatus === 'ausstehend') && iv.id)
       ? ` <button type="button" class="aw-btn aw-btn-weg" onclick="calRemoveInvitee(${iv.id})" title="Aus dem Termin entfernen" aria-label="Aus dem Termin entfernen">×</button>`
       : '';
-    return `<span class="pill pill-blue" style="font-size:10px;">${escHtml(iv.username)} ${s}${att}${removeBtn}</span>`;
+    return `<span class="pill pill-blue" style="font-size:11px;">${escHtml(iv.username)} ${s}${att}${removeBtn}</span>`;
   }).join(' ');
-  return `<div style="margin-top:5px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;"><span style="font-size:11px;color:var(--md-on-surface-variant);">${it.typ === 'input' ? 'Dabei:' : 'Eingeladen:'}</span> ${pills}</div>`;
+  return `<div style="margin-top:5px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;"><span style="font-size:12px;color:var(--md-on-surface-variant);">${it.typ === 'input' ? 'Dabei:' : 'Eingeladen:'}</span> ${pills}</div>`;
 }
 
 // Prominente Liste aller offenen Einladungen (monatsunabhängig), damit Eingeladene sie nicht verpassen.
@@ -664,7 +664,7 @@ function eigeneLzkAnfragenHtml() {
       const abgelehnt = l.anfrage === 'abgelehnt';
       return `<div class="stat-card" style="margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div>${abgelehnt ? '<span class="pill pill-red" style="font-size:10px;">✗ abgelehnt</span>' : '<span class="pill pill-yellow" style="font-size:10px;">⏳ wartet auf die Lernbegleitung</span>'}
+          <div>${abgelehnt ? '<span class="pill pill-red" style="font-size:11px;">✗ abgelehnt</span>' : '<span class="pill pill-yellow" style="font-size:11px;">⏳ wartet auf die Lernbegleitung</span>'}
             <strong>${escHtml(subj.name)}-LZK</strong><br>
             <span style="color:var(--md-on-surface-variant);font-size:12px;">${escHtml(lzkTitel(l))} · ${wunsch}</span></div>
           <button class="btn-cancel" onclick="lzkZurueck(${l.id})">${abgelehnt ? 'Ausblenden' : 'Zurückziehen'}</button>

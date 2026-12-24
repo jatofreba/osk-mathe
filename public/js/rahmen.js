@@ -36,7 +36,7 @@ async function showApp() {
         .filter(x => x.kurs)
         .map(({ subj, kurs }) =>
           `<span class="bar-kurs-fach" title="${escHtml(subj.name)}: ${escHtml(kurs)}-Kurs">`
-          + `<span class="lw-chip-subj" style="background:${subj.color};">${escHtml((subj.name || '?').charAt(0).toUpperCase())}</span>`
+          + `<span class="lw-chip-subj" style="background:${subj.color};color:${fachAuf(subj.color)};">${escHtml((subj.name || '?').charAt(0).toUpperCase())}</span>`
           + `${escHtml(kurs)}</span>`);
       barKurs.innerHTML = teile.join('');
       barKurs.className = 'pill';

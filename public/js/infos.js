@@ -78,7 +78,7 @@ function infoKarteHtml(e, opt = {}) {
   const offen = _infoAufgeklappt.has(e.id);
   const name = e.titel || (e.art === 'news' ? 'Info' : 'Karte');
   const badge = fach
-    ? `<span class="lw-chip-subj" style="background:${fach.color};" title="${escHtml(fach.name)}">${escHtml(fach.name.charAt(0).toUpperCase())}</span>` : '';
+    ? `<span class="lw-chip-subj" style="background:${fach.color};color:${fachAuf(fach.color)};" title="${escHtml(fach.name)}">${escHtml(fach.name.charAt(0).toUpperCase())}</span>` : '';
   const aktionen = opt.admin ? `<span class="info-aktionen">${opt.knoepfe || ''}<button type="button" class="btn-icon"
       title="Bearbeiten" aria-label="„${escHtml(name)}“ bearbeiten" onclick="openInfoForm('${e.art}', ${e.id})">✎</button></span>` : '';
   return `<div class="info-karte" style="--info-rand:${f.rand};--info-grund:${f.grund};">

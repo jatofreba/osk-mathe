@@ -31,7 +31,7 @@
 .mw-bar-ok{color:#15803d;font-weight:700;font-size:15px;margin-bottom:2px;}
 .mw-bar-thema,.mw-bar-hint{color:var(--md-on-surface-variant);}
 .mw-bar-btn{
-  padding:7px 16px;border:none;border-radius:99px;cursor:pointer;white-space:nowrap;
+  min-height:36px;padding:7px 16px;border:none;border-radius:99px;cursor:pointer;white-space:nowrap;
   background:var(--md-primary);color:var(--md-on-primary);
   font-size:12.5px;font-weight:700;font-family:inherit;
 }
@@ -41,7 +41,7 @@
 .aw-btn{
   cursor:pointer;font-weight:800;color:#15803d;
   background:none;border:none;font-family:inherit;font-size:inherit;
-  padding:1px 3px;border-radius:4px;line-height:1;
+  min-width:32px;min-height:32px;margin:-7px 0;padding:1px 3px;border-radius:8px;line-height:1;   /* groesser als die Marke, ohne sie aufzublaehen */
 }
 .aw-btn:hover{background:rgba(0,0,0,.06);}
 .aw-btn:focus-visible{outline:2px solid var(--md-primary);outline-offset:1px;}

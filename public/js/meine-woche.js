@@ -150,7 +150,7 @@ function mwLzkChip(l) {
   return `<div class="lw-chip mw-lzk" style="border-left-color:${subj.color};border-left-style:dashed;" title="${escHtml(titel)}" aria-label="${escHtml(titel)}"
     role="button" tabindex="0" onclick="mwLzkZumKalender('${l.datumIso}')"
     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwLzkZumKalender('${l.datumIso}');}">
-    <div class="lw-chip-time" style="color:${subj.color};">📝 ${escHtml(subj.name)}-LZK</div>
+    <div class="lw-chip-time" style="color:${fachSchrift(subj.color)};">📝 ${escHtml(subj.name)}-LZK</div>
     <div class="lw-chip-meta">${lzkErgebnisPill(l)} ${escHtml(lzkTitel(l))}</div>
   </div>`;
 }

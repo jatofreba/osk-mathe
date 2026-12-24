@@ -10,7 +10,7 @@
 table{width:100%;border-collapse:collapse;min-width:700px;}
 th{
   background:var(--md-surface-container-low);
-  font-size:11px;       /* Label Small */
+  font-size:12px;       /* Label Small */
   font-weight:500;
   letter-spacing:.8px;
   text-transform:uppercase;
@@ -33,19 +33,20 @@ tr:hover td{background:var(--md-surface-container-low);}
 /* Group pills */
 .gpill{
   display:inline-block;
-  font-size:10px;
+  font-size:11px;
   font-weight:500;
   letter-spacing:.5px;
   padding:2px 8px;
   border-radius:99px;
   margin:1px;
 }
-.gpill-ok{background:var(--md-success-container);color:var(--md-success);}
+.gpill-ok{background:var(--md-success-container);color:#15803d;}
 .gpill-partial{background:#fffbeb;color:#92400e;}
 .gpill-none{background:var(--md-surface-container);color:var(--md-on-surface-variant);}
 
 .action-btns{display:flex;gap:4px;}
 .btn-icon{
+  min-width:36px;min-height:36px;
   padding:6px 10px;
   border-radius:var(--md-r-sm);
   font-size:13px;

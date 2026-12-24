@@ -128,10 +128,10 @@ async function loadPickerData() {
             <div class="trophy-fill${pct>=100?' trophy-perfect':''}" style="width:${Math.min(100,pct)}%;background:${fillColor};"></div>
           </div>
           <div class="trophy-milestones">
-            <span>0</span><span style="color:#16a34a;">▲ 25%</span><span style="color:#2563eb;">▲ 50%</span><span style="color:#7c3aed;">▲ 75%</span><span>100%</span>
+            <span>0</span><span style="color:#15803d;">▲ 25%</span><span style="color:#2563eb;">▲ 50%</span><span style="color:#7c3aed;">▲ 75%</span><span>100%</span>
           </div>
-          <div style="font-size:11px;color:var(--ink2);margin-top:8px;">${pctText}</div>
-          ${mf.imHj ? `<div style="font-size:11px;color:var(--ink2);margin-top:2px;">Insgesamt (alle Halbjahre): ${totalEarned} von ${totalMax} Flammen</div>` : ''}
+          <div style="font-size:12px;color:var(--ink2);margin-top:8px;">${pctText}</div>
+          ${mf.imHj ? `<div style="font-size:12px;color:var(--ink2);margin-top:2px;">Insgesamt (alle Halbjahre): ${totalEarned} von ${totalMax} Flammen</div>` : ''}
           <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
             ${mf.teile.map(([icon, label, earned, max, bonus]) => {
               // Bonus (Fachbuero-Flammen): ohne Balken, nur "+n".
@@ -155,7 +155,7 @@ async function loadPickerData() {
       <div class="trophy-lb-col rank-col">
         <div class="trophy-panel">
           <div class="trophy-panel-title">Rangliste – Quote</div>
-          <div style="font-size:11px;color:var(--ink2);margin-bottom:10px;">% der für dich erreichbaren Flammen${lbWas ? ' – ' + lbWas : ''}</div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:10px;">% der für dich erreichbaren Flammen${lbWas ? ' – ' + lbWas : ''}</div>
           ${ranglisteHtml(lbNachQuote(lbRows), {
             wert: s => (lbQuote(s) === null ? '–' : lbQuote(s) + ' %'),
             balken: s => lbQuote(s) || 0,
@@ -165,7 +165,7 @@ async function loadPickerData() {
         </div>
         <div class="trophy-panel">
           <div class="trophy-panel-title">Rangliste – Flammen</div>
-          ${lbWas ? `<div style="font-size:11px;color:var(--ink2);margin-bottom:10px;">${lbWas}</div>` : ''}
+          ${lbWas ? `<div style="font-size:12px;color:var(--ink2);margin-bottom:10px;">${lbWas}</div>` : ''}
           ${ranglisteHtml(lbRows, {
             wert: s => '🔥 ' + s.pokale,
             balken: s => (lbSpitze ? Math.min(100, Math.round(s.pokale / lbSpitze * 100)) : 0),
@@ -224,7 +224,7 @@ async function loadPickerData() {
 
     const trophyStr = earnedTrophies > 0
       ? `<span style="font-size:12px;font-weight:500;">🔥 ${earnedTrophies} / ${maxTrophies}</span>`
-      : `<span style="font-size:12px;color:#aaa;">🔥 0 / ${maxTrophies}</span>`;
+      : `<span style="font-size:12px;color:#64748b;">🔥 0 / ${maxTrophies}</span>`;
 
     const badges = groupEntries.map(([g, st]) => {
       const cls = st.stationsOk ? 'gpill-ok' : st.done > 0 ? 'gpill-partial' : 'gpill-none';

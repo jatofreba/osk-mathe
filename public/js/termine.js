@@ -567,7 +567,7 @@ function tvZeile(t) {
     <input type="checkbox" id="tv-cb-${t.id}" ${an ? 'checked' : ''} ${t.bewertet ? 'disabled' : ''} onchange="tvWaehlen(${t.id}, this.checked)"
       aria-label="${escHtml(tag + ' ' + (t.uhrzeit || '') + ' ' + art + ' ' + subj.name)} auswählen">
     <span class="tv-wann">${escHtml(tag)}${t.uhrzeit ? ' · ' + escHtml(t.uhrzeit) : ''}</span>
-    <span class="tv-art" style="color:${subj.color};">${lwIcon(t.typ)} ${escHtml(art)} · ${escHtml(subj.name)}</span>
+    <span class="tv-art" style="color:${fachSchrift(subj.color)};">${lwIcon(t.typ)} ${escHtml(art)} · ${escHtml(subj.name)}</span>
     ${_tv.superAdmin ? `<span class="tv-wer">${escHtml(t.adminName || '–')}</span>` : ''}
     <span class="tv-was">${t.thema ? '„' + escHtml(t.thema) + '“' : ''}</span>
     ${belegung}${sperre}

@@ -170,7 +170,7 @@ function talkName(s) {
 // Termin geht (z.B. die Kursanzeige in der Topbar) - dann bleibt der Badge eckig.
 function lwBadge(typ, buchstabe, farbe) {
   return `<span class="lw-chip-subj${typ === 'talk' ? ' is-talk' : ''}" `
-    + `style="background:${farbe};">${escHtml(buchstabe)}</span>`;
+    + `style="background:${farbe};color:${fachAuf(farbe)};">${escHtml(buchstabe)}</span>`;
 }
 
 // Buchbar = noch frei: niemand hat gebucht, der Termin nimmt Anmeldungen an und
@@ -235,7 +235,7 @@ function lwChip(s) {
   const titleParts = [s.subjectName, typLabel, s.uhrzeit, s.ort, s.booked ? (s.thema ? s.thema + ' · ' : '') + stand : (lwBuchbar(s) ? 'frei buchbar' : 'nicht mehr buchbar')];
   return `<div class="lw-chip ${lwFreiKlasse(s)}" style="border-left-color:${color};"
     title="${escHtml(titleParts.filter(Boolean).join(' · '))}">
-    <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
+    <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${fachSchrift(color)};">${lwIcon(s.typ)}</span>${lwTimeRange(s.uhrzeit, s.dauer)}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
     <div class="lw-chip-meta">${metaText}</div>
   </div>`;
 }
@@ -312,7 +312,7 @@ async function loadLoginWeek() {
       const color = s.subjectColor || '#94a3b8';
       const subjLetter = (s.subjectName || '?').trim().charAt(0).toUpperCase();
       return `<div class="lw-chip" style="margin-bottom:3px;border-left-color:${color};">
-        <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${lwFmtDay(s.datum)}${s.uhrzeit ? ' · ' + lwTimeRange(s.uhrzeit, s.dauer) : ''}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
+        <div class="lw-chip-time">${lwBadge(s.typ, subjLetter, color)}<span style="color:${fachSchrift(color)};">${lwIcon(s.typ)}</span>${lwFmtDay(s.datum)}${s.uhrzeit ? ' · ' + lwTimeRange(s.uhrzeit, s.dauer) : ''}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}</div>
         <div class="lw-chip-meta">${s.booked ? (s.thema ? escHtml(s.thema) : 'gebucht')
           : (s.slotThema ? escHtml(s.slotThema) + ' · frei' : 'frei')}</div>
       </div>`;
@@ -418,7 +418,7 @@ function mwChip(s) {
     .filter(Boolean).join(' · ');
   const desc = `title="${escHtml(full)}" aria-label="${escHtml(full)}"`;
   const badge = lwBadge(s.typ, subjLetter, neutral ? 'var(--md-outline-variant)' : color);
-  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : color};">${lwIcon(s.typ)}</span>`;
+  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : fachSchrift(color)};">${lwIcon(s.typ)}</span>`;
 
   // Thema steht hinter dem Status in derselben Zeile - zusammen mit der Lernbegleitung
   // ist das alles, was man braucht, um sich fuer ein Angebot zu entscheiden.
@@ -428,7 +428,7 @@ function mwChip(s) {
     s.teacherUsername ? escHtml(formatTeacherShort(s.teacherUsername)) : '',
   ].filter(Boolean).join(' · ');
 
-  const chipStyle = (neutral || (state === 'taken' && !lwPlaetzeFrei(s)) || state === 'zu') ? '' : ` style="border-left-color:${color};color:${color};"`;
+  const chipStyle = (neutral || (state === 'taken' && !lwPlaetzeFrei(s)) || state === 'zu') ? '' : ` style="border-left-color:${color};color:${fachSchrift(color)};--fach:${color};"`;
   // Gruen/grau nur fuer "frei" und "fremd vergeben" - eigene, eingeladene und
   // angefragte Termine haben ihre eigene Kennzeichnung, der Konflikt ist ohnehin grau.
   // Ein fremd gebuchtes Fachbuero, bei dem man mitmachen kann, ist gruen.
@@ -549,7 +549,7 @@ function lwSerieChip(g, opt) {
     themaText ? 'Thema: ' + themaText : '', 'antippen zeigt die einzelnen Termine']
     .filter(Boolean).join(' · ');
   const desc = `title="${escHtml(full)}" aria-label="${escHtml(full)}"`;
-  const kopfZeit = `${lwBadge(s.typ, subjLetter, color)}<span style="color:${color};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}`;
+  const kopfZeit = `${lwBadge(s.typ, subjLetter, color)}<span style="color:${fachSchrift(color)};">${lwIcon(s.typ)}</span>${zeit}${lwTypText(s.typ, s.gruppenarbeit, s.bezeichnung)}`;
   // Kompakt (Schueler:innen-Woche, 2026-12-03): der Stand neben der Zeit, wenn er passt (sonst darunter,
   // ohne Trennpunkt - s. .mw-leise-kopf), ein Thema darunter.
   const inhalt = opt.leise
@@ -559,7 +559,7 @@ function lwSerieChip(g, opt) {
       <div class="lw-chip-meta"><span class="mw-chip-status">${anzahl} · <span class="lw-frei">${stand}</span></span>${thema}<span class="mw-serie-pfeil">▸</span></div>
       ${meta ? `<div class="lw-chip-meta lw-chip-sub">${meta}</div>` : ''}`;
   return `<div class="mw-serie">
-    <div class="lw-chip mw-serie-kopf${opt.leise ? ' mw-leise' : ''} ${frei || plaetze ? 'ist-frei' : 'ist-vergeben'}" style="border-left-color:${color};color:${color};" ${desc}
+    <div class="lw-chip mw-serie-kopf${opt.leise ? ' mw-leise' : ''} ${frei || plaetze ? 'ist-frei' : 'ist-vergeben'}" style="border-left-color:${color};color:${fachSchrift(color)};--fach:${color};" ${desc}
       role="button" tabindex="0" aria-expanded="false" onclick="mwSerieToggle(this)"
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mwSerieToggle(this);}">
       ${inhalt}
@@ -618,14 +618,14 @@ function awReiheHtml(g) {
   const plaetze = g.slots.some(lwPlaetzeFrei);
   // Farbe wie bei awChip: fremd und voll = grau; eigene, mit Platz oder Gruppenarbeit in Fachfarbe.
   const neutral = !isMine && !plaetze && !s.gruppenarbeit;
-  const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${color};"`;
+  const chipStyle = neutral ? '' : ` style="border-left-color:${color};color:${fachSchrift(color)};--fach:${color};"`;
   const subjLetter = (subj.name || '?').trim().charAt(0).toUpperCase();
   const badge = lwBadge(s.typ, subjLetter, neutral ? 'var(--md-outline-variant)' : color);
-  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : color};">${lwIcon(s.typ)}</span>`;
+  const icon = `<span style="color:${neutral ? 'var(--md-on-surface-variant)' : fachSchrift(color)};">${lwIcon(s.typ)}</span>`;
   const zeit = `${lwFmtMin(g.start)}–${lwFmtMin(g.ende)}`;
   const themaText = s.thema || '';
   const status = [
-    isMine ? `<span class="mw-chip-status" style="color:${color};">von dir</span>` : '',
+    isMine ? `<span class="mw-chip-status" style="color:${fachSchrift(color)};">von dir</span>` : '',
     plaetze ? '<span class="mw-chip-status lw-frei">noch Plätze frei</span>' : '',
     themaText ? `„${escHtml(themaText)}“` : '',
   ].filter(Boolean).join(' · ');

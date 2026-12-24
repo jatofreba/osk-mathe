@@ -145,7 +145,7 @@ function renderHalbjahr() {
     const ich = hjData.students[0];
     el.innerHTML = (!ich || !hjSelected)
       ? '<div style="color:var(--md-on-surface-variant);font-size:13px;">Noch keine Aktivitäten erfasst. Sobald du einen Talk hältst, im Fachbüro warst oder eine LZK schreibst, steht das hier.</div>'
-      : `${hjAnwahlHtml()}<div style="font-size:11px;color:var(--md-on-surface-variant);margin-bottom:8px;">
+      : `${hjAnwahlHtml()}<div style="font-size:12px;color:var(--md-on-surface-variant);margin-bottom:8px;">
            Alles, was im Halbjahr ${escHtml(hjSelected)} zusammengekommen ist. Oben das Halbjahr wechseln, um ältere anzusehen.
          </div>${hjDetailHtml(ich, null)}`;
     return;
@@ -159,7 +159,7 @@ function renderHalbjahr() {
   const emptyB = { lzk:[], stationDetails:[], stationsCompleted:0, lastLzk:null, lastStation:null, lastActivity:null, bySubject:{} };
   const bucketOf = (s) => (s.byHalbjahr || {})[hjSelected] || emptyB;
   const dash = '<span style="color:var(--md-on-surface-variant);">–</span>';
-  const sub = (d) => d ? `<div style="font-size:10px;color:var(--md-on-surface-variant);">${hjFmtDate(d)}</div>` : '';
+  const sub = (d) => d ? `<div style="font-size:11px;color:var(--md-on-surface-variant);">${hjFmtDate(d)}</div>` : '';
   // Talks je Rolle (Wunsch einer Kollegin, 2026-11-18): jeder Talk einzeln, der neueste zuerst -
   // 🔥 je Flamme, ○ = hat stattgefunden ohne Flamme, ✗ = nicht gehalten bzw. nicht teilgenommen.
   // Dahinter, was noch aussteht: ⏳ = vorbei, aber noch nicht bewertet, 📅 = angemeldet, kommt
@@ -305,7 +305,7 @@ function renderHalbjahr() {
         + formateHier.map(f => `
         <td>${formatZelle(s, subj, f)}</td>`).join('');
       return `<tr style="cursor:pointer;${nothing ? 'background:#fef2f2;' : ''}" onclick="openHjDetail(${s.id},'${subj.key}')" title="Details anzeigen">
-        <td><strong>${escHtml(s.username)}</strong>${isMathe && b.lastActivity ? `<div style="font-size:10px;color:var(--md-on-surface-variant);">zuletzt aktiv ${hjFmtDate(b.lastActivity)}</div>` : ''}</td>${zellen}
+        <td><strong>${escHtml(s.username)}</strong>${isMathe && b.lastActivity ? `<div style="font-size:11px;color:var(--md-on-surface-variant);">zuletzt aktiv ${hjFmtDate(b.lastActivity)}</div>` : ''}</td>${zellen}
       </tr>`;
     }).join('');
 
@@ -349,25 +349,25 @@ function hjDetailHtml(s, subjectKey, opt = {}) {
   // Ein Termin, der erst noch kommt, ist etwas anderes - sonst sieht es aus, als waere
   // da etwas liegengeblieben.
   const heuteHj = new Date().toISOString().slice(0, 10);
-  const fabuePill = t => t.status === 'erledigt' ? '<span class="pill pill-green" style="font-size:10px;">✓ teilgenommen</span>'
-    : t.status === 'nicht_erledigt' ? '<span class="pill pill-red" style="font-size:10px;">✗ unentschuldigt gefehlt</span>'
-    : (t.datum && t.datum > heuteHj) ? '<span class="pill pill-blue" style="font-size:10px;">📅 steht noch an</span>'
-    : '<span class="pill pill-yellow" style="font-size:10px;">⏳ noch offen</span>';
+  const fabuePill = t => t.status === 'erledigt' ? '<span class="pill pill-green" style="font-size:11px;">✓ teilgenommen</span>'
+    : t.status === 'nicht_erledigt' ? '<span class="pill pill-red" style="font-size:11px;">✗ unentschuldigt gefehlt</span>'
+    : (t.datum && t.datum > heuteHj) ? '<span class="pill pill-blue" style="font-size:11px;">📅 steht noch an</span>'
+    : '<span class="pill pill-yellow" style="font-size:11px;">⏳ noch offen</span>';
   // Talks: Flammen bzw. Status wie in der Tabelle (seit 2026-11-18 stehen auch ✗, noch nicht
   // bewertete und angemeldete Talks in der Liste).
   const talkStand = t => t.status === 'erledigt'
-      ? (t.pokale ? '🔥'.repeat(t.pokale) : '<span class="pill pill-green" style="font-size:10px;">○ ohne Flamme</span>')
+      ? (t.pokale ? '🔥'.repeat(t.pokale) : '<span class="pill pill-green" style="font-size:11px;">○ ohne Flamme</span>')
     : t.status === 'nicht_erledigt'
-      ? `<span class="pill pill-red" style="font-size:10px;">✗ ${t.role === 'gehalten' ? 'nicht gehalten' : 'nicht teilgenommen'}</span>`
-    : (t.datum && t.datum > heuteHj) ? '<span class="pill pill-blue" style="font-size:10px;">📅 steht noch an</span>'
-    : '<span class="pill pill-yellow" style="font-size:10px;">⏳ noch nicht bewertet</span>';
+      ? `<span class="pill pill-red" style="font-size:11px;">✗ ${t.role === 'gehalten' ? 'nicht gehalten' : 'nicht teilgenommen'}</span>`
+    : (t.datum && t.datum > heuteHj) ? '<span class="pill pill-blue" style="font-size:11px;">📅 steht noch an</span>'
+    : '<span class="pill pill-yellow" style="font-size:11px;">⏳ noch nicht bewertet</span>';
   const talkRow = t => `<div class="stat-card" style="margin-bottom:6px;">${t.role==='gehalten'?'🎤':'👂'} <strong>${escHtml(t.thema||'')}</strong> ${talkStand(t)} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${t.role}${t.mit?' mit '+escHtml(t.mit):''}${t.presenter?' bei '+escHtml(t.presenter):''} · ${hjFmtDate(t.datum)}</span></div>`;
   // Lernberatung: kein Fachbüro, einfach ein Termin, an dem man teilgenommen hat (oder nicht).
-  const teilnahmePill = t => t.status === 'erledigt' ? '<span class="pill pill-green" style="font-size:10px;">✓ teilgenommen</span>' : fabuePill(t);
+  const teilnahmePill = t => t.status === 'erledigt' ? '<span class="pill pill-green" style="font-size:11px;">✓ teilgenommen</span>' : fabuePill(t);
   const teilnahmeRow = t => `<div class="stat-card" style="margin-bottom:6px;"><strong>${escHtml(t.thema||'Termin')}</strong> ${teilnahmePill(t)} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${t.presenter?'bei '+escHtml(t.presenter)+' · ':''}${hjFmtDate(t.datum)}</span></div>`;
   const inputRow = t => `<div class="stat-card" style="margin-bottom:6px;">📘 <strong>${escHtml(t.thema||'')}</strong> ${fabuePill(t)}${t.pokale ? ' 🔥' : ''} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${t.role}${t.presenter?' bei '+escHtml(t.presenter):''} · ${hjFmtDate(t.datum)}</span></div>`;
   // Lerntheken-LZK: "Basis-LZK · Kreise und Zylinder"; freie LZK: ihr Thema.
-  const lzkRow = l => `<div class="stat-card" style="margin-bottom:6px;">🔥 <strong>${l.lerntheke ? escHtml(l.typ) + '-LZK' : 'LZK'}</strong> <span class="pill ${l.status==='bestanden'?'pill-green':l.status==='nicht_bestanden'?'pill-red':'pill-blue'}" style="font-size:10px;">${escHtml(l.status)}</span> ${l.pokale?'🔥'.repeat(l.pokale):''} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${escHtml(l.lerntheke ? hjLtTitle(l.lerntheke) : (l.thema || '–'))} · ${hjFmtDate(l.datum)}</span></div>`;
+  const lzkRow = l => `<div class="stat-card" style="margin-bottom:6px;">🔥 <strong>${l.lerntheke ? escHtml(l.typ) + '-LZK' : 'LZK'}</strong> <span class="pill ${l.status==='bestanden'?'pill-green':l.status==='nicht_bestanden'?'pill-red':'pill-blue'}" style="font-size:11px;">${escHtml(l.status)}</span> ${l.pokale?'🔥'.repeat(l.pokale):''} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${escHtml(l.lerntheke ? hjLtTitle(l.lerntheke) : (l.thema || '–'))} · ${hjFmtDate(l.datum)}</span></div>`;
   const lzkDesFachs = subj => (b.lzk || []).filter(l => l.subjectId == null ? subj.key === 'mathe' : l.subjectId === subj.id);
   const stationRow = st => `<div class="stat-card" style="margin-bottom:6px;">📚 ${escHtml(hjLtTitle(st.progress_key))} <span style="color:var(--md-on-surface-variant);font-size:12px;">· ${hjFmtDate(st.datum)}</span></div>`;
 
@@ -392,7 +392,7 @@ function hjDetailHtml(s, subjectKey, opt = {}) {
   const kursMarke = (subj) => {
     const k = fachKurs(s.subjectKurs, subj, s.kurs);
     if (!k) return '';
-    return `<span class="pill ${k === 'G' ? 'pill-yellow' : 'pill-green'}" style="font-size:10px;">${escHtml(k)}-Kurs</span>`;
+    return `<span class="pill ${k === 'G' ? 'pill-yellow' : 'pill-green'}" style="font-size:11px;">${escHtml(k)}-Kurs</span>`;
   };
 
   const subjSections = subjList.map(subj => {

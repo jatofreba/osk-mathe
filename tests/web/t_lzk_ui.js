@@ -2,7 +2,7 @@
 // Meine Woche, Fach-Einstellung, Halbjahr. Funktionen werden aus index.html
 // geschnitten und mit Attrappen ausgefuehrt.
 const fs = require('fs');
-const { lies, liesSeite } = require('../lib/quelle');
+const { lies, liesSeite, fachFarben } = require('../lib/quelle');
 const html = liesSeite();
 
 let ok = 0;
@@ -26,7 +26,7 @@ const STUBS = `
   const lwIcon = () => '<svg></svg>';
   const formatTeacherShort = u => u;
 `;
-const LZK_HELFER = ['function calDateStr(d) {', 'function calLzkZeigen(l) {', 'function lzkTitel(l) {',
+const LZK_HELFER = fachFarben() + ['function calDateStr(d) {', 'function calLzkZeigen(l) {', 'function lzkTitel(l) {',
   'function lzkErgebnisPill(l) {', 'function calLzkChip(lzks, isAdminView) {',
   'function lzkBewertenKnoepfe(l) {', 'function personKnopf(userId, name, fachKey, fett) {', 'function calLzkZeile(l, isAdmin) {'].map(schneide).join('\n');
 
