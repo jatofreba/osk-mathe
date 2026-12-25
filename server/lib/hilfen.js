@@ -3,7 +3,7 @@
 function safeJSON(s) {
   if (!s) return {};
   if (typeof s === 'object') return s; // pg already parsed JSON columns
-  try { return JSON.parse(s.replace(/^﻿/, '')); } catch { return {}; }
+  try { return JSON.parse(s.replace(/^\uFEFF/, '')); } catch { return {}; }
 }
 
 // Unerwarteter Fehler in einer Route (seit 2026-12-23): ins Server-Log (pm2 logs matheherz), sonst

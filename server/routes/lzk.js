@@ -217,7 +217,7 @@ router.get('/api/leaderboard', requireLogin, async (req, res) => {
     const progByUser = {};
     progRes.rows.forEach(row => {
       if (!progByUser[row.user_id]) progByUser[row.user_id] = {};
-      try { progByUser[row.user_id][row.key] = JSON.parse(row.value); } catch {}
+      try { progByUser[row.user_id][row.key] = JSON.parse(row.value); } catch { /* kein JSON: auslassen */ }
     });
     const lzkByUser = {};
     lzkRes.rows.forEach(row => {

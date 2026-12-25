@@ -20,7 +20,7 @@ Interaktive Lerntheken für den Mathematikunterricht mit Multi-User-Unterstützu
 
 | Komponente | Technologie |
 |---|---|
-| Backend | Node.js + Express |
+| Backend | Node.js + Express 5 |
 | Datenbank | PostgreSQL |
 | Session | express-session + connect-pg-simple |
 | Deployment | Ubuntu Server + PM2 |
@@ -92,11 +92,47 @@ node server.js
 ### Tests
 
 ```bash
-npm install --prefix tests   # einmalig
+npm ci                       # einmalig: Pakete des Projekts
+npm ci --prefix tests        # einmalig: pglite, eslint
 npm test
 ```
 
-Prüft Oberfläche, Server-Routen (gegen ein Postgres im Prozess) und das Python-Tool – ohne laufenden Server. Mehr in [tests/README.md](tests/README.md).
+Prüft Oberfläche, Server-Routen (gegen ein Postgres im Prozess), den Server mit den echten
+Paketen über HTTP und das Python-Tool – ohne laufenden Server. Mehr in [tests/README.md](tests/README.md).
+GitHub führt die Tests bei jedem Push aus, mit Node 18 und Node 26.
+
+---
+
+## Server
+
+`deploy.sh` läuft per cron: neuer Commit auf `origin/master` → `git reset --hard`, `npm install`
+(genau die Versionen aus `package-lock.json`), `pm2 restart matheherz`. Ein Push ist so nach
+etwa 20 Sekunden live.
+
+**Pakete aktualisieren:** `npm install paket@version`, dann `npm test` (vor allem `tests/echt`
+startet den Server mit den neuen Paketen) – `package.json` und `package-lock.json` zusammen
+einchecken.
+
+### Node-Version auf dem Server wechseln (18 → 26)
+
+Node 18 bekommt seit 30.04.2025 keine Sicherheits-Updates mehr; Node 26 ist die
+Langzeitversion bis 30.04.2029. Die App ist mit beiden getestet. Braucht `sudo` auf dem Server:
+
+```bash
+node -v && which node                 # was läuft jetzt (meist /usr/bin/node aus apt)
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
+sudo apt-get install -y nodejs        # Ubuntu/Debian, NodeSource
+node -v                               # → v26.x
+cd /opt/matheherz && npm ci           # Pakete frisch für die neue Version
+pm2 update                            # pm2 selbst mit dem neuen Node neu starten
+pm2 restart matheherz && pm2 save
+pm2 logs matheherz --lines 20         # „✓ Datenbank bereit“, „✓ Lerntheke auf Port …“
+```
+
+Wurde Node nicht über apt installiert (`which node` zeigt `/usr/local/bin/node`), stattdessen
+`sudo n 26` (Werkzeug `n`) bzw. das Paket von nodejs.org. Zurück geht es genauso mit `setup_18.x`.
+Danach in `.github/workflows/tests.yml` die 18 streichen und in `package.json`
+`"engines": { "node": ">=26" }` setzen.
 
 ---
 

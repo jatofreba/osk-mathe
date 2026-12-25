@@ -68,9 +68,9 @@ pruefe('C1 kein Kreis in den requires', !kreis, kreis);
 // ── D) Reihenfolge in app.js ─────────────────────────────────────────────────
 const app = text['server/app.js'];
 pruefe('D1 der Catch-all kommt nach allen Routern',
-  app.indexOf("app.get('*', sendeIndexHtml);") > app.lastIndexOf("app.use(require('./routes/"));
+  app.indexOf("app.get('/{*pfad}', sendeIndexHtml);") > app.lastIndexOf("app.use(require('./routes/"));
 pruefe('D2 Sitzungen vor den Routern, statische Dateien davor',
   app.indexOf('app.use(express.static(') < app.indexOf('app.use(session(') && app.indexOf('app.use(session(') < app.indexOf("app.use(require('./routes/"));
-pruefe('D3 der Einstieg startet erst nach initDB', /initDB\(\)\.then\(\(\) => \{\s*app\.listen\(/.test(text['server.js']));
+pruefe('D3 der Einstieg startet erst nach initDB', /initDB\(\)\.then\(\(\) => \{(\s*\/\/[^\n]*)*\s*app\.listen\(/.test(text['server.js']));
 
 console.log('\n' + ok + ' Pruefungen bestanden.');

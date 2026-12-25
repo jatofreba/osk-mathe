@@ -39,18 +39,17 @@ router.post('/api/admin/sync-stations/:lerntheke', requireAdmin, async (req, res
     const htmlPath = path.join(WURZEL, 'public', 'lerntheken', `${id}.html`);
     if (!fs.existsSync(htmlPath)) return res.status(404).json({ error: 'HTML-Datei nicht gefunden' });
 
-    // Build dense arrays indexed by station id
+    // Dichtes Array nach Stations-ID (null für gelöschte IDs), damit META[id] stimmt. Aufgaben und
+    // Lösungen (task_html/sol_html) stehen NICHT im HTML - CONTENT bleibt leer, die Seite lädt sie
+    // über /api/stations nach.
     const maxId = data.stations.reduce((m, s) => Math.max(m, s.id), -1);
-    const meta    = Array(maxId + 1).fill(null);
-    const content = Array(maxId + 1).fill(null);
+    const meta = Array(maxId + 1).fill(null);
     data.stations.forEach(s => {
-      const { task_html, sol_html, ...m } = s;
-      meta[s.id]    = m;
-      content[s.id] = { task_html: task_html || '', sol_html: sol_html || '', hilfen: s.hilfen || [] };
+      const m = { ...s };
+      delete m.task_html;
+      delete m.sol_html;
+      meta[s.id] = m;
     });
-    // Keep sparse array (nulls for deleted IDs) so META[id] addressing stays correct
-    const metaClean    = meta;
-    const contentClean = content;
 
     // Update GROUPS totals from actual station counts
     const groups = JSON.parse(JSON.stringify(data.groups));
@@ -59,9 +58,9 @@ router.post('/api/admin/sync-stations/:lerntheke', requireAdmin, async (req, res
     });
 
     let html = fs.readFileSync(htmlPath, 'utf8');
-    html = replaceJsConstant(html, 'TOTAL',   String(metaClean.length));
+    html = replaceJsConstant(html, 'TOTAL',   String(meta.length));
     html = replaceJsConstant(html, 'GROUPS',  JSON.stringify(groups));
-    html = replaceJsConstant(html, 'META',    JSON.stringify(metaClean));
+    html = replaceJsConstant(html, 'META',    JSON.stringify(meta));
     html = replaceJsConstant(html, 'CONTENT', '[]');
     if (data.hilfen && data.hilfen.length) {
       html = replaceJsConstant(html, 'HILFEN', JSON.stringify(data.hilfen));
@@ -93,7 +92,7 @@ router.post('/api/admin/sync-stations/:lerntheke', requireAdmin, async (req, res
           );
           cleaned++;
         }
-      } catch {}
+      } catch { /* Fortschritt ist kein gültiges JSON - so lassen */ }
     }
 
     // Delete orphaned input entries (format: {ltKey}_i{stationId})

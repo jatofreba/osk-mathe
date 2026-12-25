@@ -51,7 +51,7 @@ async function syncAllStations() {
             if (filtered.length !== arr.length)
               await pool.query(`UPDATE progress SET value=$1, updated_at=NOW() WHERE user_id=$2 AND key=$3`,
                 [JSON.stringify(filtered), row.user_id, ltKey]);
-          } catch {}
+          } catch { /* Fortschritt ist kein gültiges JSON - so lassen */ }
         }
         const inputs = await pool.query(`SELECT user_id, key FROM progress WHERE key LIKE 'lerntheke_inputs_%'`);
         for (const row of inputs.rows) {
@@ -71,7 +71,7 @@ const STATIONS_DIR = path.join(WURZEL, 'public', 'lerntheken', 'stations');
 
 function parseJSONFile(filePath) {
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^﻿/, ''));
+    return JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
   } catch(e) {
     console.warn(`⚠ JSON-Fehler in ${filePath}: ${e.message}`);
     return null;
